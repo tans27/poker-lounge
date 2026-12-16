@@ -10,11 +10,11 @@ import type {
   TableConfig,
 } from "../shared/types.ts";
 import {
-  addChipsToSeat,
   applyAction,
   applyTimeout,
   canStartHand,
   createInitialTableState,
+  queueOrAddChipsToSeat,
   revealRabbitHunt,
   sanitizeStateForViewer,
   seatPlayer,
@@ -446,7 +446,7 @@ export class PokerTableDO extends DurableObject<Env> {
     state: TableEngineState,
     req: PendingRequest,
     now: number
-  ): { ok: true } | { ok: false; error: string } {
+  ): { ok: true } | { ok: false; error: string; stale?: boolean } {
     if (req.type === "seat") {
       if (state.seats.some((s) => s?.userId === req.userId)) {
         return { ok: true };
@@ -476,17 +476,15 @@ export class PokerTableDO extends DurableObject<Env> {
 
     const seat = state.seats.find((s) => s?.userId === req.userId);
     if (!seat) {
-      return { ok: false, error: `${req.displayName} is no longer seated` };
+      return { ok: false, error: `${req.displayName} is no longer seated`, stale: true };
     }
-    const maxAllowed = Math.max(0, state.config.maxBuyIn - seat.stack);
+    const effectiveStack = seat.stack + (seat.pendingRebuyChips ?? 0);
+    const maxAllowed = Math.max(0, state.config.maxBuyIn - effectiveStack);
     if (maxAllowed <= 0) {
-      return { ok: false, error: `${req.displayName} is already at max buy-in` };
+      return { ok: false, error: `${req.displayName} is already at max buy-in`, stale: true };
     }
     const addAmount = Math.min(req.amount, maxAllowed);
-    addChipsToSeat(state, req.userId, addAmount, now);
-    if (seat.sittingOut && seat.stack > 0) {
-      seat.sittingOut = false;
-    }
+    queueOrAddChipsToSeat(state, req.userId, addAmount, now);
     return { ok: true };
   }
 
@@ -602,17 +600,15 @@ export class PokerTableDO extends DurableObject<Env> {
         if (!seat) throw new Error("You must be seated to rebuy");
         const amount = Math.floor(msg.amount);
         if (amount <= 0) throw new Error("Rebuy amount must be positive");
-        if (seat.stack + amount > state.config.maxBuyIn) {
+        const effectiveStack = seat.stack + (seat.pendingRebuyChips ?? 0);
+        if (effectiveStack + amount > state.config.maxBuyIn) {
           throw new Error(
             `Total stack after rebuy cannot exceed ${state.config.maxBuyIn}`
           );
         }
 
         if (isHost) {
-          addChipsToSeat(state, user.userId, amount, now);
-          if (seat.sittingOut && seat.stack > 0) {
-            seat.sittingOut = false;
-          }
+          queueOrAddChipsToSeat(state, user.userId, amount, now);
           this.maybeStartNextHand(now);
           this.saveEngineState();
           this.broadcastState();
@@ -646,6 +642,11 @@ export class PokerTableDO extends DurableObject<Env> {
 
         const result = this.processSingleApproval(state, req, now);
         if (!result.ok) {
+          if (result.stale) {
+            state.pendingRequests = state.pendingRequests.filter((r) => r.id !== req.id);
+            this.saveEngineState();
+            this.broadcastState();
+          }
           throw new Error(result.error);
         }
 
@@ -669,7 +670,9 @@ export class PokerTableDO extends DurableObject<Env> {
         for (const req of snapshot) {
           const result = this.processSingleApproval(state, req, now);
           if (!result.ok) {
-            remaining.push(req);
+            if (!result.stale) {
+              remaining.push(req);
+            }
             if (!firstError) firstError = result.error;
           }
         }

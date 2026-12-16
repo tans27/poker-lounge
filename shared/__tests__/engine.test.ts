@@ -5,10 +5,12 @@ import {
   canStartHand,
   createInitialTableState,
   getLegalActions,
+  queueOrAddChipsToSeat,
   revealRabbitHunt,
   sanitizeStateForViewer,
   seatPlayer,
   setShowOption,
+  standUpSeat,
   startHand,
 } from "../engine.ts";
 import { createDeck } from "../cards.ts";
@@ -291,5 +293,74 @@ describe("Poker Table Engine", () => {
     expect(state.seats[1]?.stack).toBe(0);
     expect(state.gameStarted).toBe(false);
     expect(state.showWindowDeadline).toBeNull();
+  });
+
+  it("queues mid-hand rebuy without mutating active stack and applies it at showdown", () => {
+    const state = createInitialTableState(
+      "t-rebuy-queue",
+      makeConfig({ smallBlind: 10, bigBlind: 20, maxBuyIn: 2000, nextHandDelaySeconds: 5 }),
+      "u1"
+    );
+    seatPlayer(state, 0, "u1", "Alice", null, 1000, 1000);
+    seatPlayer(state, 1, "u2", "Bob", null, 200, 1000);
+
+    const deck = buildDeterministicDeck([
+      c(14, "s"), c(14, "h"), // Alice AA
+      c(2, "c"), c(3, "d"),   // Bob 23
+      c(4, "c"), c(5, "d"), c(7, "h"), c(9, "c"),
+      c(6, "s"), c(8, "d"),
+      c(10, "s"), c(2, "h"),
+    ]);
+
+    startHand(state, { now: () => 2000, shuffle: () => deck });
+    applyAction(state, 0, "all_in", undefined, { now: () => 2200 });
+
+    // Bob queues a rebuy mid-hand before calling all-in
+    const queued = queueOrAddChipsToSeat(state, "u2", 500, 2300);
+    expect(queued.queued).toBe(true);
+    expect(state.seats[1]?.stack).toBe(180); // 200 - 20 BB posted; unchanged by queued rebuy
+    expect(state.seats[1]?.pendingRebuyChips).toBe(500);
+    expect(state.ledger["u2"].totalBuyIn).toBe(200);
+
+    // Bob calls all-in and loses -> at showdown queued rebuy is applied immediately
+    applyAction(state, 1, "call", undefined, { now: () => 2500 });
+    expect(state.street).toBe("showdown");
+    expect(state.seats[1]?.stack).toBe(500);
+    expect(state.seats[1]?.pendingRebuyChips).toBe(0);
+    expect(state.ledger["u2"].totalBuyIn).toBe(700);
+    expect(state.gameStarted).toBe(true);
+    expect(state.showWindowDeadline).not.toBeNull();
+  });
+
+  it("removes pending rebuy requests when a player stands up", () => {
+    const state = createInitialTableState("t-standup-prune", makeConfig(), "u1");
+    seatPlayer(state, 0, "u1", "Alice", null, 1000, 1000);
+    seatPlayer(state, 1, "u2", "Bob", null, 500, 1000);
+    state.pendingRequests.push(
+      {
+        id: "r1",
+        type: "rebuy",
+        userId: "u2",
+        displayName: "Bob",
+        avatarUrl: null,
+        seatIndex: 1,
+        amount: 400,
+        createdAt: 1500,
+      },
+      {
+        id: "r2",
+        type: "seat",
+        userId: "u3",
+        displayName: "Charlie",
+        avatarUrl: null,
+        seatIndex: 2,
+        amount: 600,
+        createdAt: 1600,
+      }
+    );
+
+    standUpSeat(state, 1, 2000, "stood up");
+    expect(state.seats[1]).toBeNull();
+    expect(state.pendingRequests.map((r) => r.id)).toEqual(["r2"]);
   });
 });

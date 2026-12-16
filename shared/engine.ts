@@ -196,6 +196,7 @@ export function seatPlayer(
     displayName,
     avatarUrl,
     stack: amount,
+    pendingRebuyChips: 0,
     betThisStreet: 0,
     totalCommittedThisHand: 0,
     holeCards: null,
@@ -229,6 +230,58 @@ export function addChipsToSeat(
   appendLog(state, `${seat.displayName} added ${amount} chips`, "system", timestamp);
 }
 
+/**
+ * Adds chips immediately when no active hand involves the seat, or queues them
+ * onto pendingRebuyChips so mid-hand stacks never mutate before the hand ends.
+ */
+export function queueOrAddChipsToSeat(
+  state: TableEngineState,
+  userId: string,
+  amount: number,
+  timestamp: number
+): { queued: boolean; amount: number } {
+  const seat = state.seats.find((s) => s?.userId === userId);
+  if (!seat) throw new Error("Player is not seated");
+
+  const handInProgress = state.street !== "idle" && state.street !== "showdown";
+  const inCurrentHand =
+    seat.status === "active" || seat.status === "all_in" || seat.status === "folded";
+
+  if (handInProgress && inCurrentHand) {
+    seat.pendingRebuyChips = (seat.pendingRebuyChips ?? 0) + amount;
+    appendLog(
+      state,
+      `${seat.displayName} queued +${amount} chips for next hand`,
+      "system",
+      timestamp
+    );
+    return { queued: true, amount };
+  }
+
+  addChipsToSeat(state, userId, amount, timestamp);
+  if (seat.sittingOut && seat.stack > 0) {
+    seat.sittingOut = false;
+  }
+  return { queued: false, amount };
+}
+
+export function applyQueuedRebuys(state: TableEngineState, timestamp: number): void {
+  for (const seat of state.seats) {
+    if (!seat) continue;
+    const queued = seat.pendingRebuyChips ?? 0;
+    if (queued <= 0) continue;
+    seat.pendingRebuyChips = 0;
+    const maxAllowed = Math.max(0, state.config.maxBuyIn - seat.stack);
+    const addAmount = Math.min(queued, maxAllowed);
+    if (addAmount > 0) {
+      addChipsToSeat(state, seat.userId, addAmount, timestamp);
+      if (seat.sittingOut && seat.stack > 0) {
+        seat.sittingOut = false;
+      }
+    }
+  }
+}
+
 export function standUpSeat(
   state: TableEngineState,
   seatIndex: number,
@@ -259,6 +312,9 @@ export function standUpSeat(
   const entry = ensureLedgerEntry(state, latestSeat.userId, latestSeat.displayName);
   entry.totalBuyOut += latestSeat.stack;
   state.seats[seatIndex] = null;
+  state.pendingRequests = state.pendingRequests.filter(
+    (r) => !(r.userId === latestSeat.userId && r.type === "rebuy")
+  );
   syncLedgerStacks(state);
   syncAutoStartEligibility(state);
   appendLog(
@@ -396,6 +452,8 @@ export function startHand(state: TableEngineState, callbacks: EngineCallbacks = 
   const now = callbacks.now ? callbacks.now() : Date.now();
   if (state.paused) return false;
   state.gameStarted = true;
+
+  applyQueuedRebuys(state, now);
 
   // Reset seats with 0 stack to sitting out
   for (const seat of state.seats) {
@@ -875,6 +933,7 @@ function advanceAfterAction(
     state.turnDeadline = null;
     state.usingTimeBank = false;
     state.uncontestedWinnerSeat = winner.seatIndex;
+    applyQueuedRebuys(state, now);
     state.showWindowDeadline = getNextHandDeadline(state, now);
     syncAutoStartEligibility(state);
     state.winners = [
@@ -1081,6 +1140,7 @@ function resolveShowdown(
   }
 
   state.winners = winners;
+  applyQueuedRebuys(state, now);
   state.showWindowDeadline = getNextHandDeadline(state, now);
   syncAutoStartEligibility(state);
   const potTotal = state.pots.reduce((sum, p) => sum + p.amount, 0);
@@ -1263,6 +1323,7 @@ export function sanitizeStateForViewer(
       displayName: seat.displayName,
       avatarUrl: seat.avatarUrl,
       stack: seat.stack,
+      pendingRebuyChips: seat.pendingRebuyChips ?? 0,
       betThisStreet: seat.betThisStreet,
       totalCommittedThisHand: seat.totalCommittedThisHand,
       holeCardsCount: seat.holeCards ? seat.holeCards.length : 0,

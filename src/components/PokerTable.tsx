@@ -344,11 +344,19 @@ function SeatCard({
               )}
             </div>
             <div
-              className={`font-mono font-bold text-emerald-300 leading-tight ${
+              className={`font-mono font-bold text-emerald-300 leading-tight flex items-center gap-1 ${
                 compactMobile ? "text-[10px]" : "text-xs"
               }`}
             >
-              {formatChips(seat.stack, bigBlind, showBB)}
+              <span>{formatChips(seat.stack, bigBlind, showBB)}</span>
+              {(seat.pendingRebuyChips ?? 0) > 0 && (
+                <span
+                  title={`+${seat.pendingRebuyChips} queued for next hand`}
+                  className="px-1 rounded bg-amber-500/20 text-amber-300 text-[9px] font-semibold"
+                >
+                  +{formatChips(seat.pendingRebuyChips!, bigBlind, showBB)}
+                </span>
+              )}
             </div>
           </div>
         </div>

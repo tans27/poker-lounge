@@ -46,6 +46,7 @@ export interface SeatState {
   displayName: string;
   avatarUrl: string | null;
   stack: number;
+  pendingRebuyChips?: number;
   betThisStreet: number;
   totalCommittedThisHand: number;
   holeCards: Card[] | null;
@@ -65,6 +66,7 @@ export interface PublicSeatState {
   displayName: string;
   avatarUrl: string | null;
   stack: number;
+  pendingRebuyChips?: number;
   betThisStreet: number;
   totalCommittedThisHand: number;
   holeCardsCount: number;
