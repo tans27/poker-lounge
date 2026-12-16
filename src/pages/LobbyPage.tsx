@@ -13,14 +13,17 @@ import {
   History,
   ScrollText,
   BarChart3,
+  AlertTriangle,
+  RotateCcw,
 } from "lucide-react";
-import type {
-  ActiveTableSummary,
-  AnteType,
-  HandHistoryRecord,
-  MonthlyUserReportRow,
-  TableLifecycleStatus,
-  UserTableHistoryItem,
+import {
+  PROVISIONED_REPORT_USERNAMES,
+  type ActiveTableSummary,
+  type AnteType,
+  type HandHistoryRecord,
+  type MonthlyUserReportRow,
+  type TableLifecycleStatus,
+  type UserTableHistoryItem,
 } from "../../shared/types.ts";
 import { formatCard } from "../../shared/cards.ts";
 import { useAuth } from "../contexts/AuthContext.tsx";
@@ -118,6 +121,11 @@ export function LobbyPage() {
   const [pwError, setPwError] = useState<string | null>(null);
   const [pwSuccess, setPwSuccess] = useState<string | null>(null);
   const [pwSubmitting, setPwSubmitting] = useState(false);
+  const [dismissPwBanner, setDismissPwBanner] = useState(false);
+  const [resetTarget, setResetTarget] = useState<string>(PROVISIONED_REPORT_USERNAMES[1] ?? "ndnghia");
+  const [resetSubmitting, setResetSubmitting] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
+  const [resetSuccess, setResetSuccess] = useState<string | null>(null);
 
   const loadTablesAndHistory = useCallback(async () => {
     if (!user) return;
@@ -244,6 +252,8 @@ export function LobbyPage() {
               setConfirmPassword("");
               setPwError(null);
               setPwSuccess(null);
+              setResetError(null);
+              setResetSuccess(null);
               setProfileOpen(true);
             }}
             className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-xs font-medium text-slate-200 cursor-pointer"
@@ -264,6 +274,44 @@ export function LobbyPage() {
 
       {/* Main Content */}
       <main className="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-4 sm:space-y-5">
+          {user.mustChangePassword && !dismissPwBanner && (
+            <div className="rounded-2xl bg-amber-500/10 border border-amber-500/35 px-4 py-3 text-xs flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5 text-amber-200 min-w-0">
+                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>
+                  Bạn đang dùng mật khẩu mặc định (<code className="font-mono font-bold">123456</code>). Hãy đổi mật khẩu mới để bảo vệ tài khoản!
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProfileName(user.displayName);
+                    setCurrentPassword("");
+                    setNewPassword("");
+                    setConfirmPassword("");
+                    setPwError(null);
+                    setPwSuccess(null);
+                    setResetError(null);
+                    setResetSuccess(null);
+                    setProfileOpen(true);
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer transition"
+                >
+                  Đổi mật khẩu ngay
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDismissPwBanner(true)}
+                  className="px-2 py-1 rounded-lg text-amber-300/80 hover:text-amber-200 hover:bg-amber-500/10 cursor-pointer"
+                  aria-label="Đóng thông báo"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+          )}
+
           {errorMsg && (
             <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 px-4 py-2.5 text-xs text-rose-300 flex justify-between items-center">
               <span>{errorMsg}</span>
@@ -534,7 +582,7 @@ export function LobbyPage() {
               month={reportMonth}
               recentMonths={getRecentMonths()}
               onMonthChange={setReportMonth}
-              currentUserId={user?.id}
+              currentUserId={user.userId}
             />
           )}
 
@@ -974,6 +1022,67 @@ export function LobbyPage() {
                   {pwSubmitting ? "Đang cập nhật..." : "Đổi mật khẩu"}
                 </button>
               </form>
+            )}
+
+            {user.isAdmin && !user.isDev && (
+              <div className="space-y-3 pt-4 border-t border-slate-800">
+                <div className="flex items-center gap-2">
+                  <RotateCcw className="w-4 h-4 text-amber-400 shrink-0" />
+                  <h4 className="text-sm font-semibold text-white">Quản trị: Reset mật khẩu</h4>
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  Đưa mật khẩu thành viên về mặc định <code className="font-mono font-semibold">123456</code> khi có người quên mật khẩu.
+                </p>
+                {resetError && (
+                  <div className="rounded-lg bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-xs text-rose-300">
+                    {resetError}
+                  </div>
+                )}
+                {resetSuccess && (
+                  <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/30 px-3 py-2 text-xs text-emerald-300">
+                    {resetSuccess}
+                  </div>
+                )}
+                <div className="flex items-center gap-2">
+                  <select
+                    value={resetTarget}
+                    onChange={(e) => setResetTarget(e.target.value)}
+                    aria-label="Chọn tài khoản để reset mật khẩu"
+                    className="flex-1 rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2 text-base sm:text-xs font-mono text-white focus:outline-none focus:border-emerald-500"
+                  >
+                    {PROVISIONED_REPORT_USERNAMES.map((uname) => (
+                      <option key={uname} value={uname}>
+                        {uname}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={resetSubmitting}
+                    onClick={async () => {
+                      setResetError(null);
+                      setResetSuccess(null);
+                      setResetSubmitting(true);
+                      try {
+                        await apiFetch<{ ok: boolean }>("/api/admin/reset-password", user.token, {
+                          method: "POST",
+                          body: JSON.stringify({ targetUsername: resetTarget }),
+                        });
+                        setResetSuccess(`Đã reset mật khẩu của ${resetTarget} về 123456`);
+                      } catch (err) {
+                        setResetError(
+                          err instanceof Error ? err.message : "Reset mật khẩu thất bại"
+                        );
+                      } finally {
+                        setResetSubmitting(false);
+                      }
+                    }}
+                    className="px-3 py-2 min-h-[38px] rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white text-xs font-bold shrink-0 cursor-pointer"
+                  >
+                    {resetSubmitting ? "Đang reset..." : "Reset về 123456"}
+                  </button>
+                </div>
+              </div>
             )}
           </div>
         </div>

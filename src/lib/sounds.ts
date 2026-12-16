@@ -23,6 +23,20 @@ class SoundManager {
     localStorage.setItem(MUTE_KEY, String(value));
   }
 
+  unlock(): void {
+    if (typeof window === "undefined") return;
+    if (!this.ctx) {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      this.ctx = new AudioCtx();
+    }
+    if (this.ctx.state === "suspended") {
+      this.ctx.resume().catch(() => {});
+    }
+  }
+
   private getContext(): AudioContext | null {
     if (this.muted || typeof window === "undefined") return null;
     if (!this.ctx) {
@@ -81,9 +95,15 @@ class SoundManager {
       case "yourTurn":
         this.tone(523.25, 0.11, "sine", 0.08);
         this.tone(659.25, 0.14, "sine", 0.08, 0.09);
+        if (!this.muted && typeof navigator !== "undefined" && "vibrate" in navigator) {
+          navigator.vibrate?.([60, 40, 60]);
+        }
         break;
       case "timerWarning":
         this.tone(880, 0.08, "square", 0.04);
+        if (!this.muted && typeof navigator !== "undefined" && "vibrate" in navigator) {
+          navigator.vibrate?.([120]);
+        }
         break;
       case "win":
         this.tone(523.25, 0.12, "triangle", 0.08);

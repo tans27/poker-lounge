@@ -64,12 +64,52 @@ export function TablePage() {
 
   const wsRef = useRef<WebSocket | null>(null);
   const prevStateRef = useRef<PublicTableState | null>(null);
+  const lowTimerWarnedKeyRef = useRef<string | null>(null);
 
   const sendMessage = useCallback((msg: ClientMessage) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify(msg));
     }
   }, []);
+
+  // Unlock Web Audio on first user interaction for mobile/iOS browsers
+  useEffect(() => {
+    const handleUnlock = () => {
+      soundManager.unlock();
+    };
+    window.addEventListener("pointerdown", handleUnlock, { once: true });
+    window.addEventListener("keydown", handleUnlock, { once: true });
+    return () => {
+      window.removeEventListener("pointerdown", handleUnlock);
+      window.removeEventListener("keydown", handleUnlock);
+    };
+  }, []);
+
+  // Play low-timer warning beep when viewer's turn crosses <= 5s remaining
+  useEffect(() => {
+    if (!table || !user || table.paused) return;
+    const viewer = table.seats.find((s) => s?.userId === user.userId);
+    if (!viewer || table.actingSeat !== viewer.seatIndex || table.turnDeadline === null) {
+      return;
+    }
+    const turnKey = `${table.handNumber}-${table.street}-${table.actingSeat}-${table.turnDeadline}`;
+    if (lowTimerWarnedKeyRef.current === turnKey) return;
+
+    const msUntilWarning = table.turnDeadline - Date.now() - 5000;
+    if (msUntilWarning <= 0) {
+      lowTimerWarnedKeyRef.current = turnKey;
+      soundManager.play("timerWarning");
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      if (lowTimerWarnedKeyRef.current !== turnKey) {
+        lowTimerWarnedKeyRef.current = turnKey;
+        soundManager.play("timerWarning");
+      }
+    }, msUntilWarning);
+
+    return () => window.clearTimeout(timer);
+  }, [table, user]);
 
   // Fetch initial hand histories
   useEffect(() => {

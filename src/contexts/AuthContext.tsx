@@ -15,6 +15,9 @@ export interface AppUser {
   avatarUrl: string | null;
   token: string;
   isDev: boolean;
+  username?: string;
+  mustChangePassword?: boolean;
+  isAdmin?: boolean;
 }
 
 interface AuthContextValue {
@@ -58,6 +61,9 @@ function readStoredUsernameSession(): AppUser | null {
         avatarUrl: parsed.avatarUrl ?? null,
         token: parsed.token,
         isDev: false,
+        username: parsed.username,
+        mustChangePassword: Boolean(parsed.mustChangePassword),
+        isAdmin: Boolean(parsed.isAdmin),
       };
     }
   } catch {
@@ -236,6 +242,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         email: string | null;
         displayName: string;
         avatarUrl: string | null;
+        username?: string;
+        mustChangePassword?: boolean;
+        isAdmin?: boolean;
       };
     };
     if (!res.ok || !data.token || !data.user) {
@@ -248,6 +257,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       avatarUrl: data.user.avatarUrl ?? null,
       token: data.token,
       isDev: false,
+      username: data.user.username,
+      mustChangePassword: Boolean(data.user.mustChangePassword),
+      isAdmin: Boolean(data.user.isAdmin),
     };
     localStorage.setItem(USERNAME_SESSION_KEY, JSON.stringify(nextUser));
     setUser(nextUser);
@@ -263,10 +275,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       body: JSON.stringify({ currentPassword, newPassword }),
     });
-    const data = (await res.json().catch(() => ({}))) as { error?: string; ok?: boolean };
+    const data = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      ok?: boolean;
+      token?: string;
+    };
     if (!res.ok || !data.ok) {
       throw new Error(data.error || "Đổi mật khẩu thất bại");
     }
+    const nextUser: AppUser = {
+      ...user,
+      token: data.token ?? user.token,
+      mustChangePassword: false,
+    };
+    if (user.token.startsWith("ul.")) {
+      localStorage.setItem(USERNAME_SESSION_KEY, JSON.stringify(nextUser));
+    }
+    setUser(nextUser);
   };
 
   const signInDev = (displayName: string) => {
@@ -315,7 +340,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const data = (await res.json().catch(() => ({}))) as {
         error?: string;
         token?: string;
-        user?: { displayName: string; avatarUrl: string | null };
+        user?: {
+          displayName: string;
+          avatarUrl: string | null;
+          username?: string;
+          mustChangePassword?: boolean;
+          isAdmin?: boolean;
+        };
       };
       if (!res.ok) {
         throw new Error(data.error || "Failed to update profile");
@@ -325,6 +356,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         displayName: data.user?.displayName ?? cleanName,
         avatarUrl: data.user?.avatarUrl ?? avatarUrl ?? user.avatarUrl,
         token: data.token ?? user.token,
+        username: data.user?.username ?? user.username,
+        mustChangePassword: data.user?.mustChangePassword ?? user.mustChangePassword,
+        isAdmin: data.user?.isAdmin ?? user.isAdmin,
       };
       localStorage.setItem(USERNAME_SESSION_KEY, JSON.stringify(nextUser));
       setUser(nextUser);

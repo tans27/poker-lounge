@@ -1,5 +1,6 @@
-import type { AnteType, TableConfig } from "../shared/types.ts";
+import { PROVISIONED_REPORT_USERNAMES, type AnteType, type TableConfig } from "../shared/types.ts";
 import {
+  adminResetUserPassword,
   authenticateRequest,
   changeUsernamePassword,
   isSupabaseAuthConfigured,
@@ -11,14 +12,8 @@ import {
 import { LocalStoreDO } from "./LocalStoreDO.ts";
 import { PokerTableDO } from "./PokerTableDO.ts";
 import {
-  createClubInSupabase,
-  getClubLedgerFromSupabase,
-  joinClubByInviteInSupabase,
   listActiveTablesFromSupabase,
-  listUserClubsFromSupabase,
-  recordSettlementInSupabase,
   syncTableRecordToSupabase,
-  updateClubDefaultsInSupabase,
 } from "./supabaseSync.ts";
 
 export { PokerTableDO, LocalStoreDO };
@@ -33,13 +28,6 @@ function json(data: unknown, status = 200): Response {
 function generateShortId(length = 8): string {
   const chars = "abcdefghijkmnpqrstuvwxyz23456789";
   const bytes = new Uint8Array(length);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, (b) => chars[b % chars.length]).join("");
-}
-
-function generateInviteCode(): string {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const bytes = new Uint8Array(6);
   crypto.getRandomValues(bytes);
   return Array.from(bytes, (b) => chars[b % chars.length]).join("");
 }
@@ -74,10 +62,24 @@ export default {
         return json({ error: "Vui lòng nhập tên đăng nhập và mật khẩu" }, 400);
       }
 
+      const localStore = env.LOCAL_STORE.getByName("global");
+      const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+      const rateKey = `${ip}:${username.toLowerCase()}`;
+      const rate = await localStore.checkLoginRateLimit(rateKey);
+      if (!rate.allowed) {
+        return json(
+          { error: `Thử sai quá nhiều lần. Vui lòng thử lại sau ${rate.retryAfterSec} giây.` },
+          429
+        );
+      }
+
       const profile = await verifyUsernamePassword(username, password, env);
       if (!profile) {
+        await localStore.recordFailedLogin(rateKey);
         return json({ error: "Sai tên đăng nhập hoặc mật khẩu" }, 401);
       }
+
+      await localStore.clearLoginAttempts(rateKey);
 
       const token = await signUsernameToken(
         {
@@ -85,6 +87,8 @@ export default {
           username: profile.username,
           displayName: profile.displayName,
           avatarUrl: profile.avatarUrl,
+          mustChangePassword: profile.mustChangePassword,
+          isAdmin: profile.isAdmin,
           exp: Date.now() + 30 * 24 * 60 * 60 * 1000,
         },
         env
@@ -98,6 +102,8 @@ export default {
           displayName: profile.displayName,
           avatarUrl: profile.avatarUrl,
           username: profile.username,
+          mustChangePassword: profile.mustChangePassword,
+          isAdmin: profile.isAdmin,
         },
       });
     }
@@ -142,9 +148,11 @@ export default {
         const refreshedToken = await signUsernameToken(
           {
             sub: user.userId,
-            username: cleanName,
+            username: user.username ?? cleanName,
             displayName: updated.displayName,
             avatarUrl: updated.avatarUrl,
+            mustChangePassword: user.mustChangePassword,
+            isAdmin: user.isAdmin,
             exp: Date.now() + 30 * 24 * 60 * 60 * 1000,
           },
           env
@@ -157,6 +165,9 @@ export default {
             email: user.email,
             displayName: updated.displayName,
             avatarUrl: updated.avatarUrl,
+            username: user.username,
+            mustChangePassword: user.mustChangePassword,
+            isAdmin: user.isAdmin,
           },
         });
       }
@@ -185,125 +196,41 @@ export default {
           return json({ error: "Mật khẩu hiện tại không đúng" }, 400);
         }
 
-        return json({ ok: true });
+        const refreshedToken = await signUsernameToken(
+          {
+            sub: user.userId,
+            username: user.username ?? user.displayName,
+            displayName: user.displayName,
+            avatarUrl: user.avatarUrl,
+            mustChangePassword: false,
+            isAdmin: user.isAdmin,
+            exp: Date.now() + 30 * 24 * 60 * 60 * 1000,
+          },
+          env
+        );
+
+        return json({ ok: true, token: refreshedToken });
       }
 
-      // Clubs API
-      if (path === "/api/clubs" && request.method === "GET") {
-        const clubs = useSupabase
-          ? await listUserClubsFromSupabase(env, user.userId)
-          : await localStore.listClubsForUser(user.userId);
-        return json({ clubs });
-      }
-
-      if (path === "/api/clubs" && request.method === "POST") {
-        const body = (await request.json()) as {
-          name?: string;
-          defaultSb?: number;
-          defaultBb?: number;
-          defaultAnte?: number;
-          defaultAnteType?: AnteType;
-          defaultMinBuyIn?: number;
-          defaultMaxBuyIn?: number;
-          defaultMaxSeats?: number;
-          defaultTurnTimer?: number;
-          defaultTimeBank?: number;
-        };
-
-        const name = (body.name ?? "").trim();
-        if (!name) return json({ error: "Club name is required" }, 400);
-
-        const payload = {
-          name: name.slice(0, 48),
-          inviteCode: generateInviteCode(),
-          defaultSb: Math.max(1, Math.floor(body.defaultSb ?? 10)),
-          defaultBb: Math.max(2, Math.floor(body.defaultBb ?? 20)),
-          defaultAnte: Math.max(0, Math.floor(body.defaultAnte ?? 0)),
-          defaultAnteType: (body.defaultAnte ?? 0) > 0 ? body.defaultAnteType ?? "classic" : "none",
-          defaultMinBuyIn: Math.max(20, Math.floor(body.defaultMinBuyIn ?? 400)),
-          defaultMaxBuyIn: Math.max(40, Math.floor(body.defaultMaxBuyIn ?? 2000)),
-          defaultMaxSeats: Math.min(10, Math.max(2, Math.floor(body.defaultMaxSeats ?? 9))),
-          defaultTurnTimer: Math.min(120, Math.max(10, Math.floor(body.defaultTurnTimer ?? 30))),
-          defaultTimeBank: Math.min(300, Math.max(0, Math.floor(body.defaultTimeBank ?? 60))),
-        };
-
-        const club = useSupabase
-          ? await createClubInSupabase(env, user.userId, payload)
-          : await localStore.createClub(user.userId, user.displayName, payload);
-
-        return json({ club }, 201);
-      }
-
-      if (path === "/api/clubs/join" && request.method === "POST") {
-        const body = (await request.json()) as { inviteCode?: string };
-        const code = (body.inviteCode ?? "").trim();
-        if (!code) return json({ error: "Invite code is required" }, 400);
-
-        const club = useSupabase
-          ? await joinClubByInviteInSupabase(env, user.userId, code)
-          : await localStore.joinClubByInvite(user.userId, user.displayName, code);
-
-        return json({ club });
-      }
-
-      const clubPatchMatch = path.match(/^\/api\/clubs\/([a-zA-Z0-9_-]+)$/);
-      if (clubPatchMatch && request.method === "PATCH") {
-        const clubId = clubPatchMatch[1];
-        const body = (await request.json()) as Record<string, unknown>;
-        if (useSupabase) {
-          await updateClubDefaultsInSupabase(env, clubId, user.userId, body);
-        } else {
-          await localStore.updateClubDefaults(clubId, user.userId, body);
+      if (path === "/api/admin/reset-password" && request.method === "POST") {
+        if (!user.isAdmin) {
+          return json({ error: "Chỉ quản trị viên mới có quyền reset mật khẩu" }, 403);
+        }
+        const body = (await request.json().catch(() => ({}))) as { targetUsername?: string };
+        const targetUsername = (body.targetUsername ?? "").trim().toLowerCase();
+        if (
+          !targetUsername ||
+          !PROVISIONED_REPORT_USERNAMES.includes(
+            targetUsername as (typeof PROVISIONED_REPORT_USERNAMES)[number]
+          )
+        ) {
+          return json({ error: "Tên tài khoản không hợp lệ" }, 400);
+        }
+        const ok = await adminResetUserPassword(targetUsername, "123456", env);
+        if (!ok) {
+          return json({ error: "Không thể reset mật khẩu. Kiểm tra lại cấu hình Supabase Service Role." }, 500);
         }
         return json({ ok: true });
-      }
-
-      const clubLedgerMatch = path.match(/^\/api\/clubs\/([a-zA-Z0-9_-]+)\/ledger$/);
-      if (clubLedgerMatch && request.method === "GET") {
-        const clubId = clubLedgerMatch[1];
-        const month = url.searchParams.get("month") || new Date().toISOString().slice(0, 7);
-        const ledgerData = useSupabase
-          ? await getClubLedgerFromSupabase(env, clubId, month)
-          : await localStore.getClubLedger(clubId, month);
-        return json(ledgerData);
-      }
-
-      const clubSettleMatch = path.match(/^\/api\/clubs\/([a-zA-Z0-9_-]+)\/settlements$/);
-      if (clubSettleMatch && request.method === "POST") {
-        const clubId = clubSettleMatch[1];
-        const body = (await request.json()) as {
-          fromUserId: string;
-          fromDisplayName?: string;
-          toUserId: string;
-          toDisplayName?: string;
-          amountChips: number;
-          note?: string;
-        };
-        if (!body.fromUserId || !body.toUserId || !body.amountChips || body.amountChips <= 0) {
-          return json({ error: "Invalid settlement payload" }, 400);
-        }
-
-        const record = useSupabase
-          ? await recordSettlementInSupabase(env, {
-              clubId,
-              fromUserId: body.fromUserId,
-              toUserId: body.toUserId,
-              amountChips: Math.floor(body.amountChips),
-              note: body.note,
-              recordedBy: user.userId,
-            })
-          : await localStore.recordSettlement({
-              clubId,
-              fromUserId: body.fromUserId,
-              fromDisplayName: body.fromDisplayName ?? body.fromUserId,
-              toUserId: body.toUserId,
-              toDisplayName: body.toDisplayName ?? body.toUserId,
-              amountChips: Math.floor(body.amountChips),
-              note: body.note,
-              recordedBy: user.userId,
-            });
-
-        return json({ settlement: record }, 201);
       }
 
       // User Table History API

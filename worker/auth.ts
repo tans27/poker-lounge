@@ -1,11 +1,16 @@
 import { PROVISIONED_REPORT_USERNAMES } from "../shared/types.ts";
 
+const ADMIN_USERNAMES = new Set(["ltanh2"]);
+
 export interface AuthUser {
   userId: string;
   email: string | null;
   displayName: string;
   avatarUrl: string | null;
   isDev: boolean;
+  username?: string;
+  mustChangePassword?: boolean;
+  isAdmin?: boolean;
 }
 
 export interface UsernameTokenPayload {
@@ -13,6 +18,8 @@ export interface UsernameTokenPayload {
   username: string;
   displayName: string;
   avatarUrl: string | null;
+  mustChangePassword?: boolean;
+  isAdmin?: boolean;
   exp: number;
 }
 
@@ -53,6 +60,9 @@ async function importHmacKey(secret: string): Promise<CryptoKey> {
 }
 
 async function getSigningSecret(env: Env): Promise<string> {
+  if (env.AUTH_TOKEN_SECRET) {
+    return env.AUTH_TOKEN_SECRET;
+  }
   if (env.SUPABASE_SERVICE_ROLE_KEY) {
     return env.SUPABASE_SERVICE_ROLE_KEY;
   }
@@ -131,6 +141,9 @@ export async function verifyUsernameToken(
     displayName,
     avatarUrl,
     isDev: false,
+    username: payload.username,
+    mustChangePassword: Boolean(payload.mustChangePassword),
+    isAdmin: ADMIN_USERNAMES.has((payload.username ?? "").toLowerCase()),
   };
 }
 
@@ -143,6 +156,8 @@ export async function verifyUsernamePassword(
   username: string;
   displayName: string;
   avatarUrl: string | null;
+  mustChangePassword: boolean;
+  isAdmin: boolean;
 } | null> {
   const clean = username.trim();
   if (!USERNAME_RE.test(clean) || !password || !isSupabaseAuthConfigured(env)) {
@@ -171,6 +186,7 @@ export async function verifyUsernamePassword(
     username: string;
     display_name: string;
     avatar_url: string | null;
+    must_change_password?: boolean;
   }>;
   const row = rows[0];
   if (!row) return null;
@@ -194,6 +210,8 @@ export async function verifyUsernamePassword(
     username: row.username,
     displayName,
     avatarUrl,
+    mustChangePassword: Boolean(row.must_change_password),
+    isAdmin: ADMIN_USERNAMES.has(row.username.toLowerCase()),
   };
 }
 
@@ -230,6 +248,39 @@ export async function changeUsernamePassword(
 
   const updated = (await res.json()) as boolean;
   return updated === true;
+}
+
+export async function adminResetUserPassword(
+  targetUsername: string,
+  newPassword: string,
+  env: Env
+): Promise<boolean> {
+  if (!isSupabaseConfigured(env) || !targetUsername.trim() || newPassword.length < 6) {
+    return false;
+  }
+
+  const supabaseUrl = env.SUPABASE_URL!.replace(/\/$/, "");
+  const apiKey = env.SUPABASE_SERVICE_ROLE_KEY!;
+
+  const res = await fetch(`${supabaseUrl}/rest/v1/rpc/admin_reset_user_password`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${apiKey}`,
+      apikey: apiKey,
+    },
+    body: JSON.stringify({
+      target_username: targetUsername.trim(),
+      new_password: newPassword,
+    }),
+  });
+
+  if (!res.ok) {
+    return false;
+  }
+
+  const ok = (await res.json()) as boolean;
+  return ok === true;
 }
 
 export async function listProvisionedMembers(
