@@ -46,6 +46,7 @@ export interface TableEngineState {
   lastFullRaiseSize: number;
   minReopenSeatTracker: number; // tracks last full-raise bet level
   actedSeatsInRound: number[]; // seats that have had a chance to act since last full raise
+  deadAntePot: number;
   pots: PotSlice[];
   seats: (SeatState | null)[];
   pendingRequests: PendingRequest[];
@@ -97,6 +98,7 @@ export function createInitialTableState(
     lastFullRaiseSize: config.bigBlind,
     minReopenSeatTracker: 0,
     actedSeatsInRound: [],
+    deadAntePot: 0,
     pots: [],
     seats,
     pendingRequests: [],
@@ -305,13 +307,13 @@ function rebuildPots(state: TableEngineState): void {
   const contributions = new Map<number, number>();
   const eligible = new Set<number>();
   let anyAllIn = false;
-  let total = 0;
+  let liveTotal = 0;
 
   for (const seat of state.seats) {
     if (!seat) continue;
     if (seat.totalCommittedThisHand > 0) {
       contributions.set(seat.seatIndex, seat.totalCommittedThisHand);
-      total += seat.totalCommittedThisHand;
+      liveTotal += seat.totalCommittedThisHand;
     }
     if (seat.status === "active" || seat.status === "all_in") {
       eligible.add(seat.seatIndex);
@@ -321,7 +323,10 @@ function rebuildPots(state: TableEngineState): void {
     }
   }
 
+  const dead = state.deadAntePot ?? 0;
+
   if (!anyAllIn) {
+    const total = liveTotal + dead;
     state.pots =
       total > 0
         ? [{ amount: total, eligibleSeats: Array.from(eligible).sort((a, b) => a - b) }]
@@ -329,7 +334,22 @@ function rebuildPots(state: TableEngineState): void {
     return;
   }
 
-  state.pots = calculateSidePots(contributions, eligible);
+  const slices = calculateSidePots(contributions, eligible);
+  if (dead > 0) {
+    if (slices.length > 0) {
+      slices[0].amount += dead;
+      // Include any contender who went all-in posting only the ante
+      for (const seatIdx of eligible) {
+        if (!contributions.has(seatIdx) && !slices[0].eligibleSeats.includes(seatIdx)) {
+          slices[0].eligibleSeats.push(seatIdx);
+        }
+      }
+      slices[0].eligibleSeats.sort((a, b) => a - b);
+    } else {
+      slices.push({ amount: dead, eligibleSeats: Array.from(eligible).sort((a, b) => a - b) });
+    }
+  }
+  state.pots = slices;
 }
 
 export function applyPendingConfigIfIdle(state: TableEngineState, timestamp: number): void {
@@ -389,6 +409,7 @@ export function startHand(state: TableEngineState, callbacks: EngineCallbacks = 
   state.rabbitHuntCards = [];
   state.uncontestedWinnerSeat = null;
   state.winners = [];
+  state.deadAntePot = 0;
   state.pots = [];
   state.handActions = [];
   state.handVpipUsers = [];
@@ -453,7 +474,7 @@ export function startHand(state: TableEngineState, callbacks: EngineCallbacks = 
         const anteAmt = Math.min(state.config.ante, seat.stack);
         if (anteAmt > 0) {
           seat.stack -= anteAmt;
-          seat.totalCommittedThisHand += anteAmt;
+          state.deadAntePot += anteAmt;
           if (seat.stack === 0) seat.status = "all_in";
           state.handActions.push({
             street: "preflop",
@@ -471,7 +492,7 @@ export function startHand(state: TableEngineState, callbacks: EngineCallbacks = 
       const anteAmt = Math.min(state.config.ante, bbPlayer.stack);
       if (anteAmt > 0) {
         bbPlayer.stack -= anteAmt;
-        bbPlayer.totalCommittedThisHand += anteAmt;
+        state.deadAntePot += anteAmt;
         if (bbPlayer.stack === 0) bbPlayer.status = "all_in";
         state.handActions.push({
           street: "preflop",

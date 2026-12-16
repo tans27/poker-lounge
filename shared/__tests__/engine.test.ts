@@ -219,4 +219,48 @@ describe("Poker Table Engine", () => {
     state.paused = true;
     expect(canStartHand(state)).toBe(false);
   });
+
+  it("keeps bb_ante dead money in the main pot when the BB goes all-in", () => {
+    const state = createInitialTableState(
+      "t-bb-ante-allin",
+      makeConfig({ smallBlind: 10, bigBlind: 20, ante: 5, anteType: "bb_ante" }),
+      "u1"
+    );
+    seatPlayer(state, 0, "u1", "Alice", null, 1000, 1000);   // BTN
+    seatPlayer(state, 1, "u2", "Bob", null, 1000, 1000);     // SB
+    seatPlayer(state, 2, "u3", "Charlie", null, 345, 1000);  // BB (5 ante + 340 live)
+
+    const deck = buildDeterministicDeck([
+      c(14, "s"), c(14, "h"), // Seat 0 (Alice - AA wins)
+      c(2, "c"), c(3, "d"),   // Seat 1 (Bob)
+      c(13, "s"), c(13, "h"), // Seat 2 (Charlie - KK loses)
+      // Burn + Flop + Burn + Turn + Burn + River (low rainbow board)
+      c(4, "c"), c(5, "d"), c(7, "h"), c(9, "c"),
+      c(6, "s"), c(8, "d"),
+      c(10, "s"), c(2, "h"),
+    ]);
+
+    startHand(state, { now: () => 2000, shuffle: () => deck });
+    // UTG/BTN (seat 0) calls 20, SB (seat 1) calls 20, BB (seat 2) goes all-in for 340 live
+    applyAction(state, 0, "call", undefined, { now: () => 2500 });
+    applyAction(state, 1, "call", undefined, { now: () => 3000 });
+    applyAction(state, 2, "all_in", undefined, { now: () => 3500 });
+    applyAction(state, 0, "call", undefined, { now: () => 4000 });
+    applyAction(state, 1, "call", undefined, { now: () => 4500 });
+
+    // Check down flop/turn/river -> showdown
+    applyAction(state, 1, "check", undefined, { now: () => 5000 });
+    applyAction(state, 0, "check", undefined, { now: () => 5500 });
+    applyAction(state, 1, "check", undefined, { now: () => 6000 });
+    applyAction(state, 0, "check", undefined, { now: () => 6500 });
+    applyAction(state, 1, "check", undefined, { now: () => 7000 });
+    applyAction(state, 0, "check", undefined, { now: () => 7500 });
+
+    expect(state.street).toBe("showdown");
+    expect(state.pots).toEqual([{ amount: 1025, eligibleSeats: [0, 1, 2] }]);
+    expect(state.winners).toHaveLength(1);
+    expect(state.winners[0].seatIndex).toBe(0);
+    expect(state.winners[0].amount).toBe(1025);
+    expect(state.seats[2]?.stack).toBe(0);
+  });
 });
