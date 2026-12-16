@@ -138,9 +138,22 @@ export function ActionBar({
   }
 
   if (!viewerSeat) {
+    const pendingSeatReq = table.pendingRequests.find(
+      (r) => r.userId === currentUserId && r.type === "seat"
+    );
     return (
       <div className="w-full max-w-3xl mx-auto rounded-xl sm:rounded-2xl border border-slate-800 bg-[#121821]/85 px-3 py-2 text-center text-[11px] sm:text-xs text-slate-400">
-        Spectating — tap any <span className="text-emerald-400 font-semibold">+ Sit</span> seat to join.
+        {pendingSeatReq ? (
+          <span className="text-amber-300 font-medium">
+            Seat request sent (Seat #{pendingSeatReq.seatIndex + 1} •{" "}
+            {pendingSeatReq.amount.toLocaleString()} chips) — waiting for host approval...
+          </span>
+        ) : (
+          <>
+            Spectating — tap any <span className="text-emerald-400 font-semibold">+ Sit</span>{" "}
+            seat to join.
+          </>
+        )}
       </div>
     );
   }

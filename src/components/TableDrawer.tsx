@@ -38,6 +38,7 @@ interface TableDrawerProps {
   onSendChat: (text: string) => void;
   onSendReaction: (emoji: string) => void;
   onApproveRequest: (requestId: string) => void;
+  onApproveAllRequests: () => void;
   onRejectRequest: (requestId: string) => void;
   onPauseToggle: (paused: boolean) => void;
   onStartHand: () => void;
@@ -61,6 +62,7 @@ export function TableDrawer({
   onSendChat,
   onSendReaction,
   onApproveRequest,
+  onApproveAllRequests,
   onRejectRequest,
   onPauseToggle,
   onStartHand,
@@ -458,9 +460,20 @@ export function TableDrawer({
 
             {/* Pending Seat / Rebuy Requests */}
             <div className="space-y-2">
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Pending Requests ({table.pendingRequests.length})
-              </h4>
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  Pending Requests ({table.pendingRequests.length})
+                </h4>
+                {table.pendingRequests.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={onApproveAllRequests}
+                    className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold cursor-pointer"
+                  >
+                    Approve All
+                  </button>
+                )}
+              </div>
               {table.pendingRequests.length === 0 ? (
                 <p className="text-xs text-slate-500">No pending seat or rebuy requests.</p>
               ) : (
@@ -469,30 +482,30 @@ export function TableDrawer({
                     key={req.id}
                     className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-2.5 flex items-center justify-between gap-2"
                   >
-                    <div className="text-xs">
-                      <p className="font-semibold text-white">{req.displayName}</p>
+                    <div className="text-xs min-w-0">
+                      <p className="font-semibold text-white truncate">{req.displayName}</p>
                       <p className="text-slate-400">
                         {req.type === "seat"
                           ? `Seat ${req.seatIndex + 1} • ${req.amount} chips`
                           : `Rebuy +${req.amount} chips`}
                       </p>
                     </div>
-                    <div className="flex gap-1.5">
+                    <div className="flex gap-1.5 shrink-0">
                       <button
                         type="button"
                         onClick={() => onApproveRequest(req.id)}
-                        className="p-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
+                        className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white cursor-pointer"
                         title="Approve"
                       >
-                        <Check className="w-3.5 h-3.5" />
+                        <Check className="w-4 h-4" />
                       </button>
                       <button
                         type="button"
                         onClick={() => onRejectRequest(req.id)}
-                        className="p-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white cursor-pointer"
+                        className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-95 text-white cursor-pointer"
                         title="Reject"
                       >
-                        <X className="w-3.5 h-3.5" />
+                        <X className="w-4 h-4" />
                       </button>
                     </div>
                   </div>

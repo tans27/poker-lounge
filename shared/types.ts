@@ -278,6 +278,7 @@ export type ClientMessage =
   | { type: "request_seat"; seatIndex: number; amount: number; password?: string }
   | { type: "request_rebuy"; amount: number }
   | { type: "approve_request"; requestId: string }
+  | { type: "approve_all_requests" }
   | { type: "reject_request"; requestId: string }
   | { type: "player_action"; action: ActionType; amount?: number }
   | { type: "toggle_sit_out" }

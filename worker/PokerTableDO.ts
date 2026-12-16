@@ -5,6 +5,7 @@ import type {
   ClientMessage,
   EmojiReaction,
   HandHistoryRecord,
+  PendingRequest,
   ServerMessage,
   TableConfig,
 } from "../shared/types.ts";
@@ -441,6 +442,54 @@ export class PokerTableDO extends DurableObject<Env> {
     }
   }
 
+  private processSingleApproval(
+    state: TableEngineState,
+    req: PendingRequest,
+    now: number
+  ): { ok: true } | { ok: false; error: string } {
+    if (req.type === "seat") {
+      if (state.seats.some((s) => s?.userId === req.userId)) {
+        return { ok: true };
+      }
+      let targetSeat = req.seatIndex;
+      if (
+        targetSeat < 0 ||
+        targetSeat >= state.config.maxSeats ||
+        state.seats[targetSeat] !== null
+      ) {
+        targetSeat = state.seats.findIndex((s) => s === null);
+      }
+      if (targetSeat === -1) {
+        return { ok: false, error: "Table is full — no empty seats available" };
+      }
+      seatPlayer(
+        state,
+        targetSeat,
+        req.userId,
+        req.displayName,
+        req.avatarUrl,
+        req.amount,
+        now
+      );
+      return { ok: true };
+    }
+
+    const seat = state.seats.find((s) => s?.userId === req.userId);
+    if (!seat) {
+      return { ok: false, error: `${req.displayName} is no longer seated` };
+    }
+    const maxAllowed = Math.max(0, state.config.maxBuyIn - seat.stack);
+    if (maxAllowed <= 0) {
+      return { ok: false, error: `${req.displayName} is already at max buy-in` };
+    }
+    const addAmount = Math.min(req.amount, maxAllowed);
+    addChipsToSeat(state, req.userId, addAmount, now);
+    if (seat.sittingOut && seat.stack > 0) {
+      seat.sittingOut = false;
+    }
+    return { ok: true };
+  }
+
   private async handleClientMessage(
     user: AuthUser | WsAttachment,
     msg: ClientMessage,
@@ -592,33 +641,49 @@ export class PokerTableDO extends DurableObject<Env> {
 
       case "approve_request": {
         if (!isHost) throw new Error("Only the host can approve requests");
-        const reqIndex = state.pendingRequests.findIndex((r) => r.id === msg.requestId);
-        if (reqIndex === -1) throw new Error("Request not found");
-        const req = state.pendingRequests[reqIndex];
-        state.pendingRequests.splice(reqIndex, 1);
+        const req = state.pendingRequests.find((r) => r.id === msg.requestId);
+        if (!req) throw new Error("Request not found");
 
-        if (req.type === "seat") {
-          seatPlayer(
-            state,
-            req.seatIndex,
-            req.userId,
-            req.displayName,
-            req.avatarUrl,
-            req.amount,
-            now
-          );
-        } else {
-          addChipsToSeat(state, req.userId, req.amount, now);
-          const seat = state.seats.find((s) => s?.userId === req.userId);
-          if (seat && seat.stack > 0 && seat.sittingOut) {
-            seat.sittingOut = false;
-          }
+        const result = this.processSingleApproval(state, req, now);
+        if (!result.ok) {
+          throw new Error(result.error);
         }
+
+        state.pendingRequests = state.pendingRequests.filter((r) => r.id !== req.id);
         this.maybeStartNextHand(now);
         this.saveEngineState();
         this.broadcastState();
         await this.scheduleNextAlarm();
         this.syncExternalStores();
+        return;
+      }
+
+      case "approve_all_requests": {
+        if (!isHost) throw new Error("Only the host can approve requests");
+        if (state.pendingRequests.length === 0) return;
+
+        const snapshot = [...state.pendingRequests];
+        const remaining: PendingRequest[] = [];
+        let firstError: string | null = null;
+
+        for (const req of snapshot) {
+          const result = this.processSingleApproval(state, req, now);
+          if (!result.ok) {
+            remaining.push(req);
+            if (!firstError) firstError = result.error;
+          }
+        }
+
+        state.pendingRequests = remaining;
+        this.maybeStartNextHand(now);
+        this.saveEngineState();
+        this.broadcastState();
+        await this.scheduleNextAlarm();
+        this.syncExternalStores();
+
+        if (firstError) {
+          throw new Error(firstError);
+        }
         return;
       }
 

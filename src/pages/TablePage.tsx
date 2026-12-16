@@ -412,16 +412,25 @@ export function TablePage() {
               <span className="truncate">
                 {table.pendingRequests.length} pending seat/rebuy request(s)
               </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setDrawerTab("host");
-                  setMobileDrawerOpen(true);
-                }}
-                className="shrink-0 px-2.5 py-0.5 rounded-lg bg-amber-500 text-slate-950 font-semibold cursor-pointer"
-              >
-                Review
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => sendMessage({ type: "approve_all_requests" })}
+                  className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold cursor-pointer"
+                >
+                  Approve All
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDrawerTab("host");
+                    setMobileDrawerOpen(true);
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-semibold cursor-pointer"
+                >
+                  Review
+                </button>
+              </div>
             </div>
           )}
 
@@ -567,6 +576,7 @@ export function TablePage() {
             onApproveRequest={(requestId) =>
               sendMessage({ type: "approve_request", requestId })
             }
+            onApproveAllRequests={() => sendMessage({ type: "approve_all_requests" })}
             onRejectRequest={(requestId) =>
               sendMessage({ type: "reject_request", requestId })
             }
@@ -616,6 +626,7 @@ export function TablePage() {
                   onApproveRequest={(requestId) =>
                     sendMessage({ type: "approve_request", requestId })
                   }
+                  onApproveAllRequests={() => sendMessage({ type: "approve_all_requests" })}
                   onRejectRequest={(requestId) =>
                     sendMessage({ type: "reject_request", requestId })
                   }
