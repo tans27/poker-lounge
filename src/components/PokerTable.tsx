@@ -20,30 +20,128 @@ interface PokerTableProps {
   onTogglePause: (paused: boolean) => void;
 }
 
-/**
- * Computes seat anchor positions (percentage left/top) around the oval table,
- * rotated so `viewerSeatIndex` sits at the bottom center (index 0) when seated.
- */
-function getSeatPositions(maxSeats: number): Array<{ left: number; top: number }> {
-  // Elliptical layout in percentage coordinates around (50%, 50%)
-  // Start at 90 degrees (bottom center) and go clockwise
-  const positions: Array<{ left: number; top: number }> = [];
+type BetSide = "top" | "bottom" | "left" | "right";
+
+interface SeatAnchor {
+  left: number;
+  top: number;
+  betSide: BetSide;
+}
+
+function useIsMobile(): boolean {
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined" ? window.matchMedia("(max-width: 767px)").matches : false
+  );
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)");
+    const onChange = (e: MediaQueryListEvent) => setIsMobile(e.matches);
+    setIsMobile(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  return isMobile;
+}
+
+function getDesktopSeatPositions(maxSeats: number): SeatAnchor[] {
+  const positions: SeatAnchor[] = [];
   for (let i = 0; i < maxSeats; i++) {
     const angle = Math.PI / 2 + (i / maxSeats) * Math.PI * 2;
     const rx = 44;
     const ry = 41;
-    positions.push({
-      left: 50 + rx * Math.cos(angle),
-      top: 50 + ry * Math.sin(angle),
-    });
+    const left = 50 + rx * Math.cos(angle);
+    const top = 50 + ry * Math.sin(angle);
+    const betSide: BetSide = top > 55 ? "top" : "bottom";
+    positions.push({ left, top, betSide });
   }
   return positions;
+}
+
+const PORTRAIT_PRESETS: Record<number, SeatAnchor[]> = {
+  2: [
+    { left: 50, top: 89, betSide: "top" },
+    { left: 50, top: 10, betSide: "bottom" },
+  ],
+  3: [
+    { left: 50, top: 89, betSide: "top" },
+    { left: 16, top: 26, betSide: "right" },
+    { left: 84, top: 26, betSide: "left" },
+  ],
+  4: [
+    { left: 50, top: 89, betSide: "top" },
+    { left: 14, top: 50, betSide: "right" },
+    { left: 50, top: 10, betSide: "bottom" },
+    { left: 86, top: 50, betSide: "left" },
+  ],
+  5: [
+    { left: 50, top: 89, betSide: "top" },
+    { left: 14, top: 62, betSide: "right" },
+    { left: 24, top: 13, betSide: "bottom" },
+    { left: 76, top: 13, betSide: "bottom" },
+    { left: 86, top: 62, betSide: "left" },
+  ],
+  6: [
+    { left: 50, top: 89, betSide: "top" },
+    { left: 14, top: 66, betSide: "right" },
+    { left: 14, top: 27, betSide: "right" },
+    { left: 50, top: 10, betSide: "bottom" },
+    { left: 86, top: 27, betSide: "left" },
+    { left: 86, top: 66, betSide: "left" },
+  ],
+  7: [
+    { left: 50, top: 89, betSide: "top" },
+    { left: 14, top: 68, betSide: "right" },
+    { left: 14, top: 34, betSide: "right" },
+    { left: 32, top: 10, betSide: "bottom" },
+    { left: 68, top: 10, betSide: "bottom" },
+    { left: 86, top: 34, betSide: "left" },
+    { left: 86, top: 68, betSide: "left" },
+  ],
+  8: [
+    { left: 50, top: 89, betSide: "top" },
+    { left: 14, top: 71, betSide: "right" },
+    { left: 13, top: 43, betSide: "right" },
+    { left: 21, top: 15, betSide: "bottom" },
+    { left: 50, top: 9, betSide: "bottom" },
+    { left: 79, top: 15, betSide: "bottom" },
+    { left: 87, top: 43, betSide: "left" },
+    { left: 86, top: 71, betSide: "left" },
+  ],
+  9: [
+    { left: 50, top: 89, betSide: "top" },
+    { left: 14, top: 72, betSide: "right" },
+    { left: 12, top: 47, betSide: "right" },
+    { left: 16, top: 22, betSide: "right" },
+    { left: 37, top: 9, betSide: "bottom" },
+    { left: 63, top: 9, betSide: "bottom" },
+    { left: 84, top: 22, betSide: "left" },
+    { left: 88, top: 47, betSide: "left" },
+    { left: 86, top: 72, betSide: "left" },
+  ],
+  10: [
+    { left: 50, top: 89, betSide: "top" },
+    { left: 14, top: 72, betSide: "right" },
+    { left: 12, top: 49, betSide: "right" },
+    { left: 14, top: 26, betSide: "right" },
+    { left: 30, top: 10, betSide: "bottom" },
+    { left: 50, top: 8, betSide: "bottom" },
+    { left: 70, top: 10, betSide: "bottom" },
+    { left: 86, top: 26, betSide: "left" },
+    { left: 88, top: 49, betSide: "left" },
+    { left: 86, top: 72, betSide: "left" },
+  ],
+};
+
+function getPortraitSeatPositions(maxSeats: number): SeatAnchor[] {
+  return PORTRAIT_PRESETS[maxSeats] ?? PORTRAIT_PRESETS[9];
 }
 
 function SeatCard({
   seat,
   seatIndex,
   handNumber,
+  isMobile,
   isViewer,
   isDealer,
   isSB,
@@ -63,6 +161,7 @@ function SeatCard({
   seat: PublicSeatState | null;
   seatIndex: number;
   handNumber: number;
+  isMobile: boolean;
   isViewer: boolean;
   isDealer: boolean;
   isSB: boolean;
@@ -85,14 +184,16 @@ function SeatCard({
         type="button"
         disabled={!canClickEmpty}
         onClick={onClickEmpty}
-        className={`group flex flex-col items-center justify-center w-24 sm:w-28 h-14 sm:h-16 rounded-xl border border-dashed transition ${
+        className={`group flex flex-col items-center justify-center rounded-xl border border-dashed transition ${
+          isMobile ? "w-[74px] h-10" : "w-24 sm:w-28 h-14 sm:h-16"
+        } ${
           canClickEmpty
-            ? "border-slate-600/70 bg-slate-900/60 hover:border-emerald-400 hover:bg-emerald-950/50 cursor-pointer"
-            : "border-slate-800/60 bg-slate-950/30 opacity-50 cursor-default"
+            ? "border-slate-500/70 bg-slate-900/70 hover:border-emerald-400 hover:bg-emerald-950/50 cursor-pointer"
+            : "border-slate-800/60 bg-slate-950/35 opacity-45 cursor-default"
         }`}
       >
-        <span className="text-[11px] font-medium text-slate-400 group-hover:text-emerald-300">
-          {canClickEmpty ? "+ Sit Here" : `Seat ${seatIndex + 1}`}
+        <span className="text-[10px] sm:text-[11px] font-medium text-slate-300 group-hover:text-emerald-300">
+          {canClickEmpty ? "+ Sit" : `S${seatIndex + 1}`}
         </span>
       </button>
     );
@@ -105,6 +206,7 @@ function SeatCard({
   const circumference = 2 * Math.PI * radius;
   const dashOffset =
     turnProgress !== null ? circumference * (1 - Math.max(0, Math.min(1, turnProgress))) : 0;
+  const compactMobile = isMobile && !isViewer;
 
   return (
     <div className="relative flex flex-col items-center select-none">
@@ -112,7 +214,7 @@ function SeatCard({
       {reaction && (
         <div
           key={reaction.id}
-          className="absolute -top-9 z-30 animate-reaction-float text-2xl drop-shadow-lg pointer-events-none"
+          className="absolute -top-8 z-30 animate-reaction-float text-xl sm:text-2xl drop-shadow-lg pointer-events-none"
         >
           {reaction.emoji}
         </div>
@@ -120,14 +222,14 @@ function SeatCard({
 
       {/* Floating Win Payout Badge */}
       {isWinner && (
-        <div className="absolute -top-7 z-30 px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[11px] font-extrabold font-mono shadow-lg animate-payout-float pointer-events-none">
+        <div className="absolute -top-6 z-30 px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] sm:text-[11px] font-extrabold font-mono shadow-lg animate-payout-float pointer-events-none whitespace-nowrap">
           +{formatChips(winAmount, bigBlind, showBB)}
         </div>
       )}
 
       {/* Hole Cards */}
       {seat.holeCardsCount > 0 && !isFolded && (
-        <div className="flex -space-x-2 mb-1 z-10">
+        <div className="flex -space-x-2 mb-0.5 sm:mb-1 z-10">
           {seat.visibleCards ? (
             seat.visibleCards.map((card, idx) =>
               card ? (
@@ -158,28 +260,41 @@ function SeatCard({
 
       {/* Seat Plate */}
       <div
-        className={`relative min-w-[104px] sm:min-w-[126px] rounded-xl px-2.5 py-1.5 border backdrop-blur-md transition-all duration-200 ${
+        className={`relative rounded-xl border backdrop-blur-md transition-all duration-200 ${
+          compactMobile
+            ? "w-[86px] px-1.5 py-1"
+            : isMobile
+              ? "min-w-[116px] px-2.5 py-1.5"
+              : "min-w-[108px] sm:min-w-[126px] px-2.5 py-1.5"
+        } ${
           isWinner
             ? "bg-amber-950/90 border-amber-400 animate-winner-pulse"
             : isActing
               ? "bg-slate-900/95 border-emerald-400 animate-turn-glow"
               : isViewer
-                ? "bg-slate-900/90 border-sky-500/50"
-                : "bg-slate-900/85 border-slate-700/80"
+                ? "bg-slate-900/95 border-sky-500/60"
+                : "bg-slate-900/90 border-slate-700/80"
         } ${isFolded || seat.sittingOut ? "opacity-55" : ""}`}
       >
-        <div className="flex items-center gap-2">
+        <div className={`flex items-center ${compactMobile ? "gap-1.5" : "gap-2"}`}>
           {/* Avatar + Circular Turn Timer */}
-          <div className="relative w-8 h-8 shrink-0 flex items-center justify-center">
+          <div
+            className={`relative shrink-0 flex items-center justify-center ${
+              compactMobile ? "w-6 h-6" : "w-8 h-8"
+            }`}
+          >
             {isActing && turnProgress !== null && (
-              <svg className="absolute -inset-1.5 w-11 h-11 -rotate-90 pointer-events-none" viewBox="0 0 52 52">
+              <svg
+                className="absolute -inset-1.5 w-[calc(100%+12px)] h-[calc(100%+12px)] -rotate-90 pointer-events-none"
+                viewBox="0 0 52 52"
+              >
                 <circle
                   cx="26"
                   cy="26"
                   r={radius}
                   fill="none"
                   stroke="rgba(148,163,184,0.2)"
-                  strokeWidth="3"
+                  strokeWidth="3.5"
                 />
                 <circle
                   cx="26"
@@ -187,14 +302,18 @@ function SeatCard({
                   r={radius}
                   fill="none"
                   stroke={ringColor}
-                  strokeWidth="3"
+                  strokeWidth="3.5"
                   strokeLinecap="round"
                   strokeDasharray={circumference}
                   strokeDashoffset={dashOffset}
                 />
               </svg>
             )}
-            <div className="w-8 h-8 rounded-full bg-slate-800 border border-slate-600 flex items-center justify-center text-xs font-bold text-slate-200 overflow-hidden">
+            <div
+              className={`w-full h-full rounded-full bg-slate-800 border border-slate-600 flex items-center justify-center font-bold text-slate-200 overflow-hidden ${
+                compactMobile ? "text-[10px]" : "text-xs"
+              }`}
+            >
               {seat.avatarUrl ? (
                 <img src={seat.avatarUrl} alt={seat.displayName} className="w-full h-full object-cover" />
               ) : (
@@ -204,23 +323,31 @@ function SeatCard({
             {!seat.isConnected && (
               <span
                 title="Disconnected"
-                className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-rose-500 border border-slate-950"
+                className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full bg-rose-500 border border-slate-950"
               />
             )}
           </div>
 
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1">
-              <span className="text-xs font-semibold text-white truncate max-w-[74px]">
+            <div className="flex items-center gap-0.5">
+              <span
+                className={`font-semibold text-white truncate ${
+                  compactMobile ? "text-[10px] max-w-[46px]" : "text-xs max-w-[74px]"
+                }`}
+              >
                 {seat.displayName}
               </span>
-              {isHost && (
-                <span className="text-[9px] px-1 py-0.2 rounded bg-amber-500/20 text-amber-300 font-semibold">
+              {isHost && !compactMobile && (
+                <span className="text-[9px] px-1 rounded bg-amber-500/20 text-amber-300 font-semibold">
                   H
                 </span>
               )}
             </div>
-            <div className="text-xs font-mono font-bold text-emerald-300">
+            <div
+              className={`font-mono font-bold text-emerald-300 leading-tight ${
+                compactMobile ? "text-[10px]" : "text-xs"
+              }`}
+            >
               {formatChips(seat.stack, bigBlind, showBB)}
             </div>
           </div>
@@ -228,11 +355,11 @@ function SeatCard({
 
         {/* Status / Action Badge */}
         {(seat.sittingOut || seat.status === "all_in" || seat.lastActionLabel) && (
-          <div className="mt-1 flex items-center justify-between gap-1 text-[10px]">
+          <div className="mt-0.5 flex items-center justify-between gap-1 text-[9px] sm:text-[10px] leading-tight">
             {seat.sittingOut ? (
-              <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">Away</span>
+              <span className="px-1 rounded bg-slate-800 text-slate-300">Away</span>
             ) : seat.status === "all_in" ? (
-              <span className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-bold animate-badge-pop">
+              <span className="px-1 rounded bg-rose-500/20 text-rose-300 font-bold animate-badge-pop">
                 ALL-IN
               </span>
             ) : (
@@ -250,19 +377,19 @@ function SeatCard({
         )}
 
         {/* Dealer / Blinds Markers */}
-        <div className="absolute -top-2 -right-2 flex gap-1">
+        <div className="absolute -top-1.5 -right-1.5 flex gap-0.5">
           {isDealer && (
-            <span className="w-5 h-5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black flex items-center justify-center shadow border border-amber-200">
+            <span className="w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-amber-400 text-slate-950 text-[9px] sm:text-[10px] font-black flex items-center justify-center shadow border border-amber-200">
               D
             </span>
           )}
           {isSB && !isDealer && (
-            <span className="px-1.5 h-5 rounded-full bg-sky-500 text-slate-950 text-[9px] font-extrabold flex items-center justify-center shadow">
+            <span className="px-1 h-4 sm:h-5 rounded-full bg-sky-500 text-slate-950 text-[8px] sm:text-[9px] font-extrabold flex items-center justify-center shadow">
               SB
             </span>
           )}
           {isBB && (
-            <span className="px-1.5 h-5 rounded-full bg-indigo-500 text-white text-[9px] font-extrabold flex items-center justify-center shadow">
+            <span className="px-1 h-4 sm:h-5 rounded-full bg-indigo-500 text-white text-[8px] sm:text-[9px] font-extrabold flex items-center justify-center shadow">
               BB
             </span>
           )}
@@ -284,6 +411,7 @@ export function PokerTable({
   onTogglePause,
 }: PokerTableProps) {
   const [now, setNow] = useState(() => Date.now());
+  const isMobile = useIsMobile();
 
   useEffect(() => {
     if (table.turnDeadline === null) return;
@@ -293,7 +421,9 @@ export function PokerTable({
 
   const viewerSeatIdx = table.seats.findIndex((s) => s?.userId === currentUserId);
   const rotationOffset = viewerSeatIdx >= 0 ? viewerSeatIdx : 0;
-  const positions = getSeatPositions(table.config.maxSeats);
+  const positions = isMobile
+    ? getPortraitSeatPositions(table.config.maxSeats)
+    : getDesktopSeatPositions(table.config.maxSeats);
   const bb = table.config.bigBlind;
   const totalPot = table.pots.reduce((sum, p) => sum + p.amount, 0);
   const isViewerHost = table.hostId === currentUserId;
@@ -316,24 +446,40 @@ export function PokerTable({
   }
 
   return (
-    <div className="relative w-full max-w-5xl mx-auto aspect-[16/10] min-h-[420px] sm:min-h-[500px] flex items-center justify-center my-2 px-4 sm:px-10">
-      {/* Outer Rail */}
-      <div className="table-rail relative w-[88%] h-[74%] rounded-[999px] p-3 sm:p-5 border border-slate-700/60">
+    <div
+      className={
+        isMobile
+          ? "relative w-full max-w-[430px] h-full min-h-[380px] mx-auto flex items-center justify-center my-0.5"
+          : "relative w-full max-w-5xl mx-auto aspect-[16/10] min-h-[460px] flex items-center justify-center my-2 px-10"
+      }
+    >
+      {/* Outer Rail (Portrait Stadium on mobile, Horizontal Oval on desktop) */}
+      <div
+        className={
+          isMobile
+            ? "table-rail relative w-[72%] h-[78%] rounded-[140px] p-2.5 border border-slate-700/60"
+            : "table-rail relative w-[88%] h-[74%] rounded-[999px] p-5 border border-slate-700/60"
+        }
+      >
         {/* Inner Felt */}
-        <div className="felt-surface relative w-full h-full rounded-[999px] border-2 border-emerald-900/70 flex flex-col items-center justify-center">
+        <div
+          className={`felt-surface relative w-full h-full border-2 border-emerald-900/70 flex flex-col items-center justify-center px-2 ${
+            isMobile ? "rounded-[130px]" : "rounded-[999px]"
+          }`}
+        >
           {/* Center Table Watermark */}
           <div className="pointer-events-none select-none text-center opacity-20 mb-1">
-            <span className="text-xs sm:text-sm font-bold tracking-[0.25em] uppercase text-emerald-100">
+            <span className="text-[10px] sm:text-sm font-bold tracking-[0.22em] uppercase text-emerald-100">
               PokerLounge
             </span>
           </div>
 
           {/* Pot Display */}
           {totalPot > 0 && (
-            <div className="mb-2 sm:mb-3 flex flex-wrap items-center justify-center gap-1.5 z-10">
+            <div className="mb-1.5 sm:mb-3 flex flex-wrap items-center justify-center gap-1 z-10">
               <div
                 key={totalPot}
-                className="px-3 py-1 rounded-full bg-slate-950/75 border border-amber-500/40 text-xs sm:text-sm font-mono font-bold text-amber-300 shadow animate-pot-pop"
+                className="px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full bg-slate-950/75 border border-amber-500/40 text-[11px] sm:text-sm font-mono font-bold text-amber-300 shadow animate-pot-pop"
               >
                 Pot: {formatChips(totalPot, bb, showBB)}
               </div>
@@ -341,7 +487,7 @@ export function PokerTable({
                 table.pots.map((slice, idx) => (
                   <div
                     key={idx}
-                    className="px-2 py-0.5 rounded-full bg-slate-950/60 border border-slate-700 text-[11px] font-mono text-slate-300"
+                    className="px-2 py-0.5 rounded-full bg-slate-950/60 border border-slate-700 text-[10px] sm:text-[11px] font-mono text-slate-300"
                   >
                     {idx === 0 ? "Main" : `Side ${idx}`}: {formatChips(slice.amount, bb, showBB)}
                   </div>
@@ -350,13 +496,13 @@ export function PokerTable({
           )}
 
           {/* Community Board + Rabbit Hunt */}
-          <div className="flex items-center gap-1.5 sm:gap-2.5 z-10 min-h-[72px] sm:min-h-[90px]">
+          <div className="flex items-center gap-1 sm:gap-2.5 z-10 min-h-[54px] sm:min-h-[90px]">
             {table.board.map((card, idx) => (
               <PlayingCard
                 key={`${table.handNumber}-board-${idx}`}
                 card={card}
                 fourColor={fourColorDeck}
-                size="md"
+                size={isMobile ? "sm" : "md"}
                 delayMs={idx < 3 ? idx * 90 : 0}
               />
             ))}
@@ -365,7 +511,7 @@ export function PokerTable({
                 key={`${table.handNumber}-rabbit-${idx}`}
                 card={card}
                 fourColor={fourColorDeck}
-                size="md"
+                size={isMobile ? "sm" : "md"}
                 ghost
                 delayMs={idx * 70}
               />
@@ -378,18 +524,20 @@ export function PokerTable({
             }).map((_, idx) => (
               <div
                 key={`empty-${idx}`}
-                className="w-12 h-[68px] sm:w-14 sm:h-20 rounded-lg border border-emerald-400/15 bg-black/15"
+                className={`${
+                  isMobile ? "w-9 h-[52px] rounded-md" : "w-14 h-20 rounded-lg"
+                } border border-emerald-400/15 bg-black/15`}
               />
             ))}
           </div>
 
           {/* Start Game / Paused / Winner / Rabbit Hunt Overlay */}
-          <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2 z-10">
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5 z-10 max-w-full">
             {!table.gameStarted && (
-              <div className="flex flex-wrap items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-slate-950/80 border border-slate-700/80 shadow-xl animate-badge-pop">
-                <span className="text-xs text-slate-300">
+              <div className="flex flex-col sm:flex-row items-center gap-1.5 sm:gap-2.5 px-3 py-2 rounded-2xl bg-slate-950/85 border border-slate-700/80 shadow-xl animate-badge-pop text-center">
+                <span className="text-[11px] sm:text-xs text-slate-300">
                   {readyPlayersCount < 2
-                    ? `Waiting for players (${readyPlayersCount}/2 ready)`
+                    ? `Waiting (${readyPlayersCount}/2 ready)`
                     : `${readyPlayersCount} players ready`}
                 </span>
                 {isViewerHost ? (
@@ -397,28 +545,28 @@ export function PokerTable({
                     type="button"
                     disabled={readyPlayersCount < 2}
                     onClick={onStartGame}
-                    className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold shadow cursor-pointer transition"
+                    className="flex items-center gap-1 px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold shadow cursor-pointer transition"
                   >
-                    <Play className="w-3.5 h-3.5" />
+                    <Play className="w-3 h-3" />
                     Start Game
                   </button>
                 ) : (
-                  <span className="text-xs font-medium text-amber-300">
-                    Waiting for host to start...
+                  <span className="text-[11px] font-medium text-amber-300">
+                    Waiting for host...
                   </span>
                 )}
               </div>
             )}
 
             {table.gameStarted && table.paused && (
-              <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/20 border border-amber-400/50 text-xs font-semibold text-amber-200 animate-badge-pop">
-                <Pause className="w-3.5 h-3.5" />
-                <span>Game Paused</span>
+              <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/50 text-[11px] sm:text-xs font-semibold text-amber-200 animate-badge-pop">
+                <Pause className="w-3 h-3" />
+                <span>Paused</span>
                 {isViewerHost && (
                   <button
                     type="button"
                     onClick={() => onTogglePause(false)}
-                    className="ml-1 px-2.5 py-0.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold cursor-pointer"
+                    className="ml-1 px-2 py-0.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold cursor-pointer"
                   >
                     Resume
                   </button>
@@ -427,7 +575,7 @@ export function PokerTable({
             )}
 
             {table.winners.length > 0 && (
-              <div className="px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/50 text-xs text-amber-200 font-medium animate-badge-pop">
+              <div className="px-2.5 py-1 rounded-full bg-amber-500/20 border border-amber-400/50 text-[10px] sm:text-xs text-amber-200 font-medium animate-badge-pop text-center">
                 {table.winners
                   .map(
                     (w) =>
@@ -438,18 +586,20 @@ export function PokerTable({
                   .join(" • ")}
               </div>
             )}
+
             {table.canRabbitHunt && (
               <button
                 type="button"
                 onClick={onRabbitHunt}
-                className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900/90 hover:bg-slate-800 border border-amber-400/60 text-xs font-semibold text-amber-300 shadow cursor-pointer transition animate-badge-pop"
+                className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-900/90 hover:bg-slate-800 border border-amber-400/60 text-[11px] sm:text-xs font-semibold text-amber-300 shadow cursor-pointer transition animate-badge-pop"
               >
-                <Rabbit className="w-3.5 h-3.5" />
+                <Rabbit className="w-3 h-3" />
                 Rabbit Hunt
               </button>
             )}
+
             {table.spectatorCount > 0 && (
-              <span className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-950/50 text-[11px] text-slate-300">
+              <span className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-950/50 text-[10px] text-slate-300">
                 <Eye className="w-3 h-3" /> {table.spectatorCount}
               </span>
             )}
@@ -457,7 +607,7 @@ export function PokerTable({
         </div>
       </div>
 
-      {/* Seats Positioned Around the Oval */}
+      {/* Seats Positioned Around the Table */}
       {table.seats.map((seat, seatIdx) => {
         const displayPosIdx =
           (seatIdx - rotationOffset + table.config.maxSeats) %
@@ -466,6 +616,20 @@ export function PokerTable({
         const latestReaction = reactions
           .filter((r) => r.seatIndex === seatIdx)
           .slice(-1)[0];
+
+        const betChipPositionClass = (() => {
+          switch (pos.betSide) {
+            case "bottom":
+              return "top-full mt-1 left-1/2 -translate-x-1/2";
+            case "right":
+              return "left-full ml-1.5 top-1/2 -translate-y-1/2";
+            case "left":
+              return "right-full mr-1.5 top-1/2 -translate-y-1/2";
+            case "top":
+            default:
+              return "bottom-full mb-1 left-1/2 -translate-x-1/2";
+          }
+        })();
 
         return (
           <div
@@ -476,10 +640,13 @@ export function PokerTable({
             }}
             className="absolute -translate-x-1/2 -translate-y-1/2 z-20"
           >
-            {/* Current Street Bet Pill */}
+            {/* Current Street Bet Pill anchored inward toward the felt */}
             {seat && seat.betThisStreet > 0 && (
-              <div key={`${table.handNumber}-${seatIdx}-${seat.betThisStreet}`} className="mb-1 flex justify-center animate-chip-toss">
-                <span className="px-2 py-0.5 rounded-full bg-slate-950/90 border border-amber-400/40 text-[11px] font-mono font-bold text-amber-300 shadow">
+              <div
+                key={`${table.handNumber}-${seatIdx}-${seat.betThisStreet}`}
+                className={`absolute ${betChipPositionClass} z-30 pointer-events-none animate-chip-toss`}
+              >
+                <span className="px-2 py-0.5 rounded-full bg-slate-950/90 border border-amber-400/50 text-[10px] sm:text-[11px] font-mono font-bold text-amber-300 shadow whitespace-nowrap">
                   {formatChips(seat.betThisStreet, bb, showBB)}
                 </span>
               </div>
@@ -489,6 +656,7 @@ export function PokerTable({
               seat={seat}
               seatIndex={seatIdx}
               handNumber={table.handNumber}
+              isMobile={isMobile}
               isViewer={seat?.userId === currentUserId}
               isDealer={table.dealerSeat === seatIdx}
               isSB={table.sbSeat === seatIdx}

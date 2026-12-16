@@ -413,10 +413,10 @@ export function LobbyPage() {
         </div>
       </header>
 
-      <div className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left Sidebar: Clubs */}
-        <aside className="lg:col-span-3 space-y-4">
-          <div className="rounded-2xl border border-slate-800 bg-[#121821] p-4 space-y-3">
+      <div className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
+        {/* Left Sidebar (Desktop) / Compact Horizontal Strip (Mobile) */}
+        <aside className="lg:col-span-3 space-y-3 sm:space-y-4">
+          <div className="rounded-2xl border border-slate-800 bg-[#121821] p-3 sm:p-4 space-y-2.5 sm:space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
                 Home Game Clubs
@@ -439,14 +439,14 @@ export function LobbyPage() {
               </div>
             </div>
 
-            <div className="space-y-1.5">
+            <div className="flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-visible no-scrollbar pb-0.5 lg:pb-0">
               <button
                 type="button"
                 onClick={() => setSelectedClubId(null)}
-                className={`w-full text-left px-3 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                className={`shrink-0 lg:w-full text-left px-3 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
                   selectedClubId === null
                     ? "bg-emerald-500/15 border border-emerald-500/40 text-emerald-300"
-                    : "hover:bg-slate-800/70 text-slate-300"
+                    : "bg-slate-900/60 lg:bg-transparent hover:bg-slate-800/70 text-slate-300"
                 }`}
               >
                 All Open Tables
@@ -457,14 +457,14 @@ export function LobbyPage() {
                   key={club.id}
                   type="button"
                   onClick={() => setSelectedClubId(club.id)}
-                  className={`w-full text-left px-3 py-2 rounded-xl transition cursor-pointer ${
+                  className={`shrink-0 lg:w-full text-left px-3 py-2 rounded-xl transition cursor-pointer ${
                     selectedClubId === club.id
                       ? "bg-emerald-500/15 border border-emerald-500/40 text-emerald-300"
-                      : "hover:bg-slate-800/70 text-slate-300"
+                      : "bg-slate-900/60 lg:bg-transparent hover:bg-slate-800/70 text-slate-300"
                   }`}
                 >
                   <div className="text-xs font-semibold truncate">{club.name}</div>
-                  <div className="text-[10px] text-slate-400 font-mono mt-0.5">
+                  <div className="hidden lg:block text-[10px] text-slate-400 font-mono mt-0.5">
                     Default {formatStakesLabel(club.defaultSb, club.defaultBb, club.defaultAnte, club.defaultAnteType)}
                   </div>
                 </button>
@@ -472,9 +472,9 @@ export function LobbyPage() {
             </div>
 
             {activeClub && (
-              <div className="pt-3 border-t border-slate-800 space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-400">Invite Code</span>
+              <div className="pt-2.5 sm:pt-3 border-t border-slate-800 flex flex-wrap lg:flex-col items-center lg:items-stretch justify-between gap-2">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="text-slate-400">Invite:</span>
                   <button
                     type="button"
                     onClick={() => {
@@ -498,10 +498,10 @@ export function LobbyPage() {
                   <button
                     type="button"
                     onClick={openEditClubDefaults}
-                    className="w-full flex items-center justify-center gap-1.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 cursor-pointer"
+                    className="lg:w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 cursor-pointer"
                   >
                     <Settings className="w-3.5 h-3.5" />
-                    Edit Club Defaults
+                    <span>Club Defaults</span>
                   </button>
                 )}
               </div>

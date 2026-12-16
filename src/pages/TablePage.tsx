@@ -6,9 +6,12 @@ import {
   Copy,
   Layers,
   Menu,
+  MessageSquare,
   Pause,
   Play,
   PlusCircle,
+  Receipt,
+  ScrollText,
   UserMinus,
   Volume2,
   VolumeX,
@@ -218,31 +221,31 @@ export function TablePage() {
     : 0;
 
   return (
-    <div className="h-screen bg-[#0b0f14] flex flex-col overflow-hidden">
+    <div className="h-[100dvh] bg-[#0b0f14] flex flex-col overflow-hidden">
       {/* Top Bar */}
-      <header className="shrink-0 h-14 border-b border-slate-800 bg-[#121821] px-3 sm:px-5 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5 min-w-0">
+      <header className="shrink-0 h-12 sm:h-14 border-b border-slate-800 bg-[#121821] px-2.5 sm:px-5 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
           <Link
             to="/"
-            className="p-2 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 transition"
+            className="p-1.5 sm:p-2 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 transition shrink-0"
             title="Back to Lobby"
           >
             <ArrowLeft className="w-4 h-4" />
           </Link>
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h1 className="text-sm sm:text-base font-bold text-white truncate">
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <h1 className="text-xs sm:text-base font-bold text-white truncate">
                 {table.config.name}
               </h1>
               <span
-                className={`w-2 h-2 rounded-full ${
+                className={`w-2 h-2 rounded-full shrink-0 ${
                   connected ? "bg-emerald-400" : "bg-rose-500"
                 }`}
                 title={connected ? "Connected" : "Reconnecting"}
               />
             </div>
-            <div className="flex items-center gap-2 text-[11px] text-slate-400">
-              <span className="font-mono text-emerald-400 font-semibold">
+            <div className="flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-[11px] text-slate-400">
+              <span className="font-mono text-emerald-400 font-semibold truncate">
                 {formatStakesLabel(
                   table.config.smallBlind,
                   table.config.bigBlind,
@@ -250,16 +253,16 @@ export function TablePage() {
                   table.config.anteType
                 )}
               </span>
-              {table.handNumber > 0 && <span>• Hand #{table.handNumber}</span>}
+              {table.handNumber > 0 && <span className="hidden xs:inline">• #{table.handNumber}</span>}
               {table.pendingConfig && (
-                <span className="text-amber-300">• Stakes changing next hand</span>
+                <span className="hidden sm:inline text-amber-300">• Stakes changing next hand</span>
               )}
             </div>
           </div>
         </div>
 
         {/* Utility Controls */}
-        <div className="flex items-center gap-1.5 sm:gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {isHost && !table.gameStarted && (
             <button
               type="button"
@@ -268,10 +271,10 @@ export function TablePage() {
               }
               onClick={() => sendMessage({ type: "host_start_hand" })}
               title="Start the game (requires at least 2 seated players)"
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-bold text-white cursor-pointer transition"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-[11px] sm:text-xs font-bold text-white cursor-pointer transition"
             >
               <Play className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Start Game</span>
+              <span>Start</span>
             </button>
           )}
 
@@ -279,7 +282,7 @@ export function TablePage() {
             <button
               type="button"
               onClick={() => sendMessage({ type: "host_pause", paused: !table.paused })}
-              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+              className={`flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold border transition cursor-pointer ${
                 table.paused
                   ? "bg-emerald-600 hover:bg-emerald-500 border-emerald-500 text-white"
                   : "bg-amber-600/20 hover:bg-amber-600/30 border-amber-500/40 text-amber-300"
@@ -294,7 +297,7 @@ export function TablePage() {
           <button
             type="button"
             onClick={() => setShowBB((v) => !v)}
-            className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+            className={`px-2 sm:px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold border transition cursor-pointer ${
               showBB
                 ? "bg-amber-500/20 border-amber-500/50 text-amber-300"
                 : "bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700"
@@ -307,7 +310,7 @@ export function TablePage() {
           <button
             type="button"
             onClick={() => setFourColorDeck((v) => !v)}
-            className={`hidden sm:flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+            className={`hidden md:flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
               fourColorDeck
                 ? "bg-sky-500/20 border-sky-500/50 text-sky-300"
                 : "bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700"
@@ -321,7 +324,7 @@ export function TablePage() {
           <button
             type="button"
             onClick={handleToggleMute}
-            className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+            className="hidden md:flex p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
             title={muted ? "Unmute sounds" : "Mute sounds"}
           >
             {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
@@ -330,7 +333,8 @@ export function TablePage() {
           <button
             type="button"
             onClick={handleCopyInvite}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 cursor-pointer"
+            className="flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 cursor-pointer"
+            title="Copy invite link"
           >
             {copiedLink ? (
               <Check className="w-3.5 h-3.5 text-emerald-400" />
@@ -341,7 +345,7 @@ export function TablePage() {
           </button>
 
           {viewerSeat && (
-            <>
+            <div className="hidden md:flex items-center gap-2">
               {maxRebuyAllowed > 0 && (
                 <button
                   type="button"
@@ -352,7 +356,7 @@ export function TablePage() {
                   className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-xs font-semibold text-emerald-300 cursor-pointer"
                 >
                   <PlusCircle className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Rebuy</span>
+                  <span>Rebuy</span>
                 </button>
               )}
               <button
@@ -374,13 +378,14 @@ export function TablePage() {
               >
                 <UserMinus className="w-4 h-4" />
               </button>
-            </>
+            </div>
           )}
 
           <button
             type="button"
             onClick={() => setMobileDrawerOpen(true)}
-            className="lg:hidden relative p-2 rounded-lg bg-slate-800 text-slate-200 cursor-pointer"
+            className="lg:hidden relative p-1.5 sm:p-2 rounded-lg bg-slate-800 text-slate-200 cursor-pointer"
+            title="Open Table Menu"
           >
             <Menu className="w-4 h-4" />
             {isHost && table.pendingRequests.length > 0 && (
@@ -395,17 +400,17 @@ export function TablePage() {
       {/* Main Layout */}
       <div className="flex-1 flex min-h-0 relative">
         {/* Table + Action Bar */}
-        <main className="flex-1 flex flex-col justify-between p-2 sm:p-4 overflow-y-auto">
+        <main className="flex-1 flex flex-col justify-between px-2 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:p-4 overflow-hidden">
           {errorToast && (
-            <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 rounded-xl bg-rose-950 border border-rose-500/60 px-4 py-2 text-xs font-medium text-rose-200 shadow-xl">
+            <div className="fixed top-14 left-1/2 -translate-x-1/2 z-50 rounded-xl bg-rose-950 border border-rose-500/60 px-4 py-2 text-xs font-medium text-rose-200 shadow-xl">
               {errorToast}
             </div>
           )}
 
           {isHost && table.pendingRequests.length > 0 && (
-            <div className="max-w-xl mx-auto w-full rounded-xl bg-amber-500/15 border border-amber-500/40 px-3.5 py-2 flex items-center justify-between gap-2 text-xs text-amber-200">
-              <span>
-                {table.pendingRequests.length} pending seat/rebuy request(s) waiting for your approval.
+            <div className="max-w-xl mx-auto w-full rounded-xl bg-amber-500/15 border border-amber-500/40 px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] sm:text-xs text-amber-200 shrink-0">
+              <span className="truncate">
+                {table.pendingRequests.length} pending seat/rebuy request(s)
               </span>
               <button
                 type="button"
@@ -413,14 +418,14 @@ export function TablePage() {
                   setDrawerTab("host");
                   setMobileDrawerOpen(true);
                 }}
-                className="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-semibold cursor-pointer"
+                className="shrink-0 px-2.5 py-0.5 rounded-lg bg-amber-500 text-slate-950 font-semibold cursor-pointer"
               >
                 Review
               </button>
             </div>
           )}
 
-          <div className="flex-1 flex items-center justify-center">
+          <div className="flex-1 min-h-0 flex items-center justify-center">
             <PokerTable
               table={table}
               currentUserId={user.userId}
@@ -439,7 +444,100 @@ export function TablePage() {
             />
           </div>
 
-          <div className="shrink-0 pt-2">
+          <div className="shrink-0 pt-1 space-y-1.5">
+            {/* Compact Mobile Utility Strip (PokerNow-style 1-tap controls) */}
+            <div className="md:hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar px-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setDrawerTab("chat");
+                  setMobileDrawerOpen(true);
+                }}
+                className="shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-900 border border-slate-700/80 text-[11px] text-slate-200"
+              >
+                <MessageSquare className="w-3 h-3 text-emerald-400" />
+                Chat
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDrawerTab("log");
+                  setMobileDrawerOpen(true);
+                }}
+                className="shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-900 border border-slate-700/80 text-[11px] text-slate-200"
+              >
+                <ScrollText className="w-3 h-3 text-sky-400" />
+                Log
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDrawerTab("ledger");
+                  setMobileDrawerOpen(true);
+                }}
+                className="shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-900 border border-slate-700/80 text-[11px] text-slate-200"
+              >
+                <Receipt className="w-3 h-3 text-amber-400" />
+                Ledger
+              </button>
+              {viewerSeat && maxRebuyAllowed > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRebuyAmount(String(Math.min(maxRebuyAllowed, table.config.bigBlind * 50)));
+                    setRebuyModalOpen(true);
+                  }}
+                  className="shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-600/20 border border-emerald-500/40 text-[11px] font-semibold text-emerald-300"
+                >
+                  <PlusCircle className="w-3 h-3" />
+                  Rebuy
+                </button>
+              )}
+              {viewerSeat && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => sendMessage({ type: "toggle_sit_out" })}
+                    className={`shrink-0 px-2.5 py-1 rounded-full border text-[11px] font-medium ${
+                      viewerSeat.sittingOut
+                        ? "bg-amber-500/20 border-amber-500/50 text-amber-300"
+                        : "bg-slate-900 border-slate-700/80 text-slate-300"
+                    }`}
+                  >
+                    {viewerSeat.sittingOut ? "I'm Back" : "Sit Out"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => sendMessage({ type: "stand_up" })}
+                    className="shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-900 border border-slate-700/80 text-[11px] text-rose-300"
+                  >
+                    <UserMinus className="w-3 h-3" />
+                    Stand
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => setFourColorDeck((v) => !v)}
+                className={`shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-semibold ${
+                  fourColorDeck
+                    ? "bg-sky-500/20 border-sky-500/50 text-sky-300"
+                    : "bg-slate-900 border-slate-700/80 text-slate-300"
+                }`}
+              >
+                <Layers className="w-3 h-3" />
+                4C
+              </button>
+              <button
+                type="button"
+                onClick={handleToggleMute}
+                className="shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-900 border border-slate-700/80 text-[11px] text-slate-300"
+              >
+                {muted ? <VolumeX className="w-3 h-3" /> : <Volume2 className="w-3 h-3" />}
+                {muted ? "Muted" : "Sound"}
+              </button>
+            </div>
+
             <ActionBar
               table={table}
               currentUserId={user.userId}
