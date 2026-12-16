@@ -33,6 +33,7 @@ import { useAuth } from "../contexts/AuthContext.tsx";
 import { apiFetch } from "../lib/api.ts";
 import { formatChips, formatNetChips, formatStakesLabel } from "../lib/format.ts";
 import { InstallPwaButton } from "../components/InstallPwaButton.tsx";
+import { ThemeToggleButton } from "../components/ThemeToggleButton.tsx";
 
 const STAKE_PRESETS = [
   { label: "1/2", sb: 1, bb: 2, min: 40, max: 200 },
@@ -448,6 +449,7 @@ export function LobbyPage() {
         </div>
 
         <div className="flex items-center gap-2">
+          <ThemeToggleButton />
           <InstallPwaButton />
           <button
             type="button"

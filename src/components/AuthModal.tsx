@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Spade, Sparkles, UserCheck } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext.tsx";
+import { ThemeToggleButton } from "./ThemeToggleButton.tsx";
 
 export function AuthScreen() {
   const { isDevMode, signInDev, signInWithUsername } = useAuth();
@@ -49,14 +50,17 @@ export function AuthScreen() {
   return (
     <div className="min-h-screen bg-[#0b0f14] flex items-center justify-center p-4">
       <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-[#121821] p-7 shadow-2xl">
-        <div className="flex items-center gap-3 mb-6">
-          <div className="h-11 w-11 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
-            <Spade className="w-6 h-6" />
+        <div className="flex items-center justify-between gap-3 mb-6">
+          <div className="flex items-center gap-3">
+            <div className="h-11 w-11 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+              <Spade className="w-6 h-6" />
+            </div>
+            <div>
+              <h1 className="text-xl font-bold tracking-tight text-white">PokerLounge</h1>
+              <p className="text-xs text-slate-400">Private No-Limit Hold&apos;em Home Games</p>
+            </div>
           </div>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-white">PokerLounge</h1>
-            <p className="text-xs text-slate-400">Private No-Limit Hold&apos;em Home Games</p>
-          </div>
+          <ThemeToggleButton />
         </div>
 
         {error && (

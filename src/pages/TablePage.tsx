@@ -33,6 +33,7 @@ import { apiFetch } from "../lib/api.ts";
 import { formatStakesLabel } from "../lib/format.ts";
 import { soundManager } from "../lib/sounds.ts";
 import { PokerTable } from "../components/PokerTable.tsx";
+import { ThemeToggleButton } from "../components/ThemeToggleButton.tsx";
 import { ActionBar, type PreAction } from "../components/ActionBar.tsx";
 import { TableDrawer, type DrawerTab } from "../components/TableDrawer.tsx";
 
@@ -337,6 +338,8 @@ export function TablePage() {
             4C
           </button>
 
+          <ThemeToggleButton className="hidden md:flex" />
+
           <button
             type="button"
             onClick={handleToggleMute}
@@ -574,6 +577,7 @@ export function TablePage() {
                 {muted ? <VolumeX className="w-3 h-3" /> : <Volume2 className="w-3 h-3" />}
                 {muted ? "Muted" : "Sound"}
               </button>
+              <ThemeToggleButton compact />
             </div>
 
             {isInactive ? (
