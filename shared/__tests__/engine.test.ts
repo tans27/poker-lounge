@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   applyAction,
+  applyBustedRebuy,
   applyTimeout,
   canStartHand,
   createInitialTableState,
   getLegalActions,
-  queueOrAddChipsToSeat,
+  getRebuyEligibility,
   revealRabbitHunt,
   sanitizeStateForViewer,
   seatPlayer,
@@ -295,41 +296,66 @@ describe("Poker Table Engine", () => {
     expect(state.showWindowDeadline).toBeNull();
   });
 
-  it("queues mid-hand rebuy without mutating active stack and applies it at showdown", () => {
+  it("only allows rebuy when busted (0 stack) and not mid-hand", () => {
     const state = createInitialTableState(
-      "t-rebuy-queue",
-      makeConfig({ smallBlind: 10, bigBlind: 20, maxBuyIn: 2000, nextHandDelaySeconds: 5 }),
+      "t-rebuy-busted-only",
+      makeConfig({ smallBlind: 10, bigBlind: 20, minBuyIn: 400, maxBuyIn: 2000, nextHandDelaySeconds: 5 }),
       "u1"
     );
     seatPlayer(state, 0, "u1", "Alice", null, 1000, 1000);
     seatPlayer(state, 1, "u2", "Bob", null, 200, 1000);
+    seatPlayer(state, 2, "u3", "Charlie", null, 1200, 1000);
+
+    // Seated with chips (> 0 stack) -> rejected as stale
+    const withChips = getRebuyEligibility(state, "u2");
+    expect(withChips.allowed).toBe(false);
+    if (!withChips.allowed) expect(withChips.stale).toBe(true);
 
     const deck = buildDeterministicDeck([
       c(14, "s"), c(14, "h"), // Alice AA
       c(2, "c"), c(3, "d"),   // Bob 23
+      c(13, "c"), c(13, "d"), // Charlie KK
       c(4, "c"), c(5, "d"), c(7, "h"), c(9, "c"),
       c(6, "s"), c(8, "d"),
       c(10, "s"), c(2, "h"),
     ]);
 
     startHand(state, { now: () => 2000, shuffle: () => deck });
-    applyAction(state, 0, "all_in", undefined, { now: () => 2200 });
+    // Alice (UTG/BTN) all-in, Bob (SB) calls all-in -> Bob now has 0 stack mid-hand
+    applyAction(state, 0, "all_in", undefined, { now: () => 2100 });
+    applyAction(state, 1, "call", undefined, { now: () => 2200 });
 
-    // Bob queues a rebuy mid-hand before calling all-in
-    const queued = queueOrAddChipsToSeat(state, "u2", 500, 2300);
-    expect(queued.queued).toBe(true);
-    expect(state.seats[1]?.stack).toBe(180); // 200 - 20 BB posted; unchanged by queued rebuy
-    expect(state.seats[1]?.pendingRebuyChips).toBe(500);
-    expect(state.ledger["u2"].totalBuyIn).toBe(200);
+    // While Charlie still has to act (preflop active hand), Bob cannot rebuy mid-hand
+    const midHand = getRebuyEligibility(state, "u2");
+    expect(midHand.allowed).toBe(false);
+    if (!midHand.allowed) expect(midHand.stale).toBe(false);
+    expect(() => applyBustedRebuy(state, "u2", 600, 2250)).toThrow(
+      "Cannot rebuy while a hand is in progress"
+    );
 
-    // Bob calls all-in and loses -> at showdown queued rebuy is applied immediately
-    applyAction(state, 1, "call", undefined, { now: () => 2500 });
+    // Charlie calls -> showdown -> Bob busts with 0 chips -> rebuy is allowed!
+    applyAction(state, 2, "call", undefined, { now: () => 2300 });
     expect(state.street).toBe("showdown");
+    expect(state.seats[1]?.stack).toBe(0);
+
+    const atShowdown = getRebuyEligibility(state, "u2");
+    expect(atShowdown.allowed).toBe(true);
+    applyBustedRebuy(state, "u2", 600, 2400);
+    expect(state.seats[1]?.stack).toBe(600);
+    expect(state.ledger["u2"].totalBuyIn).toBe(800);
+
+    // Start next hand -> Bob sits out scenario? First verify while Alice & Charlie play a hand,
+    // a busted sitting_out player (make Bob 0 stack & sitting_out) can rebuy cleanly as waiting_next_hand.
+    state.seats[1]!.stack = 0;
+    state.seats[1]!.sittingOut = true;
+    state.seats[1]!.status = "sitting_out";
+    startHand(state, { now: () => 3000, shuffle: () => deck });
+    expect(state.street).toBe("preflop");
+    expect(getRebuyEligibility(state, "u2").allowed).toBe(true);
+    applyBustedRebuy(state, "u2", 500, 3100);
     expect(state.seats[1]?.stack).toBe(500);
-    expect(state.seats[1]?.pendingRebuyChips).toBe(0);
-    expect(state.ledger["u2"].totalBuyIn).toBe(700);
-    expect(state.gameStarted).toBe(true);
-    expect(state.showWindowDeadline).not.toBeNull();
+    expect(state.seats[1]?.status).toBe("waiting_next_hand");
+    expect(state.seats[1]?.sittingOut).toBe(false);
   });
 
   it("removes pending rebuy requests when a player stands up", () => {

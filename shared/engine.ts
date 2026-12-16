@@ -231,38 +231,65 @@ export function addChipsToSeat(
 }
 
 /**
- * Adds chips immediately when no active hand involves the seat, or queues them
- * onto pendingRebuyChips so mid-hand stacks never mutate before the hand ends.
+ * Checks whether a seated player is eligible to rebuy:
+ * - Must be seated
+ * - Cannot rebuy while actively involved in an in-progress hand
+ * - Must be busted (stack === 0)
  */
-export function queueOrAddChipsToSeat(
+export function getRebuyEligibility(
   state: TableEngineState,
-  userId: string,
-  amount: number,
-  timestamp: number
-): { queued: boolean; amount: number } {
+  userId: string
+): { allowed: true; seat: SeatState } | { allowed: false; reason: string; stale: boolean } {
   const seat = state.seats.find((s) => s?.userId === userId);
-  if (!seat) throw new Error("Player is not seated");
+  if (!seat) {
+    return { allowed: false, reason: "Player is not seated", stale: true };
+  }
 
   const handInProgress = state.street !== "idle" && state.street !== "showdown";
   const inCurrentHand =
     seat.status === "active" || seat.status === "all_in" || seat.status === "folded";
 
   if (handInProgress && inCurrentHand) {
-    seat.pendingRebuyChips = (seat.pendingRebuyChips ?? 0) + amount;
-    appendLog(
-      state,
-      `${seat.displayName} queued +${amount} chips for next hand`,
-      "system",
-      timestamp
-    );
-    return { queued: true, amount };
+    return {
+      allowed: false,
+      reason: "Cannot rebuy while a hand is in progress",
+      stale: false,
+    };
   }
 
-  addChipsToSeat(state, userId, amount, timestamp);
-  if (seat.sittingOut && seat.stack > 0) {
-    seat.sittingOut = false;
+  if (seat.stack > 0) {
+    return {
+      allowed: false,
+      reason: "Rebuy is only available when you are out of chips (0 stack)",
+      stale: true,
+    };
   }
-  return { queued: false, amount };
+
+  return { allowed: true, seat };
+}
+
+/**
+ * Credits rebuy chips to a busted seat after verifying eligibility.
+ * If another hand is currently in progress, marks the seat waiting_next_hand.
+ */
+export function applyBustedRebuy(
+  state: TableEngineState,
+  userId: string,
+  amount: number,
+  timestamp: number
+): void {
+  const check = getRebuyEligibility(state, userId);
+  if (!check.allowed) {
+    throw new Error(check.reason);
+  }
+  addChipsToSeat(state, userId, amount, timestamp);
+  check.seat.sittingOut = false;
+  const handInProgress = state.street !== "idle" && state.street !== "showdown";
+  if (handInProgress) {
+    check.seat.status = "waiting_next_hand";
+  } else {
+    check.seat.status = "active";
+  }
 }
 
 export function applyQueuedRebuys(state: TableEngineState, timestamp: number): void {

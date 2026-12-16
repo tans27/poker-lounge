@@ -11,10 +11,11 @@ import type {
 } from "../shared/types.ts";
 import {
   applyAction,
+  applyBustedRebuy,
   applyTimeout,
   canStartHand,
   createInitialTableState,
-  queueOrAddChipsToSeat,
+  getRebuyEligibility,
   revealRabbitHunt,
   sanitizeStateForViewer,
   seatPlayer,
@@ -474,17 +475,19 @@ export class PokerTableDO extends DurableObject<Env> {
       return { ok: true };
     }
 
-    const seat = state.seats.find((s) => s?.userId === req.userId);
-    if (!seat) {
-      return { ok: false, error: `${req.displayName} is no longer seated`, stale: true };
+    const check = getRebuyEligibility(state, req.userId);
+    if (!check.allowed) {
+      return { ok: false, error: check.reason, stale: check.stale };
     }
-    const effectiveStack = seat.stack + (seat.pendingRebuyChips ?? 0);
-    const maxAllowed = Math.max(0, state.config.maxBuyIn - effectiveStack);
-    if (maxAllowed <= 0) {
-      return { ok: false, error: `${req.displayName} is already at max buy-in`, stale: true };
+    const addAmount = Math.min(req.amount, state.config.maxBuyIn);
+    if (addAmount < state.config.minBuyIn) {
+      return {
+        ok: false,
+        error: `Rebuy must be at least ${state.config.minBuyIn}`,
+        stale: true,
+      };
     }
-    const addAmount = Math.min(req.amount, maxAllowed);
-    queueOrAddChipsToSeat(state, req.userId, addAmount, now);
+    applyBustedRebuy(state, req.userId, addAmount, now);
     return { ok: true };
   }
 
@@ -596,19 +599,18 @@ export class PokerTableDO extends DurableObject<Env> {
       }
 
       case "request_rebuy": {
-        const seat = state.seats.find((s) => s?.userId === user.userId);
-        if (!seat) throw new Error("You must be seated to rebuy");
+        const check = getRebuyEligibility(state, user.userId);
+        if (!check.allowed) throw new Error(check.reason);
+
         const amount = Math.floor(msg.amount);
-        if (amount <= 0) throw new Error("Rebuy amount must be positive");
-        const effectiveStack = seat.stack + (seat.pendingRebuyChips ?? 0);
-        if (effectiveStack + amount > state.config.maxBuyIn) {
+        if (amount < state.config.minBuyIn || amount > state.config.maxBuyIn) {
           throw new Error(
-            `Total stack after rebuy cannot exceed ${state.config.maxBuyIn}`
+            `Rebuy must be between ${state.config.minBuyIn} and ${state.config.maxBuyIn}`
           );
         }
 
         if (isHost) {
-          queueOrAddChipsToSeat(state, user.userId, amount, now);
+          applyBustedRebuy(state, user.userId, amount, now);
           this.maybeStartNextHand(now);
           this.saveEngineState();
           this.broadcastState();
@@ -626,7 +628,7 @@ export class PokerTableDO extends DurableObject<Env> {
           userId: user.userId,
           displayName: user.displayName,
           avatarUrl: user.avatarUrl,
-          seatIndex: seat.seatIndex,
+          seatIndex: check.seat.seatIndex,
           amount,
           createdAt: now,
         });

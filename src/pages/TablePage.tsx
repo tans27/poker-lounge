@@ -216,12 +216,20 @@ export function TablePage() {
     );
   }
 
-  const maxRebuyAllowed = viewerSeat
-    ? Math.max(
-        0,
-        table.config.maxBuyIn - viewerSeat.stack - (viewerSeat.pendingRebuyChips ?? 0)
-      )
-    : 0;
+  const handInProgress = table.street !== "idle" && table.street !== "showdown";
+  const viewerInActiveHand =
+    viewerSeat !== null &&
+    (viewerSeat.status === "active" ||
+      viewerSeat.status === "all_in" ||
+      viewerSeat.status === "folded");
+  const canRebuy =
+    viewerSeat !== null &&
+    viewerSeat.stack === 0 &&
+    !(handInProgress && viewerInActiveHand);
+  const defaultRebuyAmount = Math.min(
+    table.config.maxBuyIn,
+    Math.max(table.config.minBuyIn, table.config.bigBlind * 50)
+  );
 
   return (
     <div className="h-[100dvh] bg-[#0b0f14] flex flex-col overflow-hidden">
@@ -352,11 +360,11 @@ export function TablePage() {
 
           {viewerSeat && (
             <div className="hidden md:flex items-center gap-2">
-              {maxRebuyAllowed > 0 && (
+              {canRebuy && (
                 <button
                   type="button"
                   onClick={() => {
-                    setRebuyAmount(String(Math.min(maxRebuyAllowed, table.config.bigBlind * 50)));
+                    setRebuyAmount(String(defaultRebuyAmount));
                     setRebuyModalOpen(true);
                   }}
                   className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-xs font-semibold text-emerald-300 cursor-pointer"
@@ -495,11 +503,11 @@ export function TablePage() {
                 <Receipt className="w-3 h-3 text-amber-400" />
                 Ledger
               </button>
-              {viewerSeat && maxRebuyAllowed > 0 && (
+              {viewerSeat && canRebuy && (
                 <button
                   type="button"
                   onClick={() => {
-                    setRebuyAmount(String(Math.min(maxRebuyAllowed, table.config.bigBlind * 50)));
+                    setRebuyAmount(String(defaultRebuyAmount));
                     setRebuyModalOpen(true);
                   }}
                   className="shrink-0 min-h-[30px] flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-600/20 border border-emerald-500/40 text-[11px] font-semibold text-emerald-300 active:scale-95 transition"
@@ -741,14 +749,14 @@ export function TablePage() {
       )}
 
       {/* Rebuy Modal */}
-      {rebuyModalOpen && (
+      {rebuyModalOpen && canRebuy && (
         <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
           <form
             onSubmit={handleRebuySubmit}
             className="w-full max-w-sm rounded-2xl border border-slate-800 bg-[#121821] p-5 space-y-4 shadow-2xl"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-white">Rebuy / Top Up</h3>
+              <h3 className="text-base font-bold text-white">Rebuy</h3>
               <button
                 type="button"
                 onClick={() => setRebuyModalOpen(false)}
@@ -759,32 +767,36 @@ export function TablePage() {
             </div>
             <div>
               <label className="block text-xs text-slate-300 mb-1.5">
-                Chips to Add (max {maxRebuyAllowed})
+                Rebuy Amount ({table.config.minBuyIn} – {table.config.maxBuyIn})
               </label>
               <div className="flex gap-2 mb-2">
                 {[
-                  { label: "25 BB", val: Math.min(maxRebuyAllowed, table.config.bigBlind * 25) },
-                  { label: "50 BB", val: Math.min(maxRebuyAllowed, table.config.bigBlind * 50) },
-                  { label: "Max", val: maxRebuyAllowed },
-                ]
-                  .filter((p) => p.val > 0)
-                  .map((preset) => (
-                    <button
-                      key={preset.label}
-                      type="button"
-                      onClick={() => setRebuyAmount(String(preset.val))}
-                      className="flex-1 min-h-[36px] rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-semibold text-emerald-300 cursor-pointer"
-                    >
-                      {preset.label}
-                    </button>
-                  ))}
+                  { label: "Min", val: table.config.minBuyIn },
+                  {
+                    label: "50 BB",
+                    val: Math.min(
+                      table.config.maxBuyIn,
+                      Math.max(table.config.minBuyIn, table.config.bigBlind * 50)
+                    ),
+                  },
+                  { label: "Max", val: table.config.maxBuyIn },
+                ].map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => setRebuyAmount(String(preset.val))}
+                    className="flex-1 min-h-[36px] rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-semibold text-emerald-300 cursor-pointer"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
               </div>
               <input
                 type="number"
                 inputMode="numeric"
                 required
-                min={1}
-                max={maxRebuyAllowed}
+                min={table.config.minBuyIn}
+                max={table.config.maxBuyIn}
                 value={rebuyAmount}
                 onChange={(e) => setRebuyAmount(e.target.value)}
                 className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3.5 py-2.5 text-base sm:text-sm text-white font-mono focus:outline-none focus:border-emerald-500"
