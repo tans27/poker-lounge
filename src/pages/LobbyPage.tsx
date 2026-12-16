@@ -466,7 +466,7 @@ export function LobbyPage() {
   return (
     <div className="min-h-screen bg-[#0b0f14] text-slate-100 flex flex-col">
       {/* Top Navbar */}
-      <header className="min-h-16 pt-[env(safe-area-inset-top)] border-b border-slate-800 bg-[#121821] px-3 sm:px-6 py-2 flex items-center justify-between gap-2">
+      <header className="sticky top-0 z-30 min-h-14 sm:min-h-16 pt-[env(safe-area-inset-top)] border-b border-slate-800 bg-[#121821] px-3 sm:px-6 py-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <div className="h-9 w-9 shrink-0 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
             <Spade className="w-5 h-5" />
@@ -513,7 +513,7 @@ export function LobbyPage() {
         </div>
       </header>
 
-      <div className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
+      <div className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-3 sm:py-6 grid grid-cols-1 lg:grid-cols-12 content-start items-start gap-3 sm:gap-6">
         {/* Left Sidebar (Desktop) / Compact Horizontal Strip (Mobile) */}
         <aside className="lg:col-span-3 space-y-3 sm:space-y-4">
           <div className="rounded-2xl border border-slate-800 bg-[#121821] p-3 sm:p-4 space-y-2.5 sm:space-y-3">
@@ -621,49 +621,52 @@ export function LobbyPage() {
           )}
 
           {/* Header & Tabs */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+            <div className="w-full sm:w-auto flex items-center gap-1 sm:gap-2 overflow-x-auto no-scrollbar">
               <button
                 type="button"
                 onClick={() => setMainTab("tables")}
-                className={`shrink-0 px-3.5 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                className={`shrink-0 px-2.5 sm:px-3.5 py-2 rounded-xl text-[11px] sm:text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
                   mainTab === "tables"
                     ? "bg-slate-800 text-white"
                     : "text-slate-400 hover:text-slate-200"
                 }`}
               >
-                Active Tables ({tables.length})
+                <span className="sm:hidden">Bàn ({tables.length})</span>
+                <span className="hidden sm:inline">Active Tables ({tables.length})</span>
               </button>
               <button
                 type="button"
                 onClick={() => setMainTab("history")}
-                className={`shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                className={`shrink-0 flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl text-[11px] sm:text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
                   mainTab === "history"
                     ? "bg-slate-800 text-white"
                     : "text-slate-400 hover:text-slate-200"
                 }`}
               >
-                <History className="w-3.5 h-3.5" />
-                Lịch sử bàn ({historyTables.length})
+                <History className="w-3.5 h-3.5 shrink-0" />
+                <span className="sm:hidden">Lịch sử ({historyTables.length})</span>
+                <span className="hidden sm:inline">Lịch sử bàn ({historyTables.length})</span>
               </button>
               <button
                 type="button"
                 onClick={() => setMainTab("report")}
-                className={`shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                className={`shrink-0 flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl text-[11px] sm:text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
                   mainTab === "report"
                     ? "bg-slate-800 text-white"
                     : "text-slate-400 hover:text-slate-200"
                 }`}
               >
-                <BarChart3 className="w-3.5 h-3.5 text-emerald-400" />
-                Báo cáo tháng ({reportRows.length || 13})
+                <BarChart3 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span className="sm:hidden">Báo cáo</span>
+                <span className="hidden sm:inline">Báo cáo tháng ({reportRows.length || 13})</span>
               </button>
               {selectedClubId && (
                 <>
                   <button
                     type="button"
                     onClick={() => setMainTab("ledger")}
-                    className={`shrink-0 px-3.5 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                    className={`shrink-0 px-2.5 sm:px-3.5 py-2 rounded-xl text-[11px] sm:text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
                       mainTab === "ledger"
                         ? "bg-slate-800 text-white"
                         : "text-slate-400 hover:text-slate-200"
@@ -674,7 +677,7 @@ export function LobbyPage() {
                   <button
                     type="button"
                     onClick={() => setMainTab("sessions")}
-                    className={`shrink-0 px-3.5 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                    className={`shrink-0 px-2.5 sm:px-3.5 py-2 rounded-xl text-[11px] sm:text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
                       mainTab === "sessions"
                         ? "bg-slate-800 text-white"
                         : "text-slate-400 hover:text-slate-200"
@@ -689,7 +692,7 @@ export function LobbyPage() {
             <button
               type="button"
               onClick={openCreateTableWithDefaults}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-lg shadow-emerald-950/50 transition cursor-pointer"
+              className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-lg shadow-emerald-950/50 transition cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               Create Table
