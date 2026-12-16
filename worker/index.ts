@@ -1,8 +1,11 @@
 import type { AnteType, TableConfig } from "../shared/types.ts";
 import {
   authenticateRequest,
+  changeUsernamePassword,
   isSupabaseAuthConfigured,
   isSupabaseConfigured,
+  signUsernameToken,
+  verifyUsernamePassword,
 } from "./auth.ts";
 import { LocalStoreDO } from "./LocalStoreDO.ts";
 import { PokerTableDO } from "./PokerTableDO.ts";
@@ -56,6 +59,48 @@ export default {
       });
     }
 
+    if (path === "/api/auth/username-login" && request.method === "POST") {
+      let body: { username?: string; password?: string };
+      try {
+        body = (await request.json()) as { username?: string; password?: string };
+      } catch {
+        return json({ error: "Invalid request body" }, 400);
+      }
+
+      const username = (body.username ?? "").trim();
+      const password = typeof body.password === "string" ? body.password : "";
+      if (!/^[a-zA-Z0-9._-]{2,32}$/.test(username) || password.length === 0) {
+        return json({ error: "Vui lòng nhập tên đăng nhập và mật khẩu" }, 400);
+      }
+
+      const profile = await verifyUsernamePassword(username, password, env);
+      if (!profile) {
+        return json({ error: "Sai tên đăng nhập hoặc mật khẩu" }, 401);
+      }
+
+      const token = await signUsernameToken(
+        {
+          sub: profile.userId,
+          username: profile.username,
+          displayName: profile.displayName,
+          avatarUrl: profile.avatarUrl,
+          exp: Date.now() + 30 * 24 * 60 * 60 * 1000,
+        },
+        env
+      );
+
+      return json({
+        token,
+        user: {
+          userId: profile.userId,
+          email: null,
+          displayName: profile.displayName,
+          avatarUrl: profile.avatarUrl,
+          username: profile.username,
+        },
+      });
+    }
+
     // WebSocket upgrade route for a poker table
     const wsMatch = path.match(/^\/api\/tables\/([a-zA-Z0-9_-]+)\/ws$/);
     if (wsMatch) {
@@ -77,6 +122,71 @@ export default {
     const localStore = env.LOCAL_STORE.getByName("global");
 
     try {
+      if (path === "/api/profile" && request.method === "PATCH") {
+        const body = (await request.json()) as {
+          displayName?: string;
+          avatarUrl?: string | null;
+        };
+        const cleanName = (body.displayName ?? "").trim().slice(0, 32);
+        if (!cleanName) {
+          return json({ error: "Display name is required" }, 400);
+        }
+
+        const updated = await localStore.upsertProfileOverride(
+          user.userId,
+          cleanName,
+          body.avatarUrl
+        );
+
+        const refreshedToken = await signUsernameToken(
+          {
+            sub: user.userId,
+            username: cleanName,
+            displayName: updated.displayName,
+            avatarUrl: updated.avatarUrl,
+            exp: Date.now() + 30 * 24 * 60 * 60 * 1000,
+          },
+          env
+        );
+
+        return json({
+          token: refreshedToken,
+          user: {
+            userId: user.userId,
+            email: user.email,
+            displayName: updated.displayName,
+            avatarUrl: updated.avatarUrl,
+          },
+        });
+      }
+
+      if (path === "/api/auth/change-password" && request.method === "POST") {
+        if (user.isDev) {
+          return json({ error: "Password change is not available in local dev mode" }, 400);
+        }
+        const body = (await request.json()) as {
+          currentPassword?: string;
+          newPassword?: string;
+        };
+        const currentPassword =
+          typeof body.currentPassword === "string" ? body.currentPassword : "";
+        const newPassword = typeof body.newPassword === "string" ? body.newPassword : "";
+
+        if (!currentPassword) {
+          return json({ error: "Vui lòng nhập mật khẩu hiện tại" }, 400);
+        }
+        if (newPassword.length < 6 || newPassword.length > 72) {
+          return json({ error: "Mật khẩu mới phải từ 6 đến 72 ký tự" }, 400);
+        }
+
+        const ok = await changeUsernamePassword(user.userId, currentPassword, newPassword, env);
+        if (!ok) {
+          return json({ error: "Mật khẩu hiện tại không đúng" }, 400);
+        }
+
+        return json({ ok: true });
+      }
+
       // Clubs API
       if (path === "/api/clubs" && request.method === "GET") {
         const clubs = useSupabase

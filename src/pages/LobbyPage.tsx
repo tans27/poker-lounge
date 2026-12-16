@@ -49,7 +49,7 @@ function getRecentMonths(): string[] {
 }
 
 export function LobbyPage() {
-  const { user, signOut, updateProfile } = useAuth();
+  const { user, signOut, updateProfile, changePassword } = useAuth();
   const navigate = useNavigate();
 
   const [clubs, setClubs] = useState<ClubProfile[]>([]);
@@ -114,6 +114,12 @@ export function LobbyPage() {
 
   // Profile Edit Form
   const [profileName, setProfileName] = useState(user?.displayName ?? "");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [pwError, setPwError] = useState<string | null>(null);
+  const [pwSuccess, setPwSuccess] = useState<string | null>(null);
+  const [pwSubmitting, setPwSubmitting] = useState(false);
 
   // Record Settlement Form
   const [settleFrom, setSettleFrom] = useState("");
@@ -395,6 +401,11 @@ export function LobbyPage() {
             type="button"
             onClick={() => {
               setProfileName(user.displayName);
+              setCurrentPassword("");
+              setNewPassword("");
+              setConfirmPassword("");
+              setPwError(null);
+              setPwSuccess(null);
               setProfileOpen(true);
             }}
             className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-xs font-medium text-slate-200 cursor-pointer"
@@ -1303,19 +1314,12 @@ export function LobbyPage() {
         </div>
       )}
 
-      {/* Edit Profile Modal */}
+      {/* Edit Profile & Change Password Modal */}
       {profileOpen && (
         <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              await updateProfile(profileName);
-              setProfileOpen(false);
-            }}
-            className="w-full max-w-sm rounded-2xl border border-slate-800 bg-[#121821] p-6 space-y-4 shadow-2xl"
-          >
+          <div className="w-full max-w-sm rounded-2xl border border-slate-800 bg-[#121821] p-6 space-y-5 shadow-2xl max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-white">Edit Profile</h3>
+              <h3 className="text-base font-bold text-white">Hồ sơ & Bảo mật</h3>
               <button
                 type="button"
                 onClick={() => setProfileOpen(false)}
@@ -1324,24 +1328,121 @@ export function LobbyPage() {
                 ✕
               </button>
             </div>
-            <div>
-              <label className="block text-xs text-slate-300 mb-1">Display Name</label>
-              <input
-                type="text"
-                required
-                maxLength={32}
-                value={profileName}
-                onChange={(e) => setProfileName(e.target.value)}
-                className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2 text-sm text-white"
-              />
-            </div>
-            <button
-              type="submit"
-              className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold cursor-pointer"
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                await updateProfile(profileName);
+                setProfileOpen(false);
+              }}
+              className="space-y-3"
             >
-              Save Profile
-            </button>
-          </form>
+              <div>
+                <label className="block text-xs text-slate-300 mb-1">Tên hiển thị</label>
+                <input
+                  type="text"
+                  required
+                  maxLength={32}
+                  value={profileName}
+                  onChange={(e) => setProfileName(e.target.value)}
+                  className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2 text-base sm:text-sm text-white focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+              <button
+                type="submit"
+                className="w-full min-h-[42px] py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold cursor-pointer"
+              >
+                Lưu tên hiển thị
+              </button>
+            </form>
+
+            {!user.isDev && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setPwError(null);
+                  setPwSuccess(null);
+                  if (newPassword.length < 6) {
+                    setPwError("Mật khẩu mới phải có ít nhất 6 ký tự");
+                    return;
+                  }
+                  if (newPassword !== confirmPassword) {
+                    setPwError("Xác nhận mật khẩu mới không khớp");
+                    return;
+                  }
+                  setPwSubmitting(true);
+                  try {
+                    await changePassword(currentPassword, newPassword);
+                    setCurrentPassword("");
+                    setNewPassword("");
+                    setConfirmPassword("");
+                    setPwSuccess("Đổi mật khẩu thành công!");
+                  } catch (err) {
+                    setPwError(err instanceof Error ? err.message : "Đổi mật khẩu thất bại");
+                  } finally {
+                    setPwSubmitting(false);
+                  }
+                }}
+                className="space-y-3 pt-4 border-t border-slate-800"
+              >
+                <h4 className="text-sm font-semibold text-white">Đổi mật khẩu</h4>
+                {pwError && (
+                  <div className="rounded-lg bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-xs text-rose-300">
+                    {pwError}
+                  </div>
+                )}
+                {pwSuccess && (
+                  <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/30 px-3 py-2 text-xs text-emerald-300">
+                    {pwSuccess}
+                  </div>
+                )}
+                <div>
+                  <label className="block text-xs text-slate-300 mb-1">Mật khẩu hiện tại</label>
+                  <input
+                    type="password"
+                    required
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2 text-base sm:text-sm text-white focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-300 mb-1">
+                    Mật khẩu mới (tối thiểu 6 ký tự)
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2 text-base sm:text-sm text-white focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-300 mb-1">Xác nhận mật khẩu mới</label>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2 text-base sm:text-sm text-white focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={pwSubmitting}
+                  className="w-full min-h-[42px] py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 border border-slate-700 text-white text-sm font-semibold cursor-pointer"
+                >
+                  {pwSubmitting ? "Đang cập nhật..." : "Đổi mật khẩu"}
+                </button>
+              </form>
+            )}
+          </div>
         </div>
       )}
     </div>

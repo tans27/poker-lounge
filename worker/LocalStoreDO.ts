@@ -76,6 +76,16 @@ export class LocalStoreDO extends DurableObject<Env> {
           settled_at TEXT NOT NULL,
           recorded_by TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS app_meta (
+          key TEXT PRIMARY KEY,
+          value TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS user_profile_overrides (
+          user_id TEXT PRIMARY KEY,
+          display_name TEXT NOT NULL,
+          avatar_url TEXT,
+          updated_at TEXT NOT NULL
+        );
       `);
     });
   }
@@ -602,5 +612,69 @@ export class LocalStoreDO extends DurableObject<Env> {
       settledAt,
       recordedBy: payload.recordedBy,
     };
+  }
+
+  getOrCreateAuthSecret(): string {
+    const existing = this.ctx.storage.sql
+      .exec<{ value: string }>(
+        `SELECT value FROM app_meta WHERE key = 'auth_secret' LIMIT 1`
+      )
+      .toArray();
+    if (existing[0]?.value) {
+      return existing[0].value;
+    }
+    const bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
+    const secret = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+    this.ctx.storage.sql.exec(
+      `INSERT OR IGNORE INTO app_meta (key, value) VALUES ('auth_secret', ?)`,
+      secret
+    );
+    const saved = this.ctx.storage.sql
+      .exec<{ value: string }>(
+        `SELECT value FROM app_meta WHERE key = 'auth_secret' LIMIT 1`
+      )
+      .toArray();
+    return saved[0]?.value ?? secret;
+  }
+
+  getProfileOverride(
+    userId: string
+  ): { displayName: string; avatarUrl: string | null } | null {
+    const rows = this.ctx.storage.sql
+      .exec<{ display_name: string; avatar_url: string | null }>(
+        `SELECT display_name, avatar_url FROM user_profile_overrides WHERE user_id = ? LIMIT 1`,
+        userId
+      )
+      .toArray();
+    if (!rows[0]) return null;
+    return {
+      displayName: rows[0].display_name,
+      avatarUrl: rows[0].avatar_url,
+    };
+  }
+
+  upsertProfileOverride(
+    userId: string,
+    displayName: string,
+    avatarUrl?: string | null
+  ): { displayName: string; avatarUrl: string | null } {
+    const cleanName = displayName.trim().slice(0, 32) || "Player";
+    const existing = this.getProfileOverride(userId);
+    const nextAvatar =
+      avatarUrl !== undefined ? avatarUrl : (existing?.avatarUrl ?? null);
+    this.ctx.storage.sql.exec(
+      `INSERT INTO user_profile_overrides (user_id, display_name, avatar_url, updated_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(user_id) DO UPDATE SET
+         display_name = excluded.display_name,
+         avatar_url = excluded.avatar_url,
+         updated_at = excluded.updated_at`,
+      userId,
+      cleanName,
+      nextAvatar,
+      new Date().toISOString()
+    );
+    return { displayName: cleanName, avatarUrl: nextAvatar };
   }
 }

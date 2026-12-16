@@ -28,6 +28,8 @@ interface AuthContextValue {
     displayName: string
   ) => Promise<{ needsEmailConfirmation: boolean }>;
   signInWithGoogle: () => Promise<void>;
+  signInWithUsername: (username: string, password: string) => Promise<void>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   signInDev: (displayName: string) => void;
   updateProfile: (displayName: string, avatarUrl?: string | null) => Promise<void>;
   signOut: () => Promise<void>;
@@ -36,6 +38,34 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 const DEV_SESSION_KEY = "poker_lounge_dev_user";
+const USERNAME_SESSION_KEY = "poker_lounge_username_session";
+
+function readStoredUsernameSession(): AppUser | null {
+  try {
+    const raw = localStorage.getItem(USERNAME_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<AppUser>;
+    if (
+      typeof parsed.token === "string" &&
+      parsed.token.startsWith("ul.") &&
+      typeof parsed.userId === "string" &&
+      typeof parsed.displayName === "string"
+    ) {
+      return {
+        userId: parsed.userId,
+        email: parsed.email ?? null,
+        displayName: parsed.displayName,
+        avatarUrl: parsed.avatarUrl ?? null,
+        token: parsed.token,
+        isDev: false,
+      };
+    }
+  } catch {
+    // ignore corrupted storage
+  }
+  localStorage.removeItem(USERNAME_SESSION_KEY);
+  return null;
+}
 
 function buildDevToken(userId: string, displayName: string): string {
   return `dev:${userId}:${encodeURIComponent(displayName)}`;
@@ -105,17 +135,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const useSupabase = hasClientSupabase && serverSupabase && supabase !== null;
       if (active) setIsDevMode(!useSupabase);
 
+      const storedUsernameUser = readStoredUsernameSession();
+      if (storedUsernameUser && active) {
+        setUser(storedUsernameUser);
+      }
+
       if (useSupabase && supabase) {
         const {
           data: { session },
         } = await supabase.auth.getSession();
-        if (session?.user && active) {
+        if (session?.user && active && !storedUsernameUser) {
           await loadSupabaseProfile(session.user, session.access_token);
         }
         const { data: sub } = supabase.auth.onAuthStateChange((_event, nextSession) => {
           if (nextSession?.user) {
+            localStorage.removeItem(USERNAME_SESSION_KEY);
             loadSupabaseProfile(nextSession.user, nextSession.access_token);
-          } else {
+          } else if (!localStorage.getItem(USERNAME_SESSION_KEY)) {
             setUser(null);
           }
         });
@@ -182,6 +218,57 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (error) throw error;
   };
 
+  const signInWithUsername = async (username: string, password: string) => {
+    const clean = username.trim();
+    if (!clean || !password) {
+      throw new Error("Vui lòng nhập tên đăng nhập và mật khẩu");
+    }
+    const res = await fetch("/api/auth/username-login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: clean, password }),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      token?: string;
+      user?: {
+        userId: string;
+        email: string | null;
+        displayName: string;
+        avatarUrl: string | null;
+      };
+    };
+    if (!res.ok || !data.token || !data.user) {
+      throw new Error(data.error || "Đăng nhập thất bại");
+    }
+    const nextUser: AppUser = {
+      userId: data.user.userId,
+      email: data.user.email ?? null,
+      displayName: data.user.displayName,
+      avatarUrl: data.user.avatarUrl ?? null,
+      token: data.token,
+      isDev: false,
+    };
+    localStorage.setItem(USERNAME_SESSION_KEY, JSON.stringify(nextUser));
+    setUser(nextUser);
+  };
+
+  const changePassword = async (currentPassword: string, newPassword: string) => {
+    if (!user) throw new Error("Chưa đăng nhập");
+    const res = await fetch("/api/auth/change-password", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${user.token}`,
+      },
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
+    const data = (await res.json().catch(() => ({}))) as { error?: string; ok?: boolean };
+    if (!res.ok || !data.ok) {
+      throw new Error(data.error || "Đổi mật khẩu thất bại");
+    }
+  };
+
   const signInDev = (displayName: string) => {
     const cleanName = displayName.trim().slice(0, 32) || "Player";
     // Deterministic UUID-like dev ID derived or random per session
@@ -216,6 +303,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
+    if (user.token.startsWith("ul.")) {
+      const res = await fetch("/api/profile", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${user.token}`,
+        },
+        body: JSON.stringify({ displayName: cleanName, avatarUrl }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        token?: string;
+        user?: { displayName: string; avatarUrl: string | null };
+      };
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to update profile");
+      }
+      const nextUser: AppUser = {
+        ...user,
+        displayName: data.user?.displayName ?? cleanName,
+        avatarUrl: data.user?.avatarUrl ?? avatarUrl ?? user.avatarUrl,
+        token: data.token ?? user.token,
+      };
+      localStorage.setItem(USERNAME_SESSION_KEY, JSON.stringify(nextUser));
+      setUser(nextUser);
+      return;
+    }
+
     if (supabase) {
       const { error } = await supabase
         .from("profiles")
@@ -235,6 +350,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signOut = async () => {
+    localStorage.removeItem(USERNAME_SESSION_KEY);
     if (user?.isDev) {
       sessionStorage.removeItem(DEV_SESSION_KEY);
       setUser(null);
@@ -255,6 +371,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signInWithEmail,
         signUpWithEmail,
         signInWithGoogle,
+        signInWithUsername,
+        changePassword,
         signInDev,
         updateProfile,
         signOut,

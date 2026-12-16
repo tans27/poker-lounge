@@ -6,6 +6,230 @@ export interface AuthUser {
   isDev: boolean;
 }
 
+export interface UsernameTokenPayload {
+  sub: string;
+  username: string;
+  displayName: string;
+  avatarUrl: string | null;
+  exp: number;
+}
+
+const USERNAME_RE = /^[a-zA-Z0-9._-]{2,32}$/;
+const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder();
+
+function toBase64Url(bytes: Uint8Array): string {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function fromBase64Url(input: string): Uint8Array | null {
+  try {
+    const padded = input.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((input.length + 3) % 4);
+    const binary = atob(padded);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes;
+  } catch {
+    return null;
+  }
+}
+
+async function importHmacKey(secret: string): Promise<CryptoKey> {
+  return crypto.subtle.importKey(
+    "raw",
+    textEncoder.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign", "verify"]
+  );
+}
+
+async function getSigningSecret(env: Env): Promise<string> {
+  if (env.SUPABASE_SERVICE_ROLE_KEY) {
+    return env.SUPABASE_SERVICE_ROLE_KEY;
+  }
+  const localStore = env.LOCAL_STORE.getByName("global");
+  return await localStore.getOrCreateAuthSecret();
+}
+
+export async function signUsernameToken(
+  payload: UsernameTokenPayload,
+  env: Env
+): Promise<string> {
+  const secret = await getSigningSecret(env);
+  const key = await importHmacKey(secret);
+  const encodedPayload = toBase64Url(textEncoder.encode(JSON.stringify(payload)));
+  const sigBuffer = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    textEncoder.encode(encodedPayload)
+  );
+  const encodedSig = toBase64Url(new Uint8Array(sigBuffer));
+  return `ul.${encodedPayload}.${encodedSig}`;
+}
+
+export async function verifyUsernameToken(
+  token: string,
+  env: Env
+): Promise<AuthUser | null> {
+  if (!token.startsWith("ul.")) return null;
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  const [, encodedPayload, encodedSig] = parts;
+  if (!encodedPayload || !encodedSig) return null;
+
+  const sigBytes = fromBase64Url(encodedSig);
+  const payloadBytes = fromBase64Url(encodedPayload);
+  if (!sigBytes || !payloadBytes) return null;
+
+  const secret = await getSigningSecret(env);
+  const key = await importHmacKey(secret);
+  const valid = await crypto.subtle.verify(
+    "HMAC",
+    key,
+    sigBytes,
+    textEncoder.encode(encodedPayload)
+  );
+  if (!valid) return null;
+
+  let payload: UsernameTokenPayload;
+  try {
+    payload = JSON.parse(textDecoder.decode(payloadBytes)) as UsernameTokenPayload;
+  } catch {
+    return null;
+  }
+
+  if (!payload.sub || !payload.exp || payload.exp <= Date.now()) {
+    return null;
+  }
+
+  let displayName = (payload.displayName || payload.username || "Player").slice(0, 32);
+  let avatarUrl = payload.avatarUrl ?? null;
+
+  try {
+    const localStore = env.LOCAL_STORE.getByName("global");
+    const override = await localStore.getProfileOverride(payload.sub);
+    if (override) {
+      displayName = override.displayName.slice(0, 32);
+      avatarUrl = override.avatarUrl;
+    }
+  } catch {
+    // Fallback to token payload
+  }
+
+  return {
+    userId: payload.sub,
+    email: null,
+    displayName,
+    avatarUrl,
+    isDev: false,
+  };
+}
+
+export async function verifyUsernamePassword(
+  username: string,
+  password: string,
+  env: Env
+): Promise<{
+  userId: string;
+  username: string;
+  displayName: string;
+  avatarUrl: string | null;
+} | null> {
+  const clean = username.trim();
+  if (!USERNAME_RE.test(clean) || !password || !isSupabaseAuthConfigured(env)) {
+    return null;
+  }
+
+  const supabaseUrl = env.SUPABASE_URL!.replace(/\/$/, "");
+  const apiKey = (env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_PUBLISHABLE_KEY)!;
+
+  const res = await fetch(`${supabaseUrl}/rest/v1/rpc/verify_username_password`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${apiKey}`,
+      apikey: apiKey,
+    },
+    body: JSON.stringify({ target_username: clean, target_password: password }),
+  });
+
+  if (!res.ok) {
+    return null;
+  }
+
+  const rows = (await res.json()) as Array<{
+    id: string;
+    username: string;
+    display_name: string;
+    avatar_url: string | null;
+  }>;
+  const row = rows[0];
+  if (!row) return null;
+
+  let displayName = (row.display_name || row.username).slice(0, 32);
+  let avatarUrl = row.avatar_url ?? null;
+
+  try {
+    const localStore = env.LOCAL_STORE.getByName("global");
+    const override = await localStore.getProfileOverride(row.id);
+    if (override) {
+      displayName = override.displayName.slice(0, 32);
+      avatarUrl = override.avatarUrl;
+    }
+  } catch {
+    // Use Supabase profile row
+  }
+
+  return {
+    userId: row.id,
+    username: row.username,
+    displayName,
+    avatarUrl,
+  };
+}
+
+export async function changeUsernamePassword(
+  userId: string,
+  currentPassword: string,
+  newPassword: string,
+  env: Env
+): Promise<boolean> {
+  if (!isSupabaseAuthConfigured(env) || !currentPassword || newPassword.length < 6) {
+    return false;
+  }
+
+  const supabaseUrl = env.SUPABASE_URL!.replace(/\/$/, "");
+  const apiKey = (env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_PUBLISHABLE_KEY)!;
+
+  const res = await fetch(`${supabaseUrl}/rest/v1/rpc/change_username_password`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${apiKey}`,
+      apikey: apiKey,
+    },
+    body: JSON.stringify({
+      target_user_id: userId,
+      current_password: currentPassword,
+      new_password: newPassword,
+    }),
+  });
+
+  if (!res.ok) {
+    return false;
+  }
+
+  const updated = (await res.json()) as boolean;
+  return updated === true;
+}
+
 export function isSupabaseAuthConfigured(env: Env): boolean {
   return Boolean(
     env.SUPABASE_URL && (env.SUPABASE_PUBLISHABLE_KEY || env.SUPABASE_SERVICE_ROLE_KEY)
@@ -60,6 +284,10 @@ export async function authenticateRequest(
   const allowDev = env.DEV_BYPASS_AUTH === "true" || !isSupabaseAuthConfigured(env);
   if (allowDev && token.startsWith("dev:")) {
     return decodeDevToken(token);
+  }
+
+  if (token.startsWith("ul.")) {
+    return verifyUsernameToken(token, env);
   }
 
   if (!isSupabaseAuthConfigured(env)) {
