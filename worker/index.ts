@@ -305,6 +305,12 @@ export default {
         return json({ settlement: record }, 201);
       }
 
+      // User Table History API
+      if (path === "/api/history/tables" && request.method === "GET") {
+        const tables = await localStore.listUserTableHistory(user.userId);
+        return json({ tables });
+      }
+
       // Tables API
       if (path === "/api/tables" && request.method === "GET") {
         const clubId = url.searchParams.get("clubId") ?? undefined;
@@ -368,7 +374,20 @@ export default {
           body.password?.trim() || undefined
         );
 
-        await localStore.upsertTable(tableId, user.userId, user.displayName, config, 0, "active");
+        const nowIso = new Date().toISOString();
+        await localStore.upsertTable(
+          tableId,
+          user.userId,
+          user.displayName,
+          config,
+          0,
+          "active",
+          {
+            connectedCount: 0,
+            lastActivityAt: nowIso,
+            emptySince: nowIso,
+          }
+        );
         if (useSupabase) {
           await syncTableRecordToSupabase(env, tableId, user.userId, config, "active");
         }

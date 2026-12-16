@@ -216,6 +216,7 @@ export function TablePage() {
     );
   }
 
+  const isInactive = table.tableStatus === "inactive";
   const handInProgress = table.street !== "idle" && table.street !== "showdown";
   const viewerInActiveHand =
     viewerSeat !== null &&
@@ -223,6 +224,7 @@ export function TablePage() {
       viewerSeat.status === "all_in" ||
       viewerSeat.status === "folded");
   const canRebuy =
+    !isInactive &&
     viewerSeat !== null &&
     viewerSeat.stack === 0 &&
     !(handInProgress && viewerInActiveHand);
@@ -277,7 +279,7 @@ export function TablePage() {
 
         {/* Utility Controls */}
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-          {isHost && !table.gameStarted && (
+          {!isInactive && isHost && !table.gameStarted && (
             <button
               type="button"
               disabled={
@@ -292,7 +294,7 @@ export function TablePage() {
             </button>
           )}
 
-          {isHost && table.gameStarted && (
+          {!isInactive && isHost && table.gameStarted && (
             <button
               type="button"
               onClick={() => sendMessage({ type: "host_pause", paused: !table.paused })}
@@ -358,7 +360,7 @@ export function TablePage() {
             <span className="hidden md:inline">{copiedLink ? "Copied" : "Invite"}</span>
           </button>
 
-          {viewerSeat && (
+          {!isInactive && viewerSeat && (
             <div className="hidden md:flex items-center gap-2">
               {canRebuy && (
                 <button
@@ -402,7 +404,13 @@ export function TablePage() {
             title="Open Table Menu"
           >
             <Menu className="w-4 h-4" />
-            {isHost && table.pendingRequests.length > 0 && (
+            {isInactive && (
+            <div className="max-w-2xl mx-auto w-full rounded-xl bg-amber-500/15 border border-amber-500/40 px-3 py-1.5 text-center text-[11px] sm:text-xs text-amber-200 shrink-0">
+              Bàn này đã ngừng hoạt động (quá 24h không có thao tác) — chỉ có thể xem lại lịch sử.
+            </div>
+          )}
+
+          {!isInactive && isHost && table.pendingRequests.length > 0 && (
               <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-amber-500 text-slate-950 text-[10px] font-bold flex items-center justify-center">
                 {table.pendingRequests.length}
               </span>
@@ -421,7 +429,13 @@ export function TablePage() {
             </div>
           )}
 
-          {isHost && table.pendingRequests.length > 0 && (
+          {isInactive && (
+            <div className="max-w-2xl mx-auto w-full rounded-xl bg-amber-500/15 border border-amber-500/40 px-3 py-1.5 text-center text-[11px] sm:text-xs text-amber-200 shrink-0">
+              Bàn này đã ngừng hoạt động (quá 24h không có thao tác) — chỉ có thể xem lại lịch sử.
+            </div>
+          )}
+
+          {!isInactive && isHost && table.pendingRequests.length > 0 && (
             <div className="max-w-xl mx-auto w-full rounded-xl bg-amber-500/15 border border-amber-500/40 px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] sm:text-xs text-amber-200 shrink-0">
               <span className="truncate">
                 {table.pendingRequests.length} pending seat/rebuy request(s)
@@ -456,6 +470,7 @@ export function TablePage() {
               fourColorDeck={fourColorDeck}
               reactions={reactions}
               onClickEmptySeat={(idx) => {
+                if (isInactive) return;
                 setSeatModalIdx(idx);
                 setBuyInAmount(
                   String(Math.min(table.config.maxBuyIn, table.config.bigBlind * 50))
@@ -503,7 +518,7 @@ export function TablePage() {
                 <Receipt className="w-3 h-3 text-amber-400" />
                 Ledger
               </button>
-              {viewerSeat && canRebuy && (
+              {!isInactive && viewerSeat && canRebuy && (
                 <button
                   type="button"
                   onClick={() => {
@@ -516,7 +531,7 @@ export function TablePage() {
                   Rebuy
                 </button>
               )}
-              {viewerSeat && (
+              {!isInactive && viewerSeat && (
                 <>
                   <button
                     type="button"
@@ -561,17 +576,33 @@ export function TablePage() {
               </button>
             </div>
 
-            <ActionBar
-              table={table}
-              currentUserId={user.userId}
-              showBB={showBB}
-              preAction={preAction}
-              onChangePreAction={setPreAction}
-              onAction={handleAction}
-              onSetShowOption={(option: ShowOption) =>
-                sendMessage({ type: "set_show_option", option })
-              }
-            />
+            {isInactive ? (
+              <div className="w-full max-w-3xl mx-auto rounded-2xl border border-amber-500/30 bg-[#121821]/95 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
+                <span>Chế độ chỉ xem lịch sử — không thể đặt cược hoặc ngồi vào bàn.</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDrawerTab("log");
+                    setMobileDrawerOpen(true);
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 font-semibold cursor-pointer"
+                >
+                  Xem lịch sử ván &amp; Ledger
+                </button>
+              </div>
+            ) : (
+              <ActionBar
+                table={table}
+                currentUserId={user.userId}
+                showBB={showBB}
+                preAction={preAction}
+                onChangePreAction={setPreAction}
+                onAction={handleAction}
+                onSetShowOption={(option: ShowOption) =>
+                  sendMessage({ type: "set_show_option", option })
+                }
+              />
+            )}
           </div>
         </main>
 

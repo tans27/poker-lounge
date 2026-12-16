@@ -184,6 +184,8 @@ export interface LegalActions {
   potSize: number;
 }
 
+export type TableLifecycleStatus = "active" | "idle" | "inactive";
+
 export interface PublicTableState {
   tableId: string;
   config: TableConfig;
@@ -212,6 +214,7 @@ export interface PublicTableState {
   winners: HandWinnerInfo[];
   legalActions: LegalActions | null;
   spectatorCount: number;
+  tableStatus?: TableLifecycleStatus;
 }
 
 export interface ClubProfile {
@@ -271,9 +274,33 @@ export interface ActiveTableSummary {
   anteType: AnteType;
   maxSeats: number;
   seatedCount: number;
+  connectedCount?: number;
   hasPassword: boolean;
-  status: "active" | "closed";
+  status: TableLifecycleStatus;
   createdAt: string;
+  lastActivityAt?: string;
+  emptySince?: string | null;
+}
+
+export interface UserTableHistoryItem {
+  tableId: string;
+  tableName: string;
+  clubId: string | null;
+  hostName: string;
+  smallBlind: number;
+  bigBlind: number;
+  ante: number;
+  anteType: AnteType;
+  status: TableLifecycleStatus;
+  createdAt: string;
+  lastActivityAt: string;
+  totalBuyIn: number;
+  totalBuyOut: number;
+  finalStack: number;
+  netChips: number;
+  handsPlayed: number;
+  vpipHands: number;
+  pfrHands: number;
 }
 
 export type ClientMessage =

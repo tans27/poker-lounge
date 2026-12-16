@@ -766,7 +766,9 @@ export function PokerTable({
               }}
               dealSeatOrder={displayPosIdx}
               reaction={latestReaction}
-              canClickEmpty={viewerSeatIdx === -1 && seat === null}
+              canClickEmpty={
+                table.tableStatus !== "inactive" && viewerSeatIdx === -1 && seat === null
+              }
               onClickEmpty={() => onClickEmptySeat(seatIdx)}
             />
           </div>

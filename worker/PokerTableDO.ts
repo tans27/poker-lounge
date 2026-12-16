@@ -8,7 +8,9 @@ import type {
   PendingRequest,
   ServerMessage,
   TableConfig,
+  TableLifecycleStatus,
 } from "../shared/types.ts";
+import { computeTableLifecycleStatus } from "../shared/tableStatus.ts";
 import {
   applyAction,
   applyBustedRebuy,
@@ -53,6 +55,9 @@ export class PokerTableDO extends DurableObject<Env> {
   private hostName = "Host";
   private createdAt = new Date().toISOString();
   private sessionMonth = new Date().toISOString().slice(0, 7);
+  private lastActivityAt = Date.now();
+  private emptySince: number | null = Date.now();
+  private archived = false;
   private chatMessages: ChatMessage[] = [];
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -85,11 +90,17 @@ export class PokerTableDO extends DurableObject<Env> {
           hostName: string;
           createdAt: string;
           sessionMonth: string;
+          lastActivityAt?: number;
+          emptySince?: number | null;
+          archived?: boolean;
         };
         this.passwordHash = meta.passwordHash;
         this.hostName = meta.hostName;
         this.createdAt = meta.createdAt;
         this.sessionMonth = meta.sessionMonth;
+        this.lastActivityAt = meta.lastActivityAt ?? (Date.parse(meta.createdAt) || Date.now());
+        this.emptySince = meta.emptySince !== undefined ? meta.emptySince : null;
+        this.archived = Boolean(meta.archived);
       } else if (row.key === "chat") {
         this.chatMessages = JSON.parse(row.value) as ChatMessage[];
       }
@@ -112,8 +123,40 @@ export class PokerTableDO extends DurableObject<Env> {
         hostName: this.hostName,
         createdAt: this.createdAt,
         sessionMonth: this.sessionMonth,
+        lastActivityAt: this.lastActivityAt,
+        emptySince: this.emptySince,
+        archived: this.archived,
       })
     );
+  }
+
+  private getConnectedUserCount(): number {
+    const connectedUsers = new Set<string>();
+    for (const ws of this.ctx.getWebSockets()) {
+      const att = ws.deserializeAttachment() as WsAttachment | null;
+      if (att) connectedUsers.add(att.userId);
+    }
+    return connectedUsers.size;
+  }
+
+  private getLifecycleStatus(now = Date.now()): TableLifecycleStatus {
+    const seatedCount = this.state ? this.state.seats.filter((s) => s !== null).length : 0;
+    const status = computeTableLifecycleStatus(
+      {
+        status: this.archived ? "inactive" : "active",
+        createdAt: this.createdAt,
+        lastActivityAt: this.lastActivityAt,
+        emptySince: this.emptySince,
+        connectedCount: this.getConnectedUserCount(),
+        seatedCount,
+      },
+      now
+    );
+    if (status === "inactive" && !this.archived) {
+      this.archived = true;
+      this.saveMeta();
+    }
+    return status;
   }
 
   private saveChat(): void {
@@ -140,18 +183,24 @@ export class PokerTableDO extends DurableObject<Env> {
     if (!this.state) {
       this.state = createInitialTableState(tableId, config, hostUser.userId);
       this.hostName = hostUser.displayName;
-      this.createdAt = new Date().toISOString();
+      const now = Date.now();
+      this.createdAt = new Date(now).toISOString();
       this.sessionMonth = this.createdAt.slice(0, 7);
+      this.lastActivityAt = now;
+      this.emptySince = now;
+      this.archived = false;
       this.passwordHash = password ? await sha256Hex(password) : null;
       this.saveEngineState();
       this.saveMeta();
     }
-    return this.getSummary();
+    return (await this.getSummary())!;
   }
 
   async getSummary(): Promise<ActiveTableSummary | null> {
     if (!this.state) return null;
     const seatedCount = this.state.seats.filter((s) => s !== null).length;
+    const connectedCount = this.getConnectedUserCount();
+    const status = this.getLifecycleStatus();
     return {
       id: this.state.tableId,
       name: this.state.config.name,
@@ -164,9 +213,12 @@ export class PokerTableDO extends DurableObject<Env> {
       anteType: this.state.config.anteType,
       maxSeats: this.state.config.maxSeats,
       seatedCount,
+      connectedCount,
       hasPassword: this.state.config.hasPassword,
-      status: "active",
+      status,
       createdAt: this.createdAt,
+      lastActivityAt: new Date(this.lastActivityAt).toISOString(),
+      emptySince: this.emptySince !== null ? new Date(this.emptySince).toISOString() : null,
     };
   }
 
@@ -207,11 +259,16 @@ export class PokerTableDO extends DurableObject<Env> {
     server.serializeAttachment(attachment);
 
     this.refreshConnectedStatus();
+    if (!this.archived) {
+      this.emptySince = null;
+      this.saveMeta();
+    }
     this.sendToSocket(server, {
       type: "chat_history",
       messages: this.chatMessages,
     });
     this.broadcastState();
+    this.syncExternalStores();
 
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -245,11 +302,15 @@ export class PokerTableDO extends DurableObject<Env> {
 
   private broadcastState(): void {
     if (!this.state) return;
+    const tableStatus = this.getLifecycleStatus();
     const sockets = this.ctx.getWebSockets();
     for (const ws of sockets) {
       const att = ws.deserializeAttachment() as WsAttachment | null;
       if (!att) continue;
-      const sanitized = sanitizeStateForViewer(this.state, att.userId);
+      const sanitized = {
+        ...sanitizeStateForViewer(this.state, att.userId),
+        tableStatus,
+      };
       this.sendToSocket(ws, { type: "state", state: sanitized });
     }
   }
@@ -290,6 +351,11 @@ export class PokerTableDO extends DurableObject<Env> {
     const snapshot = this.state;
     const entries = Object.values(snapshot.ledger);
     const seatedCount = snapshot.seats.filter((s) => s !== null).length;
+    const connectedCount = this.getConnectedUserCount();
+    const status = this.getLifecycleStatus();
+    const lastActivityAtIso = new Date(this.lastActivityAt).toISOString();
+    const emptySinceIso =
+      this.emptySince !== null ? new Date(this.emptySince).toISOString() : null;
 
     const tasks: Promise<unknown>[] = [];
 
@@ -302,7 +368,12 @@ export class PokerTableDO extends DurableObject<Env> {
         this.hostName,
         snapshot.config,
         seatedCount,
-        "active"
+        status,
+        {
+          connectedCount,
+          lastActivityAt: lastActivityAtIso,
+          emptySince: emptySinceIso,
+        }
       )
     );
     if (entries.length > 0) {
@@ -324,7 +395,7 @@ export class PokerTableDO extends DurableObject<Env> {
           snapshot.tableId,
           snapshot.hostId,
           snapshot.config,
-          "active"
+          status === "inactive" ? "closed" : "active"
         )
       );
       if (entries.length > 0) {
@@ -497,6 +568,12 @@ export class PokerTableDO extends DurableObject<Env> {
     now: number
   ): Promise<void> {
     const state = this.state!;
+    if (this.getLifecycleStatus(now) === "inactive") {
+      throw new Error("Bàn này đã ngừng hoạt động (quá 24h) — chỉ có thể xem lại lịch sử.");
+    }
+    this.lastActivityAt = now;
+    this.emptySince = null;
+    this.saveMeta();
     const isHost = state.hostId === user.userId;
 
     switch (msg.type) {
@@ -920,8 +997,13 @@ export class PokerTableDO extends DurableObject<Env> {
       // ignore
     }
     this.refreshConnectedStatus();
+    if (!this.archived && this.getConnectedUserCount() === 0 && this.emptySince === null) {
+      this.emptySince = Date.now();
+      this.saveMeta();
+    }
     this.saveEngineState();
     this.broadcastState();
+    this.syncExternalStores();
   }
 
   async webSocketError(ws: WebSocket): Promise<void> {
@@ -931,7 +1013,12 @@ export class PokerTableDO extends DurableObject<Env> {
       // ignore
     }
     this.refreshConnectedStatus();
+    if (!this.archived && this.getConnectedUserCount() === 0 && this.emptySince === null) {
+      this.emptySince = Date.now();
+      this.saveMeta();
+    }
     this.saveEngineState();
     this.broadcastState();
+    this.syncExternalStores();
   }
 }
