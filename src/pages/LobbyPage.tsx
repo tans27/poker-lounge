@@ -9,7 +9,6 @@ import {
   Check,
   LogOut,
   UserCog,
-  Calendar,
   ArrowRight,
   History,
   ScrollText,
@@ -28,6 +27,7 @@ import { useAuth } from "../contexts/AuthContext.tsx";
 import { apiFetch } from "../lib/api.ts";
 import { formatChips, formatNetChips, formatStakesLabel } from "../lib/format.ts";
 import { InstallPwaButton } from "../components/InstallPwaButton.tsx";
+import { MonthlyReportPanel } from "../components/MonthlyReportPanel.tsx";
 import { ThemeToggleButton } from "../components/ThemeToggleButton.tsx";
 
 const STAKE_PRESETS = [
@@ -528,166 +528,14 @@ export function LobbyPage() {
 
           {/* 13-User Monthly Report Tab */}
           {mainTab === "report" && (
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-[#121821] p-4">
-                <div className="flex items-center gap-2.5">
-                  <Calendar className="w-4 h-4 text-emerald-400" />
-                  <select
-                    value={reportMonth}
-                    onChange={(e) => setReportMonth(e.target.value)}
-                    className="rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-1.5 text-base sm:text-xs font-medium text-white focus:outline-none focus:border-emerald-500"
-                  >
-                    <option value="all">Toàn thời gian</option>
-                    {getRecentMonths().map((m) => (
-                      <option key={m} value={m}>
-                        Tháng {m}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <span className="text-xs text-slate-400">
-                  Thống kê dành riêng cho {reportRows.length || 13} thành viên nội bộ
-                </span>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
-                <div className="rounded-2xl border border-slate-800 bg-[#121821] p-3 sm:p-4">
-                  <p className="text-[10px] sm:text-xs text-slate-400">Lượt join bàn</p>
-                  <p className="text-base sm:text-xl font-bold font-mono text-white mt-0.5">
-                    {reportRows.reduce((s, r) => s + r.tablesJoined, 0)}
-                  </p>
-                </div>
-                <div className="rounded-2xl border border-slate-800 bg-[#121821] p-3 sm:p-4">
-                  <p className="text-[10px] sm:text-xs text-slate-400">Tổng số hand</p>
-                  <p className="text-base sm:text-xl font-bold font-mono text-emerald-400 mt-0.5">
-                    {reportRows.reduce((s, r) => s + r.handsPlayed, 0)}
-                  </p>
-                </div>
-                <div className="rounded-2xl border border-slate-800 bg-[#121821] p-3 sm:p-4">
-                  <p className="text-[10px] sm:text-xs text-slate-400">Top PnL</p>
-                  <p className="text-sm sm:text-lg font-bold font-mono text-amber-300 mt-0.5 truncate">
-                    {(() => {
-                      const top = [...reportRows].sort((a, b) => b.pnl - a.pnl)[0];
-                      return top && top.tablesJoined > 0
-                        ? `${top.username} (${top.pnl > 0 ? "+" : ""}${top.pnl})`
-                        : "—";
-                    })()}
-                  </p>
-                </div>
-              </div>
-
-              {reportLoading ? (
-                <div className="rounded-2xl border border-slate-800 bg-[#121821] p-8 text-center text-xs text-slate-400">
-                  Đang tải báo cáo tháng...
-                </div>
-              ) : (
-                <>
-                  {/* Mobile Stacked Cards */}
-                  <div className="sm:hidden space-y-2.5">
-                    {reportRows.map((r) => (
-                      <div
-                        key={r.userId}
-                        className="rounded-2xl border border-slate-800 bg-[#121821] p-3.5 space-y-2"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <span className="font-mono text-sm font-bold text-white">
-                              {r.username}
-                            </span>
-                            {r.displayName !== r.username && (
-                              <span className="ml-1.5 text-xs text-slate-400 truncate">
-                                ({r.displayName})
-                              </span>
-                            )}
-                          </div>
-                          <span
-                            className={`font-mono text-sm font-bold ${
-                              r.pnl > 0
-                                ? "text-emerald-400"
-                                : r.pnl < 0
-                                  ? "text-rose-400"
-                                  : "text-slate-400"
-                            }`}
-                          >
-                            {r.pnl > 0 ? `+${r.pnl.toLocaleString()}` : r.pnl.toLocaleString()}
-                          </span>
-                        </div>
-                        <div className="grid grid-cols-3 gap-2 text-[11px] bg-[#0b0f14] rounded-xl p-2 border border-slate-800/80">
-                          <div>
-                            <span className="text-slate-500 block">Bàn join</span>
-                            <span className="font-mono font-semibold text-slate-200">
-                              {r.tablesJoined}
-                            </span>
-                          </div>
-                          <div>
-                            <span className="text-slate-500 block">Số hand</span>
-                            <span className="font-mono font-semibold text-slate-200">
-                              {r.handsPlayed}
-                            </span>
-                          </div>
-                          <div>
-                            <span className="text-slate-500 block">Buy-In</span>
-                            <span className="font-mono font-semibold text-slate-200">
-                              {r.totalBuyIn.toLocaleString()}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Desktop Table */}
-                  <div className="hidden sm:block rounded-2xl border border-slate-800 bg-[#121821] overflow-hidden">
-                    <table className="w-full text-xs">
-                      <thead>
-                        <tr className="text-left text-slate-400 border-b border-slate-800 bg-[#0b0f14]/60">
-                          <th className="px-4 py-3">Username</th>
-                          <th className="px-3 py-3 text-right">Số bàn đã join</th>
-                          <th className="px-3 py-3 text-right">Số hand đã chơi</th>
-                          <th className="px-3 py-3 text-right">Tổng Buy-In</th>
-                          <th className="px-4 py-3 text-right">PnL (Net)</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {reportRows.map((r) => (
-                          <tr
-                            key={r.userId}
-                            className="border-b border-slate-800/60 hover:bg-slate-800/25"
-                          >
-                            <td className="px-4 py-3">
-                              <span className="font-mono font-bold text-white">{r.username}</span>
-                              {r.displayName !== r.username && (
-                                <span className="ml-2 text-slate-400">({r.displayName})</span>
-                              )}
-                            </td>
-                            <td className="px-3 py-3 text-right font-mono text-slate-200">
-                              {r.tablesJoined}
-                            </td>
-                            <td className="px-3 py-3 text-right font-mono text-slate-200">
-                              {r.handsPlayed}
-                            </td>
-                            <td className="px-3 py-3 text-right font-mono text-slate-300">
-                              {r.totalBuyIn.toLocaleString()}
-                            </td>
-                            <td
-                              className={`px-4 py-3 text-right font-mono font-bold ${
-                                r.pnl > 0
-                                  ? "text-emerald-400"
-                                  : r.pnl < 0
-                                    ? "text-rose-400"
-                                    : "text-slate-400"
-                              }`}
-                            >
-                              {r.pnl > 0 ? `+${r.pnl.toLocaleString()}` : r.pnl.toLocaleString()}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </>
-              )}
-            </div>
+            <MonthlyReportPanel
+              rows={reportRows}
+              loading={reportLoading}
+              month={reportMonth}
+              recentMonths={getRecentMonths()}
+              onMonthChange={setReportMonth}
+              currentUserId={user?.id}
+            />
           )}
 
         </main>
