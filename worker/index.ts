@@ -4,6 +4,7 @@ import {
   changeUsernamePassword,
   isSupabaseAuthConfigured,
   isSupabaseConfigured,
+  listProvisionedMembers,
   signUsernameToken,
   verifyUsernamePassword,
 } from "./auth.ts";
@@ -309,6 +310,14 @@ export default {
       if (path === "/api/history/tables" && request.method === "GET") {
         const tables = await localStore.listUserTableHistory(user.userId);
         return json({ tables });
+      }
+
+      // 13-User Monthly Report API
+      if (path === "/api/reports/monthly" && request.method === "GET") {
+        const month = url.searchParams.get("month") || new Date().toISOString().slice(0, 7);
+        const members = await listProvisionedMembers(env);
+        const rows = await localStore.getMonthlyUsersReport(members, month);
+        return json({ month, rows });
       }
 
       // Tables API

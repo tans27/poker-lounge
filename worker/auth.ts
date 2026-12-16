@@ -1,3 +1,5 @@
+import { PROVISIONED_REPORT_USERNAMES } from "../shared/types.ts";
+
 export interface AuthUser {
   userId: string;
   email: string | null;
@@ -228,6 +230,58 @@ export async function changeUsernamePassword(
 
   const updated = (await res.json()) as boolean;
   return updated === true;
+}
+
+export async function listProvisionedMembers(
+  env: Env
+): Promise<Array<{ userId: string; username: string; displayName: string }>> {
+  if (!isSupabaseAuthConfigured(env)) {
+    return [];
+  }
+
+  const supabaseUrl = env.SUPABASE_URL!.replace(/\/$/, "");
+  const apiKey = (env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_PUBLISHABLE_KEY)!;
+
+  const res = await fetch(`${supabaseUrl}/rest/v1/rpc/list_provisioned_members`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${apiKey}`,
+      apikey: apiKey,
+    },
+    body: JSON.stringify({ target_usernames: [...PROVISIONED_REPORT_USERNAMES] }),
+  });
+
+  if (!res.ok) {
+    return [];
+  }
+
+  const rows = (await res.json()) as Array<{
+    id: string;
+    username: string;
+    display_name: string;
+  }>;
+
+  const localStore = env.LOCAL_STORE.getByName("global");
+  const results: Array<{ userId: string; username: string; displayName: string }> = [];
+  for (const r of rows) {
+    let displayName = (r.display_name || r.username).slice(0, 32);
+    try {
+      const override = await localStore.getProfileOverride(r.id);
+      if (override?.displayName) {
+        displayName = override.displayName.slice(0, 32);
+      }
+    } catch {
+      // Fallback to Supabase row
+    }
+    results.push({
+      userId: r.id,
+      username: r.username,
+      displayName,
+    });
+  }
+
+  return results;
 }
 
 export function isSupabaseAuthConfigured(env: Env): boolean {

@@ -235,9 +235,9 @@ export function TablePage() {
   );
 
   return (
-    <div className="h-[100dvh] bg-[#0b0f14] flex flex-col overflow-hidden">
+    <div className="h-[100dvh] bg-[#0b0f14] flex flex-col overflow-hidden overscroll-none-table">
       {/* Top Bar */}
-      <header className="shrink-0 h-12 sm:h-14 border-b border-slate-800 bg-[#121821] px-2 sm:px-5 flex items-center justify-between gap-1.5 sm:gap-2">
+      <header className="shrink-0 min-h-12 sm:min-h-14 pt-[env(safe-area-inset-top)] border-b border-slate-800 bg-[#121821] px-2 sm:px-5 py-1 flex items-center justify-between gap-1.5 sm:gap-2">
         <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
           <Link
             to="/"
@@ -486,7 +486,8 @@ export function TablePage() {
           </div>
 
           <div className="shrink-0 pt-1 space-y-1.5">
-            {/* Compact Mobile Utility Strip (PokerNow-style 1-tap controls) */}
+            {/* Compact Mobile Utility Strip (hidden during active turn to maximize table height) */}
+            {table.legalActions === null && (
             <div className="md:hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar px-0.5">
               <button
                 type="button"
@@ -579,6 +580,7 @@ export function TablePage() {
               </button>
               <ThemeToggleButton compact />
             </div>
+            )}
 
             {isInactive ? (
               <div className="w-full max-w-3xl mx-auto rounded-2xl border border-amber-500/30 bg-[#121821]/95 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
@@ -649,8 +651,14 @@ export function TablePage() {
 
         {/* Mobile Slide-Over Drawer */}
         {mobileDrawerOpen && (
-          <div className="lg:hidden fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-xs">
-            <div className="w-full max-w-sm h-full flex flex-col bg-[#121821]">
+          <div
+            onClick={() => setMobileDrawerOpen(false)}
+            className="lg:hidden fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-xs"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm h-full flex flex-col bg-[#121821]"
+            >
               <div className="flex items-center justify-between px-3 py-2 border-b border-slate-800">
                 <span className="text-xs font-semibold text-slate-300">Table Panel</span>
                 <button

@@ -303,6 +303,32 @@ export interface UserTableHistoryItem {
   pfrHands: number;
 }
 
+export const PROVISIONED_REPORT_USERNAMES: readonly string[] = [
+  "ltanh2",
+  "ndnghia",
+  "nndai",
+  "dtduc",
+  "cvanh",
+  "nvlinh1",
+  "nmthang",
+  "ltquan",
+  "ntanh1",
+  "dvhieu2",
+  "thdang1",
+  "hhtoan",
+  "btanh2",
+] as const;
+
+export interface MonthlyUserReportRow {
+  userId: string;
+  username: string;
+  displayName: string;
+  tablesJoined: number;
+  handsPlayed: number;
+  totalBuyIn: number;
+  pnl: number;
+}
+
 export type ClientMessage =
   | { type: "request_seat"; seatIndex: number; amount: number; password?: string }
   | { type: "request_rebuy"; amount: number }

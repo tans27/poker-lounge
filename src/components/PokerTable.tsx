@@ -61,76 +61,76 @@ function getDesktopSeatPositions(maxSeats: number): SeatAnchor[] {
 
 const PORTRAIT_PRESETS: Record<number, SeatAnchor[]> = {
   2: [
-    { left: 50, top: 90, betSide: "top" },
-    { left: 50, top: 10, betSide: "bottom" },
+    { left: 50, top: 86, betSide: "top" },
+    { left: 50, top: 13, betSide: "bottom" },
   ],
   3: [
-    { left: 50, top: 90, betSide: "top" },
-    { left: 16, top: 26, betSide: "right" },
-    { left: 84, top: 26, betSide: "left" },
+    { left: 50, top: 86, betSide: "top" },
+    { left: 16, top: 27, betSide: "right" },
+    { left: 84, top: 27, betSide: "left" },
   ],
   4: [
-    { left: 50, top: 90, betSide: "top" },
+    { left: 50, top: 86, betSide: "top" },
     { left: 15, top: 50, betSide: "right" },
-    { left: 50, top: 10, betSide: "bottom" },
+    { left: 50, top: 13, betSide: "bottom" },
     { left: 85, top: 50, betSide: "left" },
   ],
   5: [
-    { left: 50, top: 90, betSide: "top" },
-    { left: 15, top: 62, betSide: "right" },
-    { left: 24, top: 13, betSide: "bottom" },
-    { left: 76, top: 13, betSide: "bottom" },
-    { left: 85, top: 62, betSide: "left" },
+    { left: 50, top: 86, betSide: "top" },
+    { left: 15, top: 61, betSide: "right" },
+    { left: 24, top: 15, betSide: "bottom" },
+    { left: 76, top: 15, betSide: "bottom" },
+    { left: 85, top: 61, betSide: "left" },
   ],
   6: [
-    { left: 50, top: 90, betSide: "top" },
-    { left: 15, top: 65, betSide: "right" },
-    { left: 15, top: 28, betSide: "right" },
-    { left: 50, top: 10, betSide: "bottom" },
-    { left: 85, top: 28, betSide: "left" },
-    { left: 85, top: 65, betSide: "left" },
+    { left: 50, top: 86, betSide: "top" },
+    { left: 15, top: 64, betSide: "right" },
+    { left: 15, top: 29, betSide: "right" },
+    { left: 50, top: 13, betSide: "bottom" },
+    { left: 85, top: 29, betSide: "left" },
+    { left: 85, top: 64, betSide: "left" },
   ],
   7: [
-    { left: 50, top: 90, betSide: "top" },
-    { left: 15, top: 67, betSide: "right" },
+    { left: 50, top: 86, betSide: "top" },
+    { left: 15, top: 65, betSide: "right" },
     { left: 15, top: 34, betSide: "right" },
-    { left: 32, top: 10, betSide: "bottom" },
-    { left: 68, top: 10, betSide: "bottom" },
+    { left: 32, top: 13, betSide: "bottom" },
+    { left: 68, top: 13, betSide: "bottom" },
     { left: 85, top: 34, betSide: "left" },
-    { left: 85, top: 67, betSide: "left" },
+    { left: 85, top: 65, betSide: "left" },
   ],
   8: [
-    { left: 50, top: 90, betSide: "top" },
-    { left: 15, top: 70, betSide: "right" },
+    { left: 50, top: 86, betSide: "top" },
+    { left: 15, top: 68, betSide: "right" },
     { left: 14, top: 43, betSide: "right" },
-    { left: 22, top: 15, betSide: "bottom" },
-    { left: 50, top: 10, betSide: "bottom" },
-    { left: 78, top: 15, betSide: "bottom" },
+    { left: 22, top: 17, betSide: "bottom" },
+    { left: 50, top: 13, betSide: "bottom" },
+    { left: 78, top: 17, betSide: "bottom" },
     { left: 86, top: 43, betSide: "left" },
-    { left: 85, top: 70, betSide: "left" },
+    { left: 85, top: 68, betSide: "left" },
   ],
   9: [
-    { left: 50, top: 90, betSide: "top" },
-    { left: 15, top: 71, betSide: "right" },
-    { left: 14, top: 47, betSide: "right" },
-    { left: 16, top: 22, betSide: "right" },
-    { left: 37, top: 10, betSide: "bottom" },
-    { left: 63, top: 10, betSide: "bottom" },
-    { left: 84, top: 22, betSide: "left" },
-    { left: 86, top: 47, betSide: "left" },
-    { left: 85, top: 71, betSide: "left" },
+    { left: 50, top: 86, betSide: "top" },
+    { left: 15, top: 69, betSide: "right" },
+    { left: 14, top: 46, betSide: "right" },
+    { left: 16, top: 23, betSide: "right" },
+    { left: 37, top: 13, betSide: "bottom" },
+    { left: 63, top: 13, betSide: "bottom" },
+    { left: 84, top: 23, betSide: "left" },
+    { left: 86, top: 46, betSide: "left" },
+    { left: 85, top: 69, betSide: "left" },
   ],
   10: [
-    { left: 50, top: 90, betSide: "top" },
-    { left: 15, top: 71, betSide: "right" },
-    { left: 14, top: 49, betSide: "right" },
+    { left: 50, top: 86, betSide: "top" },
+    { left: 15, top: 69, betSide: "right" },
+    { left: 14, top: 48, betSide: "right" },
     { left: 15, top: 26, betSide: "right" },
-    { left: 30, top: 10, betSide: "bottom" },
-    { left: 50, top: 10, betSide: "bottom" },
-    { left: 70, top: 10, betSide: "bottom" },
+    { left: 30, top: 13, betSide: "bottom" },
+    { left: 50, top: 12, betSide: "bottom" },
+    { left: 70, top: 13, betSide: "bottom" },
     { left: 85, top: 26, betSide: "left" },
-    { left: 86, top: 49, betSide: "left" },
-    { left: 85, top: 71, betSide: "left" },
+    { left: 86, top: 48, betSide: "left" },
+    { left: 85, top: 69, betSide: "left" },
   ],
 };
 
@@ -347,11 +347,13 @@ function SeatCard({
               )}
             </div>
             <div
-              className={`font-mono font-bold text-emerald-300 leading-tight flex items-center gap-1 ${
+              className={`font-mono font-bold text-emerald-300 leading-tight flex items-center gap-1 min-w-0 ${
                 compactMobile ? "text-[10px]" : "text-xs"
               }`}
             >
-              <span>{formatChips(seat.stack, bigBlind, showBB)}</span>
+              <span className={compactMobile ? "truncate max-w-[46px]" : ""}>
+                {formatChips(seat.stack, bigBlind, showBB)}
+              </span>
               {(seat.pendingRebuyChips ?? 0) > 0 && (
                 <span
                   title={`+${seat.pendingRebuyChips} queued for next hand`}
@@ -708,6 +710,19 @@ export function PokerTable({
           .slice(-1)[0];
 
         const betChipPositionClass = (() => {
+          if (isMobile) {
+            switch (pos.betSide) {
+              case "bottom":
+                return "top-full mt-1 left-1/2 -translate-x-1/2";
+              case "right":
+                return "top-full mt-0.5 left-0";
+              case "left":
+                return "top-full mt-0.5 right-0";
+              case "top":
+              default:
+                return "bottom-full mb-1 left-1/2 -translate-x-1/2";
+            }
+          }
           switch (pos.betSide) {
             case "bottom":
               return "top-full mt-1 left-1/2 -translate-x-1/2";

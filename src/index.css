@@ -426,3 +426,12 @@ html[data-theme="light"] .text-rose-300 {
 html[data-theme="light"] input[type="range"].poker-slider {
   background: #cbd5e1;
 }
+
+html[data-theme="light"] .bg-amber-950\/90 {
+  background-color: #fef3c7;
+}
+
+.overscroll-none-table {
+  overscroll-behavior: none;
+  touch-action: manipulation;
+}

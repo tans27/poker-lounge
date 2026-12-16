@@ -235,7 +235,10 @@ export function TableDrawer({
               )}
             </div>
 
-            <form onSubmit={handleChatSubmit} className="mt-2 pt-2 border-t border-slate-800 flex gap-2">
+            <form
+              onSubmit={handleChatSubmit}
+              className="mt-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] border-t border-slate-800 flex gap-2"
+            >
               <input
                 type="text"
                 value={chatText}
@@ -538,9 +541,10 @@ export function TableDrawer({
                       <div className="flex gap-1.5">
                         <input
                           type="number"
+                          inputMode="numeric"
                           value={editStackVal}
                           onChange={(e) => setEditStackVal(e.target.value)}
-                          className="flex-1 rounded-lg bg-slate-900 border border-slate-700 px-2 py-1 text-xs text-white"
+                          className="flex-1 rounded-lg bg-slate-900 border border-slate-700 px-2 py-1 text-base sm:text-xs text-white"
                         />
                         <button
                           type="button"
@@ -548,14 +552,14 @@ export function TableDrawer({
                             onEditStack(seat.seatIndex, Number(editStackVal));
                             setEditingSeat(null);
                           }}
-                          className="px-2.5 py-1 rounded-lg bg-emerald-600 text-xs text-white cursor-pointer"
+                          className="min-h-[34px] px-3 py-1 rounded-lg bg-emerald-600 text-xs text-white cursor-pointer"
                         >
                           Save
                         </button>
                         <button
                           type="button"
                           onClick={() => setEditingSeat(null)}
-                          className="px-2 py-1 rounded-lg bg-slate-800 text-xs text-slate-300 cursor-pointer"
+                          className="min-h-[34px] px-2.5 py-1 rounded-lg bg-slate-800 text-xs text-slate-300 cursor-pointer"
                         >
                           Cancel
                         </button>
@@ -568,7 +572,7 @@ export function TableDrawer({
                             setEditingSeat(seat.seatIndex);
                             setEditStackVal(String(seat.stack));
                           }}
-                          className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200 cursor-pointer"
+                          className="min-h-[34px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200 cursor-pointer"
                         >
                           Edit Stack
                         </button>
@@ -577,21 +581,21 @@ export function TableDrawer({
                             <button
                               type="button"
                               onClick={() => onStandUpSeat(seat.seatIndex)}
-                              className="flex items-center gap-1 px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200 cursor-pointer"
+                              className="min-h-[34px] flex items-center gap-1 px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200 cursor-pointer"
                             >
                               <ArrowUpFromLine className="w-3 h-3" /> Stand
                             </button>
                             <button
                               type="button"
                               onClick={() => onTransferHost(seat.userId)}
-                              className="flex items-center gap-1 px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-amber-300 cursor-pointer"
+                              className="min-h-[34px] flex items-center gap-1 px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-amber-300 cursor-pointer"
                             >
                               <Crown className="w-3 h-3" /> Host
                             </button>
                             <button
                               type="button"
                               onClick={() => onKickSeat(seat.seatIndex)}
-                              className="flex items-center gap-1 px-2 py-1 rounded bg-rose-950/60 hover:bg-rose-900 text-[11px] text-rose-300 cursor-pointer"
+                              className="min-h-[34px] flex items-center gap-1 px-2.5 py-1 rounded bg-rose-950/60 hover:bg-rose-900 text-[11px] text-rose-300 cursor-pointer"
                             >
                               <UserX className="w-3 h-3" /> Kick
                             </button>

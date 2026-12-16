@@ -288,19 +288,6 @@ export function ActionBar({
 
   return (
     <div className="w-full max-w-4xl mx-auto rounded-2xl border border-emerald-500/40 bg-[#121821]/95 px-2 sm:px-4 py-2 sm:py-3 shadow-2xl space-y-1.5 sm:space-y-2.5">
-      {liveHand && (
-        <div className="flex items-center justify-between gap-2 text-[11px] sm:hidden">
-          <span className="text-slate-400 font-medium">Your Hand</span>
-          <span
-            className={`px-2 py-0.5 rounded-md border font-semibold truncate ${
-              HAND_TIER_BADGE_CLASSES[liveHand.tier]
-            }`}
-          >
-            {liveHand.detail}
-          </span>
-        </div>
-      )}
-
       {canBetOrRaise && (
         <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3">
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">

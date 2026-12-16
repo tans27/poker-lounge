@@ -16,6 +16,7 @@ import {
   Ticket,
   History,
   ScrollText,
+  BarChart3,
 } from "lucide-react";
 import type {
   ActiveTableSummary,
@@ -24,6 +25,7 @@ import type {
   ClubSettlementRecord,
   HandHistoryRecord,
   MonthlyClubLedgerRow,
+  MonthlyUserReportRow,
   TableLifecycleStatus,
   UserTableHistoryItem,
 } from "../../shared/types.ts";
@@ -81,7 +83,16 @@ export function LobbyPage() {
   const [selectedClubId, setSelectedClubId] = useState<string | null>(null);
   const [tables, setTables] = useState<ActiveTableSummary[]>([]);
   const [historyTables, setHistoryTables] = useState<UserTableHistoryItem[]>([]);
-  const [mainTab, setMainTab] = useState<"tables" | "history" | "ledger" | "sessions">("tables");
+  const [mainTab, setMainTab] = useState<
+    "tables" | "history" | "report" | "ledger" | "sessions"
+  >("tables");
+
+  // 13-User Monthly Report state
+  const [reportMonth, setReportMonth] = useState<string>(() =>
+    new Date().toISOString().slice(0, 7)
+  );
+  const [reportRows, setReportRows] = useState<MonthlyUserReportRow[]>([]);
+  const [reportLoading, setReportLoading] = useState(false);
 
   // Hand History Modal state
   const [handsModalTable, setHandsModalTable] = useState<UserTableHistoryItem | null>(null);
@@ -227,9 +238,29 @@ export function LobbyPage() {
     }
   }, [user, selectedClubId, selectedMonth]);
 
+  const loadMonthlyReport = useCallback(async () => {
+    if (!user) return;
+    setReportLoading(true);
+    try {
+      const data = await apiFetch<{ month: string; rows: MonthlyUserReportRow[] }>(
+        `/api/reports/monthly?month=${encodeURIComponent(reportMonth)}`,
+        user.token
+      );
+      setReportRows(data.rows);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Không tải được báo cáo tháng");
+    } finally {
+      setReportLoading(false);
+    }
+  }, [user, reportMonth]);
+
   useEffect(() => {
     loadClubsAndTables();
   }, [loadClubsAndTables]);
+
+  useEffect(() => {
+    loadMonthlyReport();
+  }, [loadMonthlyReport]);
 
   useEffect(() => {
     if (selectedClubId) {
@@ -238,7 +269,9 @@ export function LobbyPage() {
       setLedgerRows([]);
       setSettlements([]);
       setSessions([]);
-      if (mainTab !== "tables" && mainTab !== "history") setMainTab("tables");
+      if (mainTab !== "tables" && mainTab !== "history" && mainTab !== "report") {
+        setMainTab("tables");
+      }
     }
   }, [selectedClubId, loadClubLedger, mainTab]);
 
@@ -433,22 +466,24 @@ export function LobbyPage() {
   return (
     <div className="min-h-screen bg-[#0b0f14] text-slate-100 flex flex-col">
       {/* Top Navbar */}
-      <header className="h-16 border-b border-slate-800 bg-[#121821] px-4 sm:px-6 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="h-9 w-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+      <header className="min-h-16 pt-[env(safe-area-inset-top)] border-b border-slate-800 bg-[#121821] px-3 sm:px-6 py-2 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <div className="h-9 w-9 shrink-0 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
             <Spade className="w-5 h-5" />
           </div>
-          <div>
-            <span className="font-bold text-base tracking-tight text-white">PokerLounge</span>
+          <div className="min-w-0">
+            <span className="font-bold text-sm sm:text-base tracking-tight text-white truncate">
+              PokerLounge
+            </span>
             {user.isDev && (
-              <span className="ml-2 text-[10px] px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 font-semibold">
-                Local Dev
+              <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 font-semibold">
+                Dev
               </span>
             )}
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <ThemeToggleButton />
           <InstallPwaButton />
           <button
@@ -462,10 +497,10 @@ export function LobbyPage() {
               setPwSuccess(null);
               setProfileOpen(true);
             }}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-xs font-medium text-slate-200 cursor-pointer"
+            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-xs font-medium text-slate-200 cursor-pointer"
           >
-            <UserCog className="w-3.5 h-3.5 text-emerald-400" />
-            <span>{user.displayName}</span>
+            <UserCog className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <span className="max-w-[92px] sm:max-w-[160px] truncate">{user.displayName}</span>
           </button>
           <button
             type="button"
@@ -610,6 +645,18 @@ export function LobbyPage() {
               >
                 <History className="w-3.5 h-3.5" />
                 Lịch sử bàn ({historyTables.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setMainTab("report")}
+                className={`shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                  mainTab === "report"
+                    ? "bg-slate-800 text-white"
+                    : "text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                <BarChart3 className="w-3.5 h-3.5 text-emerald-400" />
+                Báo cáo tháng ({reportRows.length || 13})
               </button>
               {selectedClubId && (
                 <>
@@ -849,6 +896,170 @@ export function LobbyPage() {
             </div>
           )}
 
+          {/* 13-User Monthly Report Tab */}
+          {mainTab === "report" && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-[#121821] p-4">
+                <div className="flex items-center gap-2.5">
+                  <Calendar className="w-4 h-4 text-emerald-400" />
+                  <select
+                    value={reportMonth}
+                    onChange={(e) => setReportMonth(e.target.value)}
+                    className="rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-1.5 text-base sm:text-xs font-medium text-white focus:outline-none focus:border-emerald-500"
+                  >
+                    <option value="all">Toàn thời gian</option>
+                    {getRecentMonths().map((m) => (
+                      <option key={m} value={m}>
+                        Tháng {m}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <span className="text-xs text-slate-400">
+                  Thống kê dành riêng cho {reportRows.length || 13} thành viên nội bộ
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
+                <div className="rounded-2xl border border-slate-800 bg-[#121821] p-3 sm:p-4">
+                  <p className="text-[10px] sm:text-xs text-slate-400">Lượt join bàn</p>
+                  <p className="text-base sm:text-xl font-bold font-mono text-white mt-0.5">
+                    {reportRows.reduce((s, r) => s + r.tablesJoined, 0)}
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-slate-800 bg-[#121821] p-3 sm:p-4">
+                  <p className="text-[10px] sm:text-xs text-slate-400">Tổng số hand</p>
+                  <p className="text-base sm:text-xl font-bold font-mono text-emerald-400 mt-0.5">
+                    {reportRows.reduce((s, r) => s + r.handsPlayed, 0)}
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-slate-800 bg-[#121821] p-3 sm:p-4">
+                  <p className="text-[10px] sm:text-xs text-slate-400">Top PnL</p>
+                  <p className="text-sm sm:text-lg font-bold font-mono text-amber-300 mt-0.5 truncate">
+                    {(() => {
+                      const top = [...reportRows].sort((a, b) => b.pnl - a.pnl)[0];
+                      return top && top.tablesJoined > 0
+                        ? `${top.username} (${top.pnl > 0 ? "+" : ""}${top.pnl})`
+                        : "—";
+                    })()}
+                  </p>
+                </div>
+              </div>
+
+              {reportLoading ? (
+                <div className="rounded-2xl border border-slate-800 bg-[#121821] p-8 text-center text-xs text-slate-400">
+                  Đang tải báo cáo tháng...
+                </div>
+              ) : (
+                <>
+                  {/* Mobile Stacked Cards */}
+                  <div className="sm:hidden space-y-2.5">
+                    {reportRows.map((r) => (
+                      <div
+                        key={r.userId}
+                        className="rounded-2xl border border-slate-800 bg-[#121821] p-3.5 space-y-2"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <span className="font-mono text-sm font-bold text-white">
+                              {r.username}
+                            </span>
+                            {r.displayName !== r.username && (
+                              <span className="ml-1.5 text-xs text-slate-400 truncate">
+                                ({r.displayName})
+                              </span>
+                            )}
+                          </div>
+                          <span
+                            className={`font-mono text-sm font-bold ${
+                              r.pnl > 0
+                                ? "text-emerald-400"
+                                : r.pnl < 0
+                                  ? "text-rose-400"
+                                  : "text-slate-400"
+                            }`}
+                          >
+                            {r.pnl > 0 ? `+${r.pnl.toLocaleString()}` : r.pnl.toLocaleString()}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-3 gap-2 text-[11px] bg-[#0b0f14] rounded-xl p-2 border border-slate-800/80">
+                          <div>
+                            <span className="text-slate-500 block">Bàn join</span>
+                            <span className="font-mono font-semibold text-slate-200">
+                              {r.tablesJoined}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-slate-500 block">Số hand</span>
+                            <span className="font-mono font-semibold text-slate-200">
+                              {r.handsPlayed}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-slate-500 block">Buy-In</span>
+                            <span className="font-mono font-semibold text-slate-200">
+                              {r.totalBuyIn.toLocaleString()}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Desktop Table */}
+                  <div className="hidden sm:block rounded-2xl border border-slate-800 bg-[#121821] overflow-hidden">
+                    <table className="w-full text-xs">
+                      <thead>
+                        <tr className="text-left text-slate-400 border-b border-slate-800 bg-[#0b0f14]/60">
+                          <th className="px-4 py-3">Username</th>
+                          <th className="px-3 py-3 text-right">Số bàn đã join</th>
+                          <th className="px-3 py-3 text-right">Số hand đã chơi</th>
+                          <th className="px-3 py-3 text-right">Tổng Buy-In</th>
+                          <th className="px-4 py-3 text-right">PnL (Net)</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {reportRows.map((r) => (
+                          <tr
+                            key={r.userId}
+                            className="border-b border-slate-800/60 hover:bg-slate-800/25"
+                          >
+                            <td className="px-4 py-3">
+                              <span className="font-mono font-bold text-white">{r.username}</span>
+                              {r.displayName !== r.username && (
+                                <span className="ml-2 text-slate-400">({r.displayName})</span>
+                              )}
+                            </td>
+                            <td className="px-3 py-3 text-right font-mono text-slate-200">
+                              {r.tablesJoined}
+                            </td>
+                            <td className="px-3 py-3 text-right font-mono text-slate-200">
+                              {r.handsPlayed}
+                            </td>
+                            <td className="px-3 py-3 text-right font-mono text-slate-300">
+                              {r.totalBuyIn.toLocaleString()}
+                            </td>
+                            <td
+                              className={`px-4 py-3 text-right font-mono font-bold ${
+                                r.pnl > 0
+                                  ? "text-emerald-400"
+                                  : r.pnl < 0
+                                    ? "text-rose-400"
+                                    : "text-slate-400"
+                              }`}
+                            >
+                              {r.pnl > 0 ? `+${r.pnl.toLocaleString()}` : r.pnl.toLocaleString()}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
           {/* Monthly & All-Time Ledger Tab */}
           {mainTab === "ledger" && activeClub && (
             <div className="space-y-5">
@@ -1046,7 +1257,7 @@ export function LobbyPage() {
                       <select
                         value={settleFrom}
                         onChange={(e) => setSettleFrom(e.target.value)}
-                        className="rounded-lg bg-[#0b0f14] border border-slate-700 px-2 py-1.5 text-xs text-white"
+                        className="rounded-lg bg-[#0b0f14] border border-slate-700 px-2 py-1.5 text-base sm:text-xs text-white"
                         required
                       >
                         <option value="">From...</option>
@@ -1059,7 +1270,7 @@ export function LobbyPage() {
                       <select
                         value={settleTo}
                         onChange={(e) => setSettleTo(e.target.value)}
-                        className="rounded-lg bg-[#0b0f14] border border-slate-700 px-2 py-1.5 text-xs text-white"
+                        className="rounded-lg bg-[#0b0f14] border border-slate-700 px-2 py-1.5 text-base sm:text-xs text-white"
                         required
                       >
                         <option value="">To...</option>
@@ -1071,12 +1282,13 @@ export function LobbyPage() {
                       </select>
                       <input
                         type="number"
+                        inputMode="numeric"
                         min={1}
                         required
                         placeholder="Chips"
                         value={settleAmount}
                         onChange={(e) => setSettleAmount(e.target.value)}
-                        className="rounded-lg bg-[#0b0f14] border border-slate-700 px-2 py-1.5 text-xs text-white"
+                        className="rounded-lg bg-[#0b0f14] border border-slate-700 px-2 py-1.5 text-base sm:text-xs text-white"
                       />
                       <button
                         type="submit"
@@ -1145,8 +1357,12 @@ export function LobbyPage() {
 
       {/* Create Table Modal */}
       {createTableOpen && (
-        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+        <div
+          onClick={() => setCreateTableOpen(false)}
+          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+        >
           <form
+            onClick={(e) => e.stopPropagation()}
             onSubmit={handleCreateTable}
             className="w-full max-w-lg rounded-2xl border border-slate-800 bg-[#121821] p-6 space-y-4 max-h-[90vh] overflow-y-auto shadow-2xl"
           >
@@ -1155,7 +1371,7 @@ export function LobbyPage() {
               <button
                 type="button"
                 onClick={() => setCreateTableOpen(false)}
-                className="text-slate-400 hover:text-white cursor-pointer"
+                className="w-9 h-9 flex items-center justify-center rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
               >
                 ✕
               </button>
@@ -1344,8 +1560,15 @@ export function LobbyPage() {
 
       {/* Create / Edit Club Defaults Modal */}
       {(createClubOpen || clubDefaultsOpen) && (
-        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+        <div
+          onClick={() => {
+            setCreateClubOpen(false);
+            setClubDefaultsOpen(false);
+          }}
+          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+        >
           <form
+            onClick={(e) => e.stopPropagation()}
             onSubmit={createClubOpen ? handleCreateClub : handleUpdateClubDefaults}
             className="w-full max-w-md rounded-2xl border border-slate-800 bg-[#121821] p-6 space-y-4 shadow-2xl"
           >
@@ -1359,7 +1582,7 @@ export function LobbyPage() {
                   setCreateClubOpen(false);
                   setClubDefaultsOpen(false);
                 }}
-                className="text-slate-400 hover:text-white cursor-pointer"
+                className="w-9 h-9 flex items-center justify-center rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
               >
                 ✕
               </button>
@@ -1469,8 +1692,12 @@ export function LobbyPage() {
 
       {/* Join Club Modal */}
       {joinClubOpen && (
-        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+        <div
+          onClick={() => setJoinClubOpen(false)}
+          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+        >
           <form
+            onClick={(e) => e.stopPropagation()}
             onSubmit={handleJoinClub}
             className="w-full max-w-sm rounded-2xl border border-slate-800 bg-[#121821] p-6 space-y-4 shadow-2xl"
           >
@@ -1479,7 +1706,7 @@ export function LobbyPage() {
               <button
                 type="button"
                 onClick={() => setJoinClubOpen(false)}
-                className="text-slate-400 hover:text-white cursor-pointer"
+                className="w-9 h-9 flex items-center justify-center rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
               >
                 ✕
               </button>
@@ -1492,7 +1719,7 @@ export function LobbyPage() {
                 value={inviteCodeInput}
                 onChange={(e) => setInviteCodeInput(e.target.value)}
                 placeholder="e.g. A7K9P2"
-                className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2 text-sm text-white uppercase font-mono"
+                className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2 text-base sm:text-sm text-white uppercase font-mono"
               />
             </div>
             <button
@@ -1507,8 +1734,14 @@ export function LobbyPage() {
 
       {/* Hand History by Table Modal */}
       {handsModalTable && (
-        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-          <div className="w-full max-w-2xl rounded-2xl border border-slate-800 bg-[#121821] p-5 sm:p-6 space-y-4 shadow-2xl max-h-[88vh] flex flex-col">
+        <div
+          onClick={() => setHandsModalTable(null)}
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-2xl rounded-2xl border border-slate-800 bg-[#121821] p-5 sm:p-6 space-y-4 shadow-2xl max-h-[88vh] flex flex-col"
+          >
             <div className="flex items-start justify-between gap-2 shrink-0">
               <div>
                 <h3 className="text-base font-bold text-white">
@@ -1527,7 +1760,7 @@ export function LobbyPage() {
               <button
                 type="button"
                 onClick={() => setHandsModalTable(null)}
-                className="text-slate-400 hover:text-white cursor-pointer"
+                className="w-9 h-9 flex items-center justify-center rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
               >
                 ✕
               </button>
@@ -1599,14 +1832,20 @@ export function LobbyPage() {
 
       {/* Edit Profile & Change Password Modal */}
       {profileOpen && (
-        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm rounded-2xl border border-slate-800 bg-[#121821] p-6 space-y-5 shadow-2xl max-h-[92vh] overflow-y-auto">
+        <div
+          onClick={() => setProfileOpen(false)}
+          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl border border-slate-800 bg-[#121821] p-6 space-y-5 shadow-2xl max-h-[92vh] overflow-y-auto"
+          >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-white">Hồ sơ & Bảo mật</h3>
               <button
                 type="button"
                 onClick={() => setProfileOpen(false)}
-                className="text-slate-400 hover:text-white cursor-pointer"
+                className="w-9 h-9 flex items-center justify-center rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
               >
                 ✕
               </button>

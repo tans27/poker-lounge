@@ -5,6 +5,7 @@ import type {
   ClubProfile,
   ClubSettlementRecord,
   MonthlyClubLedgerRow,
+  MonthlyUserReportRow,
   SessionLedgerEntry,
   TableConfig,
   TableLifecycleStatus,
@@ -864,5 +865,76 @@ export class LocalStoreDO extends DurableObject<Env> {
       new Date().toISOString()
     );
     return { displayName: cleanName, avatarUrl: nextAvatar };
+  }
+
+  getMonthlyUsersReport(
+    members: Array<{ userId: string; username: string; displayName: string }>,
+    month: string
+  ): MonthlyUserReportRow[] {
+    const aggRows =
+      month === "all"
+        ? this.ctx.storage.sql
+            .exec<{
+              user_id: string;
+              tables_joined: number;
+              hands_played: number;
+              total_buy_in: number;
+              pnl: number;
+            }>(
+              `SELECT
+                 user_id,
+                 COUNT(DISTINCT table_id) AS tables_joined,
+                 COALESCE(SUM(hands_played), 0) AS hands_played,
+                 COALESCE(SUM(total_buy_in), 0) AS total_buy_in,
+                 COALESCE(SUM(net_chips), 0) AS pnl
+               FROM session_ledgers
+               GROUP BY user_id`
+            )
+            .toArray()
+        : this.ctx.storage.sql
+            .exec<{
+              user_id: string;
+              tables_joined: number;
+              hands_played: number;
+              total_buy_in: number;
+              pnl: number;
+            }>(
+              `SELECT
+                 user_id,
+                 COUNT(DISTINCT table_id) AS tables_joined,
+                 COALESCE(SUM(hands_played), 0) AS hands_played,
+                 COALESCE(SUM(total_buy_in), 0) AS total_buy_in,
+                 COALESCE(SUM(net_chips), 0) AS pnl
+               FROM session_ledgers
+               WHERE session_month = ?
+               GROUP BY user_id`,
+              month
+            )
+            .toArray();
+
+    const byUserId = new Map(aggRows.map((r) => [r.user_id, r]));
+
+    const report: MonthlyUserReportRow[] = members.map((m) => {
+      const stats = byUserId.get(m.userId);
+      return {
+        userId: m.userId,
+        username: m.username,
+        displayName: m.displayName,
+        tablesJoined: Number(stats?.tables_joined ?? 0),
+        handsPlayed: Number(stats?.hands_played ?? 0),
+        totalBuyIn: Number(stats?.total_buy_in ?? 0),
+        pnl: Number(stats?.pnl ?? 0),
+      };
+    });
+
+    report.sort((a, b) => {
+      const aActive = a.tablesJoined > 0 ? 1 : 0;
+      const bActive = b.tablesJoined > 0 ? 1 : 0;
+      if (bActive !== aActive) return bActive - aActive;
+      if (b.pnl !== a.pnl) return b.pnl - a.pnl;
+      return a.username.localeCompare(b.username);
+    });
+
+    return report;
   }
 }
