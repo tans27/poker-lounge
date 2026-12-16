@@ -156,6 +156,8 @@ function SeatCard({
   showBB,
   fourColorDeck,
   liveHand,
+  dealOffset,
+  dealSeatOrder = 0,
   reaction,
   canClickEmpty,
   onClickEmpty,
@@ -177,6 +179,8 @@ function SeatCard({
   showBB: boolean;
   fourColorDeck: boolean;
   liveHand?: LiveHandStrength | null;
+  dealOffset?: { x: number; y: number };
+  dealSeatOrder?: number;
   reaction?: EmojiReaction;
   canClickEmpty: boolean;
   onClickEmpty: () => void;
@@ -230,34 +234,30 @@ function SeatCard({
         </div>
       )}
 
-      {/* Hole Cards */}
+      {/* Hole Cards (stable keys so faceDown -> faceUp triggers smooth 3D flip) */}
       {seat.holeCardsCount > 0 && !isFolded && (
         <div className="flex -space-x-2 mb-0.5 sm:mb-1 z-10">
-          {seat.visibleCards ? (
-            seat.visibleCards.map((card, idx) =>
-              card ? (
-                <PlayingCard
-                  key={`${handNumber}-${seatIndex}-${idx}-v`}
-                  card={card}
-                  fourColor={fourColorDeck}
-                  size={isViewer ? "sm" : "xs"}
-                  delayMs={idx * 70}
-                />
-              ) : (
-                <PlayingCard
-                  key={`${handNumber}-${seatIndex}-${idx}-h`}
-                  faceDown
-                  size={isViewer ? "sm" : "xs"}
-                  delayMs={idx * 70}
-                />
-              )
-            )
-          ) : (
-            <>
-              <PlayingCard key={`${handNumber}-${seatIndex}-0-b`} faceDown size="xs" delayMs={0} />
-              <PlayingCard key={`${handNumber}-${seatIndex}-1-b`} faceDown size="xs" delayMs={70} />
-            </>
-          )}
+          {Array.from({ length: seat.holeCardsCount }).map((_, idx) => {
+            const card = seat.visibleCards?.[idx] ?? null;
+            const isFaceDown = !card;
+            return (
+              <PlayingCard
+                key={`${handNumber}-${seatIndex}-${idx}`}
+                card={card}
+                faceDown={isFaceDown}
+                fourColor={fourColorDeck}
+                size={isViewer ? "sm" : "xs"}
+                dealOffset={{
+                  x: dealOffset?.x ?? 0,
+                  y: dealOffset?.y ?? -24,
+                  rotate: idx === 0 ? -8 : 8,
+                }}
+                delayMs={dealSeatOrder * 55 + idx * 110}
+                flipOnMount={isViewer && !isFaceDown}
+                highlight={isWinner && !isFaceDown}
+              />
+            );
+          })}
         </div>
       )}
 
@@ -564,7 +564,9 @@ export function PokerTable({
                 card={card}
                 fourColor={fourColorDeck}
                 size={isMobile ? "sm" : "md"}
-                delayMs={idx < 3 ? idx * 90 : 0}
+                flipOnMount
+                dealOffset={{ x: -24, y: -32, rotate: -6 }}
+                delayMs={idx < 3 ? idx * 120 : 0}
               />
             ))}
             {table.rabbitHuntCards.map((card, idx) => (
@@ -574,7 +576,9 @@ export function PokerTable({
                 fourColor={fourColorDeck}
                 size={isMobile ? "sm" : "md"}
                 ghost
-                delayMs={idx * 70}
+                flipOnMount
+                dealOffset={{ x: -20, y: -28, rotate: -5 }}
+                delayMs={idx * 110}
               />
             ))}
             {Array.from({
@@ -756,6 +760,11 @@ export function PokerTable({
               showBB={showBB}
               fourColorDeck={fourColorDeck}
               liveHand={seat?.userId === currentUserId ? viewerLiveHand : null}
+              dealOffset={{
+                x: Math.round((50 - pos.left) * (isMobile ? 2.4 : 4.2)),
+                y: Math.round((50 - pos.top) * (isMobile ? 2.6 : 3.2)),
+              }}
+              dealSeatOrder={displayPosIdx}
               reaction={latestReaction}
               canClickEmpty={viewerSeatIdx === -1 && seat === null}
               onClickEmpty={() => onClickEmptySeat(seatIdx)}
