@@ -22,7 +22,11 @@ interface AuthContextValue {
   loading: boolean;
   isDevMode: boolean;
   signInWithEmail: (email: string, password: string) => Promise<void>;
-  signUpWithEmail: (email: string, password: string, displayName: string) => Promise<void>;
+  signUpWithEmail: (
+    email: string,
+    password: string,
+    displayName: string
+  ) => Promise<{ needsEmailConfirmation: boolean }>;
   signInWithGoogle: () => Promise<void>;
   signInDev: (displayName: string) => void;
   updateProfile: (displayName: string, avatarUrl?: string | null) => Promise<void>;
@@ -155,14 +159,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signUpWithEmail = async (email: string, password: string, displayName: string) => {
     if (!supabase) throw new Error("Supabase is not configured");
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: {
+        emailRedirectTo: `${window.location.origin}/`,
         data: { display_name: displayName.trim() },
       },
     });
     if (error) throw error;
+    return { needsEmailConfirmation: !data.session };
   };
 
   const signInWithGoogle = async () => {
@@ -170,7 +176,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
-        redirectTo: window.location.origin,
+        redirectTo: `${window.location.origin}/`,
       },
     });
     if (error) throw error;

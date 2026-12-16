@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Spade, ShieldCheck, Sparkles } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext.tsx";
 
@@ -10,7 +10,22 @@ export function AuthScreen() {
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    const searchParams = new URLSearchParams(window.location.search);
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const oauthError =
+      searchParams.get("error_description") ||
+      searchParams.get("error") ||
+      hashParams.get("error_description") ||
+      hashParams.get("error");
+    if (oauthError) {
+      setError(oauthError);
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+  }, []);
 
   const handleDevSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -21,15 +36,45 @@ export function AuthScreen() {
     signInDev(devName);
   };
 
+  const handleGoogleSignIn = async () => {
+    setError(null);
+    setInfo(null);
+    setSubmitting(true);
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Google OAuth sign-in failed";
+      if (msg.toLowerCase().includes("provider is not enabled")) {
+        setError(
+          "Google OAuth is not enabled yet in Supabase (Authentication → Providers → Google)."
+        );
+      } else {
+        setError(msg);
+      }
+      setSubmitting(false);
+    }
+  };
+
   const handleSupabaseSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+    setInfo(null);
     setSubmitting(true);
     try {
       if (mode === "signin") {
         await signInWithEmail(email, password);
       } else {
-        await signUpWithEmail(email, password, displayName || email.split("@")[0]);
+        const res = await signUpWithEmail(
+          email,
+          password,
+          displayName || email.split("@")[0]
+        );
+        if (res.needsEmailConfirmation) {
+          setInfo(
+            "Account created! Check your email to confirm your account, then sign in."
+          );
+          setMode("signin");
+        }
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Authentication failed");
@@ -54,6 +99,12 @@ export function AuthScreen() {
         {error && (
           <div className="mb-4 rounded-lg bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-sm text-rose-300">
             {error}
+          </div>
+        )}
+
+        {info && (
+          <div className="mb-4 rounded-lg bg-emerald-500/10 border border-emerald-500/30 px-3 py-2 text-sm text-emerald-300">
+            {info}
           </div>
         )}
 
@@ -96,8 +147,9 @@ export function AuthScreen() {
           <div className="space-y-4">
             <button
               type="button"
-              onClick={() => signInWithGoogle()}
-              className="w-full flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-800/70 hover:bg-slate-800 py-2.5 text-sm font-medium text-white transition cursor-pointer"
+              disabled={submitting}
+              onClick={handleGoogleSignIn}
+              className="w-full flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-800/70 hover:bg-slate-800 disabled:opacity-50 py-2.5 text-sm font-medium text-white transition cursor-pointer"
             >
               <ShieldCheck className="w-4 h-4 text-emerald-400" />
               Continue with Google
@@ -168,7 +220,11 @@ export function AuthScreen() {
               {mode === "signin" ? "New to PokerLounge?" : "Already have an account?"}{" "}
               <button
                 type="button"
-                onClick={() => setMode(mode === "signin" ? "signup" : "signin")}
+                onClick={() => {
+                  setError(null);
+                  setInfo(null);
+                  setMode(mode === "signin" ? "signup" : "signin");
+                }}
                 className="text-emerald-400 hover:underline font-medium cursor-pointer"
               >
                 {mode === "signin" ? "Create account" : "Sign in"}
