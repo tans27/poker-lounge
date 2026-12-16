@@ -1,0 +1,26 @@
+import type { AnteType } from "../../shared/types.ts";
+
+export function formatChips(amount: number, bigBlind: number, showBB: boolean): string {
+  if (!showBB || bigBlind <= 0) {
+    return amount.toLocaleString();
+  }
+  const bbs = amount / bigBlind;
+  const formatted = Number.isInteger(bbs) ? String(bbs) : bbs.toFixed(1);
+  return `${formatted} BB`;
+}
+
+export function formatNetChips(amount: number, bigBlind: number, showBB: boolean): string {
+  const prefix = amount > 0 ? "+" : "";
+  return `${prefix}${formatChips(amount, bigBlind, showBB)}`;
+}
+
+export function formatStakesLabel(
+  sb: number,
+  bb: number,
+  ante: number,
+  anteType: AnteType
+): string {
+  const base = `${sb}/${bb}`;
+  if (ante <= 0 || anteType === "none") return base;
+  return `${base} (Ante ${ante}${anteType === "bb_ante" ? " BB" : ""})`;
+}

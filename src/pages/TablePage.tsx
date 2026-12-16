@@ -1,0 +1,647 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Link, useParams } from "react-router-dom";
+import {
+  ArrowLeft,
+  Check,
+  Copy,
+  Layers,
+  Menu,
+  Pause,
+  Play,
+  PlusCircle,
+  UserMinus,
+  Volume2,
+  VolumeX,
+  X,
+} from "lucide-react";
+import type {
+  ActionType,
+  ChatMessage,
+  ClientMessage,
+  EditableTableSettings,
+  EmojiReaction,
+  HandHistoryRecord,
+  PublicTableState,
+  ServerMessage,
+  ShowOption,
+} from "../../shared/types.ts";
+import { useAuth } from "../contexts/AuthContext.tsx";
+import { apiFetch } from "../lib/api.ts";
+import { formatStakesLabel } from "../lib/format.ts";
+import { soundManager } from "../lib/sounds.ts";
+import { PokerTable } from "../components/PokerTable.tsx";
+import { ActionBar, type PreAction } from "../components/ActionBar.tsx";
+import { TableDrawer, type DrawerTab } from "../components/TableDrawer.tsx";
+
+export function TablePage() {
+  const { tableId } = useParams<{ tableId: string }>();
+  const { user } = useAuth();
+  const [table, setTable] = useState<PublicTableState | null>(null);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [handHistories, setHandHistories] = useState<HandHistoryRecord[]>([]);
+  const [reactions, setReactions] = useState<EmojiReaction[]>([]);
+  const [errorToast, setErrorToast] = useState<string | null>(null);
+  const [connected, setConnected] = useState(false);
+
+  const [showBB, setShowBB] = useState(false);
+  const [fourColorDeck, setFourColorDeck] = useState(false);
+  const [muted, setMuted] = useState(() => soundManager.isMuted());
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<DrawerTab>("chat");
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [preAction, setPreAction] = useState<PreAction>("none");
+
+  // Seat / Rebuy modals
+  const [seatModalIdx, setSeatModalIdx] = useState<number | null>(null);
+  const [buyInAmount, setBuyInAmount] = useState("1000");
+  const [tablePassword, setTablePassword] = useState("");
+  const [rebuyModalOpen, setRebuyModalOpen] = useState(false);
+  const [rebuyAmount, setRebuyAmount] = useState("500");
+
+  const wsRef = useRef<WebSocket | null>(null);
+  const prevStateRef = useRef<PublicTableState | null>(null);
+
+  const sendMessage = useCallback((msg: ClientMessage) => {
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify(msg));
+    }
+  }, []);
+
+  // Fetch initial hand histories
+  useEffect(() => {
+    if (!tableId || !user) return;
+    apiFetch<{ hands: HandHistoryRecord[] }>(`/api/tables/${tableId}/hands`, user.token)
+      .then((res) => setHandHistories(res.hands))
+      .catch(() => {});
+  }, [tableId, user]);
+
+  // Connect WebSocket
+  useEffect(() => {
+    if (!tableId || !user) return;
+    let closedByUser = false;
+    let reconnectTimer: number | undefined;
+
+    function connect() {
+      const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+      const wsUrl = `${proto}//${window.location.host}/api/tables/${tableId}/ws?token=${encodeURIComponent(
+        user!.token
+      )}`;
+      const ws = new WebSocket(wsUrl);
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        setConnected(true);
+      };
+
+      ws.onmessage = (event) => {
+        const msg = JSON.parse(event.data as string) as ServerMessage;
+        if (msg.type === "state") {
+          const prev = prevStateRef.current;
+          const next = msg.state;
+
+          // Sound cues
+          if (prev) {
+            if (next.handNumber > prev.handNumber || next.board.length > prev.board.length) {
+              soundManager.play("deal");
+            }
+            if (next.winners.length > 0 && prev.winners.length === 0) {
+              soundManager.play("win");
+            }
+            const viewerSeat = next.seats.find((s) => s?.userId === user!.userId);
+            if (
+              viewerSeat &&
+              next.actingSeat === viewerSeat.seatIndex &&
+              prev.actingSeat !== viewerSeat.seatIndex
+            ) {
+              soundManager.play("yourTurn");
+            }
+            if (next.usingTimeBank && !prev.usingTimeBank) {
+              soundManager.play("timerWarning");
+            }
+          }
+
+          prevStateRef.current = next;
+          setTable(next);
+        } else if (msg.type === "chat_history") {
+          setChatMessages(msg.messages);
+        } else if (msg.type === "chat") {
+          setChatMessages((prev) => [...prev.slice(-99), msg.message]);
+        } else if (msg.type === "emoji_reaction") {
+          soundManager.play("reaction");
+          setReactions((prev) => [...prev.slice(-15), msg.reaction]);
+          window.setTimeout(() => {
+            setReactions((prev) => prev.filter((r) => r.id !== msg.reaction.id));
+          }, 2600);
+        } else if (msg.type === "hand_history") {
+          setHandHistories((prev) => [msg.hand, ...prev.slice(0, 99)]);
+        } else if (msg.type === "error") {
+          setErrorToast(msg.message);
+          window.setTimeout(() => setErrorToast(null), 4000);
+        }
+      };
+
+      ws.onclose = () => {
+        setConnected(false);
+        if (!closedByUser) {
+          reconnectTimer = window.setTimeout(connect, 2000);
+        }
+      };
+    }
+
+    connect();
+    return () => {
+      closedByUser = true;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      wsRef.current?.close();
+    };
+  }, [tableId, user]);
+
+  if (!user) return null;
+
+  const viewerSeat = table?.seats.find((s) => s?.userId === user.userId) ?? null;
+  const isHost = table?.hostId === user.userId;
+
+  const handleCopyInvite = () => {
+    navigator.clipboard.writeText(window.location.href);
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 2000);
+  };
+
+  const handleToggleMute = () => {
+    const next = !muted;
+    setMuted(next);
+    soundManager.setMuted(next);
+  };
+
+  const handleSeatSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (seatModalIdx === null) return;
+    sendMessage({
+      type: "request_seat",
+      seatIndex: seatModalIdx,
+      amount: Math.floor(Number(buyInAmount) || table?.config.minBuyIn || 400),
+      password: tablePassword || undefined,
+    });
+    setSeatModalIdx(null);
+    setTablePassword("");
+  };
+
+  const handleRebuySubmit = (e: FormEvent) => {
+    e.preventDefault();
+    sendMessage({
+      type: "request_rebuy",
+      amount: Math.floor(Number(rebuyAmount) || 0),
+    });
+    setRebuyModalOpen(false);
+  };
+
+  const handleAction = useCallback(
+    (action: ActionType, amount?: number) => {
+      if (action === "check") soundManager.play("check");
+      else if (action === "fold") soundManager.play("fold");
+      else soundManager.play("chip");
+      sendMessage({ type: "player_action", action, amount });
+    },
+    [sendMessage]
+  );
+
+  if (!table) {
+    return (
+      <div className="min-h-screen bg-[#0b0f14] flex items-center justify-center text-slate-300 text-sm">
+        Connecting to table {tableId}...
+      </div>
+    );
+  }
+
+  const maxRebuyAllowed = viewerSeat
+    ? Math.max(0, table.config.maxBuyIn - viewerSeat.stack)
+    : 0;
+
+  return (
+    <div className="h-screen bg-[#0b0f14] flex flex-col overflow-hidden">
+      {/* Top Bar */}
+      <header className="shrink-0 h-14 border-b border-slate-800 bg-[#121821] px-3 sm:px-5 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Link
+            to="/"
+            className="p-2 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 transition"
+            title="Back to Lobby"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </Link>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h1 className="text-sm sm:text-base font-bold text-white truncate">
+                {table.config.name}
+              </h1>
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  connected ? "bg-emerald-400" : "bg-rose-500"
+                }`}
+                title={connected ? "Connected" : "Reconnecting"}
+              />
+            </div>
+            <div className="flex items-center gap-2 text-[11px] text-slate-400">
+              <span className="font-mono text-emerald-400 font-semibold">
+                {formatStakesLabel(
+                  table.config.smallBlind,
+                  table.config.bigBlind,
+                  table.config.ante,
+                  table.config.anteType
+                )}
+              </span>
+              {table.handNumber > 0 && <span>• Hand #{table.handNumber}</span>}
+              {table.pendingConfig && (
+                <span className="text-amber-300">• Stakes changing next hand</span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Utility Controls */}
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          {isHost && !table.gameStarted && (
+            <button
+              type="button"
+              disabled={
+                table.seats.filter((s) => s !== null && !s.sittingOut && s.stack > 0).length < 2
+              }
+              onClick={() => sendMessage({ type: "host_start_hand" })}
+              title="Start the game (requires at least 2 seated players)"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-bold text-white cursor-pointer transition"
+            >
+              <Play className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Start Game</span>
+            </button>
+          )}
+
+          {isHost && table.gameStarted && (
+            <button
+              type="button"
+              onClick={() => sendMessage({ type: "host_pause", paused: !table.paused })}
+              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+                table.paused
+                  ? "bg-emerald-600 hover:bg-emerald-500 border-emerald-500 text-white"
+                  : "bg-amber-600/20 hover:bg-amber-600/30 border-amber-500/40 text-amber-300"
+              }`}
+              title={table.paused ? "Resume game" : "Pause game"}
+            >
+              {table.paused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
+              <span className="hidden sm:inline">{table.paused ? "Resume" : "Pause"}</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setShowBB((v) => !v)}
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+              showBB
+                ? "bg-amber-500/20 border-amber-500/50 text-amber-300"
+                : "bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700"
+            }`}
+            title="Toggle Chips / Big Blinds display"
+          >
+            {showBB ? "BB" : "Chips"}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setFourColorDeck((v) => !v)}
+            className={`hidden sm:flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+              fourColorDeck
+                ? "bg-sky-500/20 border-sky-500/50 text-sky-300"
+                : "bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700"
+            }`}
+            title="Toggle 4-color deck"
+          >
+            <Layers className="w-3.5 h-3.5" />
+            4C
+          </button>
+
+          <button
+            type="button"
+            onClick={handleToggleMute}
+            className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+            title={muted ? "Unmute sounds" : "Mute sounds"}
+          >
+            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleCopyInvite}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 cursor-pointer"
+          >
+            {copiedLink ? (
+              <Check className="w-3.5 h-3.5 text-emerald-400" />
+            ) : (
+              <Copy className="w-3.5 h-3.5" />
+            )}
+            <span className="hidden md:inline">{copiedLink ? "Copied" : "Invite"}</span>
+          </button>
+
+          {viewerSeat && (
+            <>
+              {maxRebuyAllowed > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRebuyAmount(String(Math.min(maxRebuyAllowed, table.config.bigBlind * 50)));
+                    setRebuyModalOpen(true);
+                  }}
+                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-xs font-semibold text-emerald-300 cursor-pointer"
+                >
+                  <PlusCircle className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Rebuy</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => sendMessage({ type: "toggle_sit_out" })}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border cursor-pointer ${
+                  viewerSeat.sittingOut
+                    ? "bg-amber-500/20 border-amber-500/50 text-amber-300"
+                    : "bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700"
+                }`}
+              >
+                {viewerSeat.sittingOut ? "I'm Back" : "Sit Out"}
+              </button>
+              <button
+                type="button"
+                onClick={() => sendMessage({ type: "stand_up" })}
+                className="p-2 rounded-lg bg-slate-800 hover:bg-rose-950/60 text-slate-300 hover:text-rose-300 cursor-pointer"
+                title="Stand up"
+              >
+                <UserMinus className="w-4 h-4" />
+              </button>
+            </>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setMobileDrawerOpen(true)}
+            className="lg:hidden relative p-2 rounded-lg bg-slate-800 text-slate-200 cursor-pointer"
+          >
+            <Menu className="w-4 h-4" />
+            {isHost && table.pendingRequests.length > 0 && (
+              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-amber-500 text-slate-950 text-[10px] font-bold flex items-center justify-center">
+                {table.pendingRequests.length}
+              </span>
+            )}
+          </button>
+        </div>
+      </header>
+
+      {/* Main Layout */}
+      <div className="flex-1 flex min-h-0 relative">
+        {/* Table + Action Bar */}
+        <main className="flex-1 flex flex-col justify-between p-2 sm:p-4 overflow-y-auto">
+          {errorToast && (
+            <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 rounded-xl bg-rose-950 border border-rose-500/60 px-4 py-2 text-xs font-medium text-rose-200 shadow-xl">
+              {errorToast}
+            </div>
+          )}
+
+          {isHost && table.pendingRequests.length > 0 && (
+            <div className="max-w-xl mx-auto w-full rounded-xl bg-amber-500/15 border border-amber-500/40 px-3.5 py-2 flex items-center justify-between gap-2 text-xs text-amber-200">
+              <span>
+                {table.pendingRequests.length} pending seat/rebuy request(s) waiting for your approval.
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setDrawerTab("host");
+                  setMobileDrawerOpen(true);
+                }}
+                className="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-semibold cursor-pointer"
+              >
+                Review
+              </button>
+            </div>
+          )}
+
+          <div className="flex-1 flex items-center justify-center">
+            <PokerTable
+              table={table}
+              currentUserId={user.userId}
+              showBB={showBB}
+              fourColorDeck={fourColorDeck}
+              reactions={reactions}
+              onClickEmptySeat={(idx) => {
+                setSeatModalIdx(idx);
+                setBuyInAmount(
+                  String(Math.min(table.config.maxBuyIn, table.config.bigBlind * 50))
+                );
+              }}
+              onRabbitHunt={() => sendMessage({ type: "rabbit_hunt" })}
+              onStartGame={() => sendMessage({ type: "host_start_hand" })}
+              onTogglePause={(paused) => sendMessage({ type: "host_pause", paused })}
+            />
+          </div>
+
+          <div className="shrink-0 pt-2">
+            <ActionBar
+              table={table}
+              currentUserId={user.userId}
+              showBB={showBB}
+              preAction={preAction}
+              onChangePreAction={setPreAction}
+              onAction={handleAction}
+              onSetShowOption={(option: ShowOption) =>
+                sendMessage({ type: "set_show_option", option })
+              }
+            />
+          </div>
+        </main>
+
+        {/* Desktop Side Drawer */}
+        <aside className="hidden lg:block w-88 shrink-0 h-full">
+          <TableDrawer
+            table={table}
+            currentUserId={user.userId}
+            showBB={showBB}
+            chatMessages={chatMessages}
+            handHistories={handHistories}
+            activeTab={drawerTab}
+            onChangeTab={setDrawerTab}
+            onSendChat={(text) => sendMessage({ type: "chat", text })}
+            onSendReaction={(emoji) => sendMessage({ type: "emoji_reaction", emoji })}
+            onApproveRequest={(requestId) =>
+              sendMessage({ type: "approve_request", requestId })
+            }
+            onRejectRequest={(requestId) =>
+              sendMessage({ type: "reject_request", requestId })
+            }
+            onPauseToggle={(paused) => sendMessage({ type: "host_pause", paused })}
+            onStartHand={() => sendMessage({ type: "host_start_hand" })}
+            onEditStack={(seatIndex, stack) =>
+              sendMessage({ type: "host_edit_stack", seatIndex, stack })
+            }
+            onStandUpSeat={(seatIndex) =>
+              sendMessage({ type: "host_stand_up_seat", seatIndex })
+            }
+            onKickSeat={(seatIndex) => sendMessage({ type: "host_kick_seat", seatIndex })}
+            onTransferHost={(targetUserId) =>
+              sendMessage({ type: "host_transfer_host", targetUserId })
+            }
+            onUpdateSettings={(settings: EditableTableSettings) =>
+              sendMessage({ type: "host_update_settings", settings })
+            }
+          />
+        </aside>
+
+        {/* Mobile Slide-Over Drawer */}
+        {mobileDrawerOpen && (
+          <div className="lg:hidden fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-xs">
+            <div className="w-full max-w-sm h-full flex flex-col bg-[#121821]">
+              <div className="flex items-center justify-between px-3 py-2 border-b border-slate-800">
+                <span className="text-xs font-semibold text-slate-300">Table Panel</span>
+                <button
+                  type="button"
+                  onClick={() => setMobileDrawerOpen(false)}
+                  className="p-1.5 rounded-lg bg-slate-800 text-slate-300"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="flex-1 min-h-0">
+                <TableDrawer
+                  table={table}
+                  currentUserId={user.userId}
+                  showBB={showBB}
+                  chatMessages={chatMessages}
+                  handHistories={handHistories}
+                  activeTab={drawerTab}
+                  onChangeTab={setDrawerTab}
+                  onSendChat={(text) => sendMessage({ type: "chat", text })}
+                  onSendReaction={(emoji) => sendMessage({ type: "emoji_reaction", emoji })}
+                  onApproveRequest={(requestId) =>
+                    sendMessage({ type: "approve_request", requestId })
+                  }
+                  onRejectRequest={(requestId) =>
+                    sendMessage({ type: "reject_request", requestId })
+                  }
+                  onPauseToggle={(paused) => sendMessage({ type: "host_pause", paused })}
+                  onStartHand={() => sendMessage({ type: "host_start_hand" })}
+                  onEditStack={(seatIndex, stack) =>
+                    sendMessage({ type: "host_edit_stack", seatIndex, stack })
+                  }
+                  onStandUpSeat={(seatIndex) =>
+                    sendMessage({ type: "host_stand_up_seat", seatIndex })
+                  }
+                  onKickSeat={(seatIndex) => sendMessage({ type: "host_kick_seat", seatIndex })}
+                  onTransferHost={(targetUserId) =>
+                    sendMessage({ type: "host_transfer_host", targetUserId })
+                  }
+                  onUpdateSettings={(settings: EditableTableSettings) =>
+                    sendMessage({ type: "host_update_settings", settings })
+                  }
+                />
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Seat Buy-In Modal */}
+      {seatModalIdx !== null && (
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSeatSubmit}
+            className="w-full max-w-sm rounded-2xl border border-slate-800 bg-[#121821] p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-white">
+                Request Seat #{seatModalIdx + 1}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setSeatModalIdx(null)}
+                className="text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-xs text-slate-300 mb-1">
+                Buy-In Stack ({table.config.minBuyIn} – {table.config.maxBuyIn} chips)
+              </label>
+              <input
+                type="number"
+                required
+                min={table.config.minBuyIn}
+                max={table.config.maxBuyIn}
+                value={buyInAmount}
+                onChange={(e) => setBuyInAmount(e.target.value)}
+                className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+
+            {table.config.hasPassword && !isHost && (
+              <div>
+                <label className="block text-xs text-slate-300 mb-1">Table Password</label>
+                <input
+                  type="password"
+                  required
+                  value={tablePassword}
+                  onChange={(e) => setTablePassword(e.target.value)}
+                  placeholder="Enter table password"
+                  className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+            )}
+
+            <button
+              type="submit"
+              className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold cursor-pointer"
+            >
+              {isHost ? "Sit Down" : "Send Seat Request"}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Rebuy Modal */}
+      {rebuyModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleRebuySubmit}
+            className="w-full max-w-sm rounded-2xl border border-slate-800 bg-[#121821] p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-white">Rebuy / Top Up</h3>
+              <button
+                type="button"
+                onClick={() => setRebuyModalOpen(false)}
+                className="text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div>
+              <label className="block text-xs text-slate-300 mb-1">
+                Chips to Add (max {maxRebuyAllowed})
+              </label>
+              <input
+                type="number"
+                required
+                min={1}
+                max={maxRebuyAllowed}
+                value={rebuyAmount}
+                onChange={(e) => setRebuyAmount(e.target.value)}
+                className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+            <button
+              type="submit"
+              className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold cursor-pointer"
+            >
+              {isHost ? "Add Chips" : "Request Rebuy"}
+            </button>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

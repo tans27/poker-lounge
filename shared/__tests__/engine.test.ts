@@ -1,0 +1,222 @@
+import { describe, expect, it } from "vitest";
+import {
+  applyAction,
+  applyTimeout,
+  canStartHand,
+  createInitialTableState,
+  getLegalActions,
+  revealRabbitHunt,
+  sanitizeStateForViewer,
+  seatPlayer,
+  setShowOption,
+  startHand,
+} from "../engine.ts";
+import { createDeck } from "../cards.ts";
+import type { Card, TableConfig } from "../types.ts";
+
+function makeConfig(overrides: Partial<TableConfig> = {}): TableConfig {
+  return {
+    name: "Test Table",
+    smallBlind: 10,
+    bigBlind: 20,
+    ante: 0,
+    anteType: "none",
+    minBuyIn: 400,
+    maxBuyIn: 2000,
+    maxSeats: 6,
+    turnTimerSeconds: 30,
+    timeBankSeconds: 60,
+    rabbitHuntEnabled: true,
+    hasPassword: false,
+    ...overrides,
+  };
+}
+
+/** Deterministic deck builder: places specific hole cards & board cards in exact deal order */
+function buildDeterministicDeck(cardsInOrder: Card[]): Card[] {
+  const full = createDeck();
+  const used = new Set(cardsInOrder.map((c) => `${c.rank}${c.suit}`));
+  const rest = full.filter((c) => !used.has(`${c.rank}${c.suit}`));
+  return [...cardsInOrder, ...rest];
+}
+
+const c = (rank: Card["rank"], suit: Card["suit"]): Card => ({ rank, suit });
+
+describe("Poker Table Engine", () => {
+  it("handles heads-up blinds, action order, uncontested win, show/muck, and rabbit hunting", () => {
+    const state = createInitialTableState("t1", makeConfig(), "u1");
+    seatPlayer(state, 0, "u1", "Alice", null, 1000, 1000);
+    seatPlayer(state, 1, "u2", "Bob", null, 1000, 1000);
+
+    const deck = buildDeterministicDeck([
+      c(14, "s"), c(14, "h"), // Seat 0 (Dealer/SB)
+      c(7, "c"), c(2, "d"),   // Seat 1 (BB)
+      // Burn + Flop
+      c(3, "s"), c(13, "s"), c(12, "s"), c(11, "s"),
+      // Burn + Turn
+      c(4, "h"), c(10, "s"),
+      // Burn + River
+      c(5, "d"), c(9, "s"),
+    ]);
+
+    expect(startHand(state, { now: () => 2000, shuffle: () => deck })).toBe(true);
+    // Heads-up: dealer = seat 0 = SB, seat 1 = BB; SB acts first preflop
+    expect(state.dealerSeat).toBe(0);
+    expect(state.sbSeat).toBe(0);
+    expect(state.bbSeat).toBe(1);
+    expect(state.actingSeat).toBe(0);
+
+    // Ensure sanitizeStateForViewer hides Bob's cards from Alice and vice versa
+    const aliceView = sanitizeStateForViewer(state, "u1");
+    expect(aliceView.seats[0]?.visibleCards).toEqual([c(14, "s"), c(14, "h")]);
+    expect(aliceView.seats[1]?.visibleCards).toBeNull();
+    expect(aliceView.seats[1]?.holeCardsCount).toBe(2);
+
+    // Alice raises to 60
+    applyAction(state, 0, "raise", 60, { now: () => 3000 });
+    expect(state.actingSeat).toBe(1);
+    expect(state.ledger["u1"].vpipHands).toBe(0); // finalized on hand end
+
+    // Bob folds -> uncontested win for Alice
+    applyAction(state, 1, "fold", undefined, { now: () => 4000 });
+    expect(state.street).toBe("showdown");
+    expect(state.seats[0]?.stack).toBe(1020);
+    expect(state.seats[1]?.stack).toBe(980);
+    expect(state.ledger["u1"].vpipHands).toBe(1);
+    expect(state.ledger["u1"].pfrHands).toBe(1);
+
+    // Show 1 card
+    setShowOption(state, "u1", "show_left", 4500);
+    const bobViewAfterShow = sanitizeStateForViewer(state, "u2");
+    expect(bobViewAfterShow.seats[0]?.visibleCards).toEqual([c(14, "s"), null]);
+
+    // Rabbit hunt reveals flop (3 cards), then turn, then river
+    const flop = revealRabbitHunt(state, 5000);
+    expect(flop).toHaveLength(3);
+    const turn = revealRabbitHunt(state, 5100);
+    expect(turn).toHaveLength(4);
+    const river = revealRabbitHunt(state, 5200);
+    expect(river).toHaveLength(5);
+  });
+
+  it("supports classic ante and big blind ante without affecting preflop call price", () => {
+    // 1) Classic ante
+    const classicState = createInitialTableState(
+      "t-classic",
+      makeConfig({ smallBlind: 10, bigBlind: 20, ante: 5, anteType: "classic" }),
+      "u1"
+    );
+    seatPlayer(classicState, 0, "u1", "Alice", null, 1000, 1000);
+    seatPlayer(classicState, 1, "u2", "Bob", null, 1000, 1000);
+    seatPlayer(classicState, 2, "u3", "Charlie", null, 1000, 1000);
+
+    startHand(classicState, { now: () => 2000 });
+    // 3 * 5 ante = 15 + 10 SB + 20 BB = 45 pot
+    expect(classicState.pots[0].amount).toBe(45);
+    expect(classicState.currentBet).toBe(20);
+    // UTG (seat 0, since dealer=0 -> SB=1, BB=2, UTG=0) calls 20
+    expect(classicState.actingSeat).toBe(0);
+    const legal = getLegalActions(classicState, 0)!;
+    expect(legal.callAmount).toBe(20);
+
+    // 2) Big Blind ante
+    const bbAnteState = createInitialTableState(
+      "t-bbante",
+      makeConfig({ smallBlind: 10, bigBlind: 20, ante: 20, anteType: "bb_ante" }),
+      "u1"
+    );
+    seatPlayer(bbAnteState, 0, "u1", "Alice", null, 1000, 1000);
+    seatPlayer(bbAnteState, 1, "u2", "Bob", null, 1000, 1000);
+    seatPlayer(bbAnteState, 2, "u3", "Charlie", null, 1000, 1000);
+
+    startHand(bbAnteState, { now: () => 2000 });
+    // 20 BB ante + 10 SB + 20 BB = 50 pot
+    expect(bbAnteState.pots[0].amount).toBe(50);
+    expect(bbAnteState.seats[2]?.stack).toBe(960);
+    expect(bbAnteState.seats[2]?.betThisStreet).toBe(20); // BB's call target is still 20
+  });
+
+  it("handles incomplete all-in raise without reopening raising for players who already acted", () => {
+    const state = createInitialTableState("t-inc", makeConfig(), "u1");
+    seatPlayer(state, 0, "u1", "Alice", null, 1000, 1000);   // Dealer
+    seatPlayer(state, 1, "u2", "Bob", null, 1000, 1000);     // SB (10)
+    seatPlayer(state, 2, "u3", "Charlie", null, 85, 1000);   // BB (20), total 85
+
+    startHand(state, { now: () => 2000 });
+    // Seat 0 (UTG/BTN) raises to 60 (raise delta = 40, lastFullRaiseSize = 40)
+    applyAction(state, 0, "raise", 60, { now: () => 2500 });
+    // Seat 1 (SB) calls 60
+    applyAction(state, 1, "call", undefined, { now: () => 3000 });
+    // Seat 2 (BB) goes all-in for 85 (incomplete raise: +25 < 40)
+    applyAction(state, 2, "all_in", undefined, { now: () => 3500 });
+
+    // Seat 0 already acted on 60 and faces an incomplete raise to 85 -> can call or fold, CANNOT raise
+    expect(state.actingSeat).toBe(0);
+    const legal0 = getLegalActions(state, 0)!;
+    expect(legal0.canCall).toBe(true);
+    expect(legal0.callAmount).toBe(25);
+    expect(legal0.canRaise).toBe(false);
+  });
+
+  it("queues pending SB/BB/Ante edits and applies them on the next hand", () => {
+    const state = createInitialTableState("t-cfg", makeConfig(), "u1");
+    seatPlayer(state, 0, "u1", "Alice", null, 1000, 1000);
+    seatPlayer(state, 1, "u2", "Bob", null, 1000, 1000);
+
+    startHand(state, { now: () => 2000 });
+    state.pendingConfig = {
+      smallBlind: 25,
+      bigBlind: 50,
+      ante: 10,
+      anteType: "bb_ante",
+      turnTimerSeconds: 45,
+      timeBankSeconds: 90,
+      rabbitHuntEnabled: false,
+    };
+
+    // Current hand remains 10/20
+    expect(state.config.bigBlind).toBe(20);
+    applyAction(state, 0, "fold", undefined, { now: () => 3000 });
+
+    // Next hand applies pendingConfig
+    startHand(state, { now: () => 4000 });
+    expect(state.config.smallBlind).toBe(25);
+    expect(state.config.bigBlind).toBe(50);
+    expect(state.config.ante).toBe(10);
+    expect(state.config.anteType).toBe("bb_ante");
+    expect(state.pendingConfig).toBeNull();
+  });
+
+  it("activates time bank on first timeout and auto-folds + sits out on second timeout", () => {
+    const state = createInitialTableState("t-to", makeConfig({ turnTimerSeconds: 20, timeBankSeconds: 30 }), "u1");
+    seatPlayer(state, 0, "u1", "Alice", null, 1000, 1000);
+    seatPlayer(state, 1, "u2", "Bob", null, 1000, 1000);
+
+    startHand(state, { now: () => 1000 });
+    // Seat 0 (SB) faces 10 to call; first timeout triggers time bank
+    applyTimeout(state, { now: () => 21000 });
+    expect(state.usingTimeBank).toBe(true);
+    expect(state.actingSeat).toBe(0);
+
+    // Second timeout expires time bank -> folds & sits out
+    applyTimeout(state, { now: () => 51000 });
+    expect(state.seats[0]?.sittingOut).toBe(true);
+    expect(state.street).toBe("showdown");
+  });
+
+  it("does not allow auto-start until gameStarted is true and respects paused", () => {
+    const state = createInitialTableState("t-start", makeConfig(), "u1");
+    seatPlayer(state, 0, "u1", "Alice", null, 1000, 1000);
+    seatPlayer(state, 1, "u2", "Bob", null, 1000, 1000);
+
+    expect(state.gameStarted).toBe(false);
+    expect(canStartHand(state)).toBe(false);
+
+    startHand(state, { now: () => 1000 });
+    expect(state.gameStarted).toBe(true);
+    expect(canStartHand(state)).toBe(true);
+
+    state.paused = true;
+    expect(canStartHand(state)).toBe(false);
+  });
+});

@@ -1,0 +1,40 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "poker-lounge",
+  "account_id": "400361e01fe742fc1c601bd0fd701854",
+  "main": "./worker/index.ts",
+  "workers_dev": true,
+  "compatibility_date": "2025-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": {
+    "SUPABASE_URL": "https://fdxiuinkpmgktlmwqotp.supabase.co",
+    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_X_kLzl_UMTt49GAyoWR_fQ_gpr2qTI-"
+  },
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "assets": {
+    "not_found_handling": "single-page-application"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "POKER_TABLES",
+        "class_name": "PokerTableDO"
+      },
+      {
+        "name": "LOCAL_STORE",
+        "class_name": "LocalStoreDO"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["PokerTableDO", "LocalStoreDO"]
+    }
+  ]
+}

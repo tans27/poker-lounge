@@ -1,0 +1,1277 @@
+import type {
+  ActionType,
+  Card,
+  EditableTableSettings,
+  HandHistoryAction,
+  HandHistoryRecord,
+  HandLogEntry,
+  HandStreet,
+  HandWinnerInfo,
+  LegalActions,
+  PendingRequest,
+  PotSlice,
+  PublicSeatState,
+  PublicTableState,
+  SeatState,
+  SessionLedgerEntry,
+  ShowOption,
+  TableConfig,
+} from "./types.ts";
+import { formatCard, shuffleDeck } from "./cards.ts";
+import { evaluateHand, type EvaluatedHand } from "./evaluator.ts";
+import { calculateSidePots, distributePots } from "./pots.ts";
+
+export interface TableEngineState {
+  tableId: string;
+  config: TableConfig;
+  pendingConfig: EditableTableSettings | null;
+  hostId: string;
+  gameStarted: boolean;
+  paused: boolean;
+  pausedRemainingMs: number | null;
+  handNumber: number;
+  street: HandStreet;
+  dealerSeat: number | null;
+  sbSeat: number | null;
+  bbSeat: number | null;
+  actingSeat: number | null;
+  turnDeadline: number | null;
+  usingTimeBank: boolean;
+  showWindowDeadline: number | null;
+  deck: Card[];
+  board: Card[];
+  rabbitHuntCards: Card[];
+  uncontestedWinnerSeat: number | null;
+  currentBet: number;
+  lastFullRaiseSize: number;
+  minReopenSeatTracker: number; // tracks last full-raise bet level
+  actedSeatsInRound: number[]; // seats that have had a chance to act since last full raise
+  pots: PotSlice[];
+  seats: (SeatState | null)[];
+  pendingRequests: PendingRequest[];
+  ledger: Record<string, SessionLedgerEntry>;
+  recentLog: HandLogEntry[];
+  winners: HandWinnerInfo[];
+  handActions: HandHistoryAction[];
+  /** Per-hand VPIP/PFR tracking by userId */
+  handVpipUsers: string[];
+  handPfrUsers: string[];
+  handDealtUsers: string[];
+  spectatorCount: number;
+}
+
+export interface EngineCallbacks {
+  now?: () => number;
+  shuffle?: () => Card[];
+  onHandComplete?: (hand: HandHistoryRecord) => void;
+}
+
+export function createInitialTableState(
+  tableId: string,
+  config: TableConfig,
+  hostId: string
+): TableEngineState {
+  const seats = Array.from({ length: config.maxSeats }, () => null);
+  return {
+    tableId,
+    config,
+    pendingConfig: null,
+    hostId,
+    gameStarted: false,
+    paused: false,
+    pausedRemainingMs: null,
+    handNumber: 0,
+    street: "idle",
+    dealerSeat: null,
+    sbSeat: null,
+    bbSeat: null,
+    actingSeat: null,
+    turnDeadline: null,
+    usingTimeBank: false,
+    showWindowDeadline: null,
+    deck: [],
+    board: [],
+    rabbitHuntCards: [],
+    uncontestedWinnerSeat: null,
+    currentBet: 0,
+    lastFullRaiseSize: config.bigBlind,
+    minReopenSeatTracker: 0,
+    actedSeatsInRound: [],
+    pots: [],
+    seats,
+    pendingRequests: [],
+    ledger: {},
+    recentLog: [],
+    winners: [],
+    handActions: [],
+    handVpipUsers: [],
+    handPfrUsers: [],
+    handDealtUsers: [],
+    spectatorCount: 0,
+  };
+}
+
+function appendLog(
+  state: TableEngineState,
+  text: string,
+  type: HandLogEntry["type"],
+  timestamp: number
+): void {
+  state.recentLog.push({
+    id: `${state.handNumber}-${timestamp}-${state.recentLog.length}`,
+    handNumber: state.handNumber,
+    timestamp,
+    text,
+    type,
+  });
+  if (state.recentLog.length > 150) {
+    state.recentLog.splice(0, state.recentLog.length - 150);
+  }
+}
+
+export function ensureLedgerEntry(
+  state: TableEngineState,
+  userId: string,
+  displayName: string
+): SessionLedgerEntry {
+  let entry = state.ledger[userId];
+  if (!entry) {
+    entry = {
+      userId,
+      displayName,
+      totalBuyIn: 0,
+      totalBuyOut: 0,
+      currentStack: 0,
+      netChips: 0,
+      handsPlayed: 0,
+      vpipHands: 0,
+      pfrHands: 0,
+    };
+    state.ledger[userId] = entry;
+  } else {
+    entry.displayName = displayName;
+  }
+  return entry;
+}
+
+export function syncLedgerStacks(state: TableEngineState): void {
+  for (const entry of Object.values(state.ledger)) {
+    entry.currentStack = 0;
+  }
+  for (const seat of state.seats) {
+    if (seat) {
+      const entry = ensureLedgerEntry(state, seat.userId, seat.displayName);
+      entry.currentStack += seat.stack;
+    }
+  }
+  for (const entry of Object.values(state.ledger)) {
+    entry.netChips = entry.totalBuyOut + entry.currentStack - entry.totalBuyIn;
+  }
+}
+
+export function seatPlayer(
+  state: TableEngineState,
+  seatIndex: number,
+  userId: string,
+  displayName: string,
+  avatarUrl: string | null,
+  amount: number,
+  timestamp: number
+): void {
+  if (seatIndex < 0 || seatIndex >= state.config.maxSeats) {
+    throw new Error("Invalid seat index");
+  }
+  if (state.seats[seatIndex] !== null) {
+    throw new Error("Seat is already occupied");
+  }
+  if (state.seats.some((s) => s?.userId === userId)) {
+    throw new Error("Player is already seated");
+  }
+  const handInProgress = state.street !== "idle" && state.street !== "showdown";
+  state.seats[seatIndex] = {
+    seatIndex,
+    userId,
+    displayName,
+    avatarUrl,
+    stack: amount,
+    betThisStreet: 0,
+    totalCommittedThisHand: 0,
+    holeCards: null,
+    revealedCards: null,
+    status: handInProgress ? "waiting_next_hand" : "active",
+    sittingOut: false,
+    timeBankRemaining: state.config.timeBankSeconds,
+    hasActedThisStreet: false,
+    isConnected: true,
+    showOption: "muck",
+  };
+
+  const entry = ensureLedgerEntry(state, userId, displayName);
+  entry.totalBuyIn += amount;
+  syncLedgerStacks(state);
+  appendLog(state, `${displayName} sat at Seat ${seatIndex + 1} with ${amount} chips`, "system", timestamp);
+}
+
+export function addChipsToSeat(
+  state: TableEngineState,
+  userId: string,
+  amount: number,
+  timestamp: number
+): void {
+  const seat = state.seats.find((s) => s?.userId === userId);
+  if (!seat) throw new Error("Player is not seated");
+  seat.stack += amount;
+  const entry = ensureLedgerEntry(state, userId, seat.displayName);
+  entry.totalBuyIn += amount;
+  syncLedgerStacks(state);
+  appendLog(state, `${seat.displayName} added ${amount} chips`, "system", timestamp);
+}
+
+export function standUpSeat(
+  state: TableEngineState,
+  seatIndex: number,
+  timestamp: number,
+  reason = "stood up"
+): void {
+  const seat = state.seats[seatIndex];
+  if (!seat) return;
+
+  // If currently in an active hand and still active, fold them first
+  if (
+    state.street !== "idle" &&
+    state.street !== "showdown" &&
+    seat.status === "active"
+  ) {
+    if (state.actingSeat === seatIndex) {
+      applyAction(state, seatIndex, "fold", undefined, { now: () => timestamp });
+    } else {
+      seat.status = "folded";
+      seat.holeCards = null;
+      appendLog(state, `${seat.displayName} folded (${reason})`, "action", timestamp);
+    }
+  }
+
+  const latestSeat = state.seats[seatIndex];
+  if (!latestSeat) return;
+
+  const entry = ensureLedgerEntry(state, latestSeat.userId, latestSeat.displayName);
+  entry.totalBuyOut += latestSeat.stack;
+  state.seats[seatIndex] = null;
+  syncLedgerStacks(state);
+  appendLog(
+    state,
+    `${latestSeat.displayName} ${reason} with ${latestSeat.stack} chips`,
+    "system",
+    timestamp
+  );
+}
+
+function getOccupiedEligibleIndices(state: TableEngineState): number[] {
+  const indices: number[] = [];
+  for (let i = 0; i < state.seats.length; i++) {
+    const s = state.seats[i];
+    if (s && !s.sittingOut && s.stack > 0) {
+      indices.push(i);
+    }
+  }
+  return indices;
+}
+
+function nextOccupiedIndexFrom(
+  eligibleIndices: number[],
+  afterIndex: number,
+  maxSeats: number
+): number {
+  for (let offset = 1; offset <= maxSeats; offset++) {
+    const idx = (afterIndex + offset) % maxSeats;
+    if (eligibleIndices.includes(idx)) return idx;
+  }
+  return eligibleIndices[0];
+}
+
+function nextActingSeat(state: TableEngineState, fromSeat: number): number | null {
+  const max = state.config.maxSeats;
+  for (let offset = 1; offset <= max; offset++) {
+    const idx = (fromSeat + offset) % max;
+    const seat = state.seats[idx];
+    if (seat && seat.status === "active" && seat.stack > 0) {
+      return idx;
+    }
+  }
+  return null;
+}
+
+function rebuildPots(state: TableEngineState): void {
+  const contributions = new Map<number, number>();
+  const eligible = new Set<number>();
+  let anyAllIn = false;
+  let total = 0;
+
+  for (const seat of state.seats) {
+    if (!seat) continue;
+    if (seat.totalCommittedThisHand > 0) {
+      contributions.set(seat.seatIndex, seat.totalCommittedThisHand);
+      total += seat.totalCommittedThisHand;
+    }
+    if (seat.status === "active" || seat.status === "all_in") {
+      eligible.add(seat.seatIndex);
+      if (seat.status === "all_in") {
+        anyAllIn = true;
+      }
+    }
+  }
+
+  if (!anyAllIn) {
+    state.pots =
+      total > 0
+        ? [{ amount: total, eligibleSeats: Array.from(eligible).sort((a, b) => a - b) }]
+        : [];
+    return;
+  }
+
+  state.pots = calculateSidePots(contributions, eligible);
+}
+
+export function applyPendingConfigIfIdle(state: TableEngineState, timestamp: number): void {
+  if (!state.pendingConfig) return;
+  state.config.smallBlind = state.pendingConfig.smallBlind;
+  state.config.bigBlind = state.pendingConfig.bigBlind;
+  state.config.ante = state.pendingConfig.ante;
+  state.config.anteType = state.pendingConfig.anteType;
+  state.config.turnTimerSeconds = state.pendingConfig.turnTimerSeconds;
+  state.config.timeBankSeconds = state.pendingConfig.timeBankSeconds;
+  state.config.rabbitHuntEnabled = state.pendingConfig.rabbitHuntEnabled;
+  state.pendingConfig = null;
+  appendLog(
+    state,
+    `Blinds updated to ${state.config.smallBlind}/${state.config.bigBlind}` +
+      (state.config.ante > 0 && state.config.anteType !== "none"
+        ? ` (Ante ${state.config.ante} ${state.config.anteType === "bb_ante" ? "BB" : "Classic"})`
+        : ""),
+    "system",
+    timestamp
+  );
+}
+
+export function canStartHand(state: TableEngineState): boolean {
+  if (!state.gameStarted || state.paused) return false;
+  return getOccupiedEligibleIndices(state).length >= 2;
+}
+
+export function startHand(state: TableEngineState, callbacks: EngineCallbacks = {}): boolean {
+  const now = callbacks.now ? callbacks.now() : Date.now();
+  if (state.paused) return false;
+  state.gameStarted = true;
+
+  // Reset seats with 0 stack to sitting out
+  for (const seat of state.seats) {
+    if (seat && seat.stack <= 0) {
+      seat.sittingOut = true;
+      seat.status = "sitting_out";
+    }
+  }
+
+  applyPendingConfigIfIdle(state, now);
+
+  const eligible = getOccupiedEligibleIndices(state);
+  if (eligible.length < 2) {
+    state.street = "idle";
+    state.actingSeat = null;
+    state.turnDeadline = null;
+    state.usingTimeBank = false;
+    state.showWindowDeadline = null;
+    return false;
+  }
+
+  state.handNumber += 1;
+  state.street = "preflop";
+  state.board = [];
+  state.rabbitHuntCards = [];
+  state.uncontestedWinnerSeat = null;
+  state.winners = [];
+  state.pots = [];
+  state.handActions = [];
+  state.handVpipUsers = [];
+  state.handPfrUsers = [];
+  state.handDealtUsers = [];
+  state.showWindowDeadline = null;
+  state.usingTimeBank = false;
+
+  const deck = callbacks.shuffle ? callbacks.shuffle() : shuffleDeck();
+  state.deck = deck;
+
+  const maxSeats = state.config.maxSeats;
+  const dealerSeat =
+    state.dealerSeat === null
+      ? eligible[0]
+      : nextOccupiedIndexFrom(eligible, state.dealerSeat, maxSeats);
+  state.dealerSeat = dealerSeat;
+
+  // Heads-up rule: Dealer is SB, other player is BB
+  const isHeadsUp = eligible.length === 2;
+  const sbSeat = isHeadsUp ? dealerSeat : nextOccupiedIndexFrom(eligible, dealerSeat, maxSeats);
+  const bbSeat = nextOccupiedIndexFrom(eligible, sbSeat, maxSeats);
+  state.sbSeat = sbSeat;
+  state.bbSeat = bbSeat;
+
+  // Initialize seats for the hand
+  let deckCursor = 0;
+  for (const seat of state.seats) {
+    if (!seat) continue;
+    seat.betThisStreet = 0;
+    seat.totalCommittedThisHand = 0;
+    seat.hasActedThisStreet = false;
+    seat.revealedCards = null;
+    seat.showOption = "muck";
+    seat.lastActionLabel = undefined;
+
+    if (!seat.sittingOut && seat.stack > 0) {
+      seat.status = "active";
+      seat.holeCards = [deck[deckCursor++], deck[deckCursor++]];
+      state.handDealtUsers.push(seat.userId);
+      const ledgerEntry = ensureLedgerEntry(state, seat.userId, seat.displayName);
+      ledgerEntry.handsPlayed += 1;
+    } else {
+      seat.status = "sitting_out";
+      seat.holeCards = null;
+    }
+  }
+  state.deck = deck.slice(deckCursor);
+
+  appendLog(
+    state,
+    `Hand #${state.handNumber} started (${state.config.smallBlind}/${state.config.bigBlind})`,
+    "deal",
+    now
+  );
+
+  // Post Antes (dead money: does NOT count toward betThisStreet for preflop call calculations)
+  if (state.config.ante > 0 && state.config.anteType !== "none") {
+    if (state.config.anteType === "classic") {
+      for (const seatIdx of eligible) {
+        const seat = state.seats[seatIdx]!;
+        const anteAmt = Math.min(state.config.ante, seat.stack);
+        if (anteAmt > 0) {
+          seat.stack -= anteAmt;
+          seat.totalCommittedThisHand += anteAmt;
+          if (seat.stack === 0) seat.status = "all_in";
+          state.handActions.push({
+            street: "preflop",
+            seatIndex: seatIdx,
+            userId: seat.userId,
+            displayName: seat.displayName,
+            action: "post_ante",
+            amount: anteAmt,
+          });
+          appendLog(state, `${seat.displayName} posted ante ${anteAmt}`, "action", now);
+        }
+      }
+    } else if (state.config.anteType === "bb_ante") {
+      const bbPlayer = state.seats[bbSeat]!;
+      const anteAmt = Math.min(state.config.ante, bbPlayer.stack);
+      if (anteAmt > 0) {
+        bbPlayer.stack -= anteAmt;
+        bbPlayer.totalCommittedThisHand += anteAmt;
+        if (bbPlayer.stack === 0) bbPlayer.status = "all_in";
+        state.handActions.push({
+          street: "preflop",
+          seatIndex: bbSeat,
+          userId: bbPlayer.userId,
+          displayName: bbPlayer.displayName,
+          action: "post_ante",
+          amount: anteAmt,
+        });
+        appendLog(state, `${bbPlayer.displayName} posted BB ante ${anteAmt}`, "action", now);
+      }
+    }
+  }
+
+  // Post Small Blind
+  const sbPlayer = state.seats[sbSeat]!;
+  const sbAmt = Math.min(state.config.smallBlind, sbPlayer.stack);
+  sbPlayer.stack -= sbAmt;
+  sbPlayer.betThisStreet += sbAmt;
+  sbPlayer.totalCommittedThisHand += sbAmt;
+  if (sbPlayer.stack === 0) sbPlayer.status = "all_in";
+  state.handActions.push({
+    street: "preflop",
+    seatIndex: sbSeat,
+    userId: sbPlayer.userId,
+    displayName: sbPlayer.displayName,
+    action: "post_sb",
+    amount: sbAmt,
+  });
+  appendLog(state, `${sbPlayer.displayName} posted SB ${sbAmt}`, "action", now);
+
+  // Post Big Blind
+  const bbPlayer = state.seats[bbSeat]!;
+  const bbAmt = Math.min(state.config.bigBlind, bbPlayer.stack);
+  bbPlayer.stack -= bbAmt;
+  bbPlayer.betThisStreet += bbAmt;
+  bbPlayer.totalCommittedThisHand += bbAmt;
+  if (bbPlayer.stack === 0) bbPlayer.status = "all_in";
+  state.handActions.push({
+    street: "preflop",
+    seatIndex: bbSeat,
+    userId: bbPlayer.userId,
+    displayName: bbPlayer.displayName,
+    action: "post_bb",
+    amount: bbAmt,
+  });
+  appendLog(state, `${bbPlayer.displayName} posted BB ${bbAmt}`, "action", now);
+
+  state.currentBet = Math.max(sbPlayer.betThisStreet, bbPlayer.betThisStreet, state.config.bigBlind);
+  // If both blinds are short-stacked below bigBlind, currentBet is max posted
+  if (sbPlayer.betThisStreet < state.config.bigBlind && bbPlayer.betThisStreet < state.config.bigBlind) {
+    state.currentBet = Math.max(sbPlayer.betThisStreet, bbPlayer.betThisStreet);
+  }
+  state.lastFullRaiseSize = state.config.bigBlind;
+  state.minReopenSeatTracker = state.currentBet;
+  state.actedSeatsInRound = [];
+
+  rebuildPots(state);
+
+  // Check if everyone (or all but one) is already all-in from blinds/antes
+  const activeWithChips = state.seats.filter((s) => s && s.status === "active" && s.stack > 0);
+  if (activeWithChips.length <= 1) {
+    // Check if the 1 active player still faces a higher bet
+    const loneActive = activeWithChips[0];
+    if (!loneActive || loneActive.betThisStreet >= state.currentBet) {
+      runoutToShowdown(state, now, callbacks);
+      return true;
+    }
+  }
+
+  // First to act preflop: left of BB (in heads-up, that's SB = dealer)
+  const firstToAct = nextActingSeat(state, bbSeat);
+  state.actingSeat = firstToAct;
+  state.turnDeadline =
+    firstToAct !== null ? now + state.config.turnTimerSeconds * 1000 : null;
+  syncLedgerStacks(state);
+  return true;
+}
+
+export function getLegalActions(state: TableEngineState, seatIndex: number): LegalActions | null {
+  if (state.actingSeat !== seatIndex) return null;
+  if (state.street === "idle" || state.street === "showdown") return null;
+  const seat = state.seats[seatIndex];
+  if (!seat || seat.status !== "active") return null;
+
+  const toCall = Math.max(0, state.currentBet - seat.betThisStreet);
+  const canCheck = toCall === 0;
+  const canCall = toCall > 0 && seat.stack > 0;
+  const callAmount = Math.min(toCall, seat.stack);
+  const maxBetOrRaiseTo = seat.betThisStreet + seat.stack;
+
+  const totalPot = state.pots.reduce((sum, p) => sum + p.amount, 0);
+
+  // Determine whether raising is reopened for this player
+  const alreadyActedAfterLastFullRaise = state.actedSeatsInRound.includes(seatIndex);
+  const canBet = state.currentBet === 0 && seat.stack > 0;
+  const canRaise =
+    state.currentBet > 0 &&
+    seat.stack > toCall &&
+    !alreadyActedAfterLastFullRaise;
+
+  let minBetOrRaiseTo = maxBetOrRaiseTo;
+  if (canBet) {
+    minBetOrRaiseTo = Math.min(state.config.bigBlind, maxBetOrRaiseTo);
+  } else if (canRaise) {
+    minBetOrRaiseTo = Math.min(
+      state.currentBet + state.lastFullRaiseSize,
+      maxBetOrRaiseTo
+    );
+  }
+
+  return {
+    canFold: !canCheck,
+    canCheck,
+    canCall,
+    callAmount,
+    canBet,
+    canRaise,
+    minBetOrRaiseTo,
+    maxBetOrRaiseTo,
+    potSize: totalPot,
+  };
+}
+
+export function applyAction(
+  state: TableEngineState,
+  seatIndex: number,
+  action: ActionType,
+  targetAmount: number | undefined,
+  callbacks: EngineCallbacks = {}
+): void {
+  const now = callbacks.now ? callbacks.now() : Date.now();
+  const legal = getLegalActions(state, seatIndex);
+  if (!legal) {
+    throw new Error("It is not this seat's turn to act");
+  }
+  const seat = state.seats[seatIndex]!;
+
+  if (state.usingTimeBank && state.turnDeadline !== null) {
+    seat.timeBankRemaining = Math.max(0, Math.ceil((state.turnDeadline - now) / 1000));
+  }
+
+  if (action === "fold") {
+    seat.status = "folded";
+    seat.holeCards = null;
+    seat.lastActionLabel = "Fold";
+    state.handActions.push({
+      street: state.street,
+      seatIndex,
+      userId: seat.userId,
+      displayName: seat.displayName,
+      action: "fold",
+      amount: 0,
+    });
+    appendLog(state, `${seat.displayName} folded`, "action", now);
+  } else if (action === "check") {
+    if (!legal.canCheck) throw new Error("Cannot check when facing a bet");
+    seat.hasActedThisStreet = true;
+    seat.lastActionLabel = "Check";
+    if (!state.actedSeatsInRound.includes(seatIndex)) {
+      state.actedSeatsInRound.push(seatIndex);
+    }
+    state.handActions.push({
+      street: state.street,
+      seatIndex,
+      userId: seat.userId,
+      displayName: seat.displayName,
+      action: "check",
+      amount: 0,
+    });
+    appendLog(state, `${seat.displayName} checked`, "action", now);
+  } else if (action === "call") {
+    if (!legal.canCall) throw new Error("Nothing to call");
+    const paid = legal.callAmount;
+    seat.stack -= paid;
+    seat.betThisStreet += paid;
+    seat.totalCommittedThisHand += paid;
+    seat.hasActedThisStreet = true;
+    if (seat.stack === 0) {
+      seat.status = "all_in";
+      seat.lastActionLabel = "All-In";
+    } else {
+      seat.lastActionLabel = `Call ${paid}`;
+    }
+    if (!state.actedSeatsInRound.includes(seatIndex)) {
+      state.actedSeatsInRound.push(seatIndex);
+    }
+    if (state.street === "preflop" && !state.handVpipUsers.includes(seat.userId)) {
+      state.handVpipUsers.push(seat.userId);
+    }
+    state.handActions.push({
+      street: state.street,
+      seatIndex,
+      userId: seat.userId,
+      displayName: seat.displayName,
+      action: "call",
+      amount: paid,
+    });
+    appendLog(
+      state,
+      `${seat.displayName} called ${paid}${seat.status === "all_in" ? " (All-In)" : ""}`,
+      "action",
+      now
+    );
+  } else if (action === "bet" || action === "raise" || action === "all_in") {
+    let desiredTotal =
+      action === "all_in"
+        ? legal.maxBetOrRaiseTo
+        : Math.floor(targetAmount ?? legal.minBetOrRaiseTo);
+
+    if (desiredTotal > legal.maxBetOrRaiseTo) {
+      desiredTotal = legal.maxBetOrRaiseTo;
+    }
+
+    if (action === "all_in" && desiredTotal <= state.currentBet) {
+      // All-in that does not exceed currentBet is treated as a call all-in
+      const paid = Math.min(seat.stack, Math.max(0, state.currentBet - seat.betThisStreet));
+      seat.stack -= paid;
+      seat.betThisStreet += paid;
+      seat.totalCommittedThisHand += paid;
+      seat.status = "all_in";
+      seat.hasActedThisStreet = true;
+      seat.lastActionLabel = "All-In";
+      if (!state.actedSeatsInRound.includes(seatIndex)) {
+        state.actedSeatsInRound.push(seatIndex);
+      }
+      if (state.street === "preflop" && paid > 0 && !state.handVpipUsers.includes(seat.userId)) {
+        state.handVpipUsers.push(seat.userId);
+      }
+      state.handActions.push({
+        street: state.street,
+        seatIndex,
+        userId: seat.userId,
+        displayName: seat.displayName,
+        action: "all_in",
+        amount: paid,
+      });
+      appendLog(state, `${seat.displayName} went All-In for ${seat.betThisStreet}`, "action", now);
+    } else {
+      if (state.currentBet === 0) {
+        if (!legal.canBet) throw new Error("Cannot bet");
+      } else {
+        if (!legal.canRaise && action !== "all_in") {
+          throw new Error("Raising is not allowed on an incomplete all-in");
+        }
+        if (legal.canRaise && desiredTotal < legal.minBetOrRaiseTo && desiredTotal < legal.maxBetOrRaiseTo) {
+          throw new Error(`Minimum bet/raise is ${legal.minBetOrRaiseTo}`);
+        }
+      }
+
+      if (desiredTotal < legal.minBetOrRaiseTo && desiredTotal < legal.maxBetOrRaiseTo) {
+        throw new Error(`Minimum bet/raise is ${legal.minBetOrRaiseTo}`);
+      }
+
+      const added = desiredTotal - seat.betThisStreet;
+      if (added <= 0 || added > seat.stack) {
+        throw new Error("Invalid bet amount");
+      }
+
+      const prevBet = state.currentBet;
+      const raiseDelta = desiredTotal - prevBet;
+      const isFullRaise =
+        prevBet === 0
+          ? desiredTotal >= state.config.bigBlind
+          : raiseDelta >= state.lastFullRaiseSize;
+
+      seat.stack -= added;
+      seat.betThisStreet = desiredTotal;
+      seat.totalCommittedThisHand += added;
+      seat.hasActedThisStreet = true;
+      if (seat.stack === 0) {
+        seat.status = "all_in";
+      }
+
+      const verb: ActionType =
+        seat.status === "all_in" ? "all_in" : prevBet === 0 ? "bet" : "raise";
+
+      seat.lastActionLabel =
+        seat.status === "all_in"
+          ? `All-In ${desiredTotal}`
+          : prevBet === 0
+            ? `Bet ${desiredTotal}`
+            : `Raise ${desiredTotal}`;
+
+      if (desiredTotal > state.currentBet) {
+        state.currentBet = desiredTotal;
+      }
+
+      if (isFullRaise) {
+        if (prevBet === 0) {
+          state.lastFullRaiseSize = Math.max(state.config.bigBlind, desiredTotal);
+        } else {
+          state.lastFullRaiseSize = raiseDelta;
+        }
+        // Reset actedSeatsInRound so everyone else can raise again
+        state.actedSeatsInRound = [seatIndex];
+      } else {
+        // Incomplete all-in raise: does NOT reopen raising for players who already acted
+        if (!state.actedSeatsInRound.includes(seatIndex)) {
+          state.actedSeatsInRound.push(seatIndex);
+        }
+      }
+
+      if (state.street === "preflop") {
+        if (!state.handVpipUsers.includes(seat.userId)) {
+          state.handVpipUsers.push(seat.userId);
+        }
+        if (!state.handPfrUsers.includes(seat.userId)) {
+          state.handPfrUsers.push(seat.userId);
+        }
+      }
+
+      state.handActions.push({
+        street: state.street,
+        seatIndex,
+        userId: seat.userId,
+        displayName: seat.displayName,
+        action: verb,
+        amount: desiredTotal,
+      });
+
+      appendLog(
+        state,
+        `${seat.displayName} ${prevBet === 0 ? "bet" : "raised to"} ${desiredTotal}${
+          seat.status === "all_in" ? " (All-In)" : ""
+        }`,
+        "action",
+        now
+      );
+    }
+  }
+
+  rebuildPots(state);
+  advanceAfterAction(state, seatIndex, now, callbacks);
+  syncLedgerStacks(state);
+}
+
+function advanceAfterAction(
+  state: TableEngineState,
+  lastActedSeat: number,
+  now: number,
+  callbacks: EngineCallbacks
+): void {
+  const remainingContenders = state.seats.filter(
+    (s) => s && (s.status === "active" || s.status === "all_in")
+  );
+
+  // Everyone else folded -> uncontested win!
+  if (remainingContenders.length === 1) {
+    const winner = remainingContenders[0]!;
+    const potTotal = state.pots.reduce((sum, p) => sum + p.amount, 0);
+    winner.stack += potTotal;
+
+    state.street = "showdown";
+    state.actingSeat = null;
+    state.turnDeadline = null;
+    state.usingTimeBank = false;
+    state.uncontestedWinnerSeat = winner.seatIndex;
+    state.showWindowDeadline = now + 6000;
+    state.winners = [
+      {
+        seatIndex: winner.seatIndex,
+        userId: winner.userId,
+        displayName: winner.displayName,
+        amount: potTotal,
+      },
+    ];
+
+    appendLog(
+      state,
+      `${winner.displayName} won ${potTotal} (uncontested)`,
+      "pot",
+      now
+    );
+
+    finalizeHandStatsAndHistory(state, potTotal, now, callbacks);
+    return;
+  }
+
+  // Check if betting round is complete
+  const activePlayers = state.seats.filter((s) => s && s.status === "active");
+  const allActiveMatchedAndActed = activePlayers.every(
+    (s) => s!.hasActedThisStreet && s!.betThisStreet === state.currentBet
+  );
+
+  // Also handle case where 1 active player remains and all others are all-in, and that 1 player has matched currentBet
+  const canAnyBettingContinue =
+    activePlayers.length > 1 ||
+    (activePlayers.length === 1 && activePlayers[0]!.betThisStreet < state.currentBet);
+
+  if (!allActiveMatchedAndActed && canAnyBettingContinue) {
+    // Move to next active player who still needs to act or match
+    const nextSeat = findNextPendingSeat(state, lastActedSeat);
+    if (nextSeat !== null) {
+      state.actingSeat = nextSeat;
+      state.usingTimeBank = false;
+      state.turnDeadline = now + state.config.turnTimerSeconds * 1000;
+      return;
+    }
+  }
+
+  // Betting round finished. If <= 1 active player can still bet, runout remaining streets
+  if (activePlayers.length <= 1) {
+    runoutToShowdown(state, now, callbacks);
+    return;
+  }
+
+  // Advance to next street
+  advanceStreet(state, now, callbacks);
+}
+
+function findNextPendingSeat(state: TableEngineState, fromSeat: number): number | null {
+  const max = state.config.maxSeats;
+  for (let offset = 1; offset <= max; offset++) {
+    const idx = (fromSeat + offset) % max;
+    const seat = state.seats[idx];
+    if (
+      seat &&
+      seat.status === "active" &&
+      seat.stack > 0 &&
+      (!seat.hasActedThisStreet || seat.betThisStreet < state.currentBet)
+    ) {
+      return idx;
+    }
+  }
+  return null;
+}
+
+function resetStreetBetting(state: TableEngineState): void {
+  state.currentBet = 0;
+  state.lastFullRaiseSize = state.config.bigBlind;
+  state.actedSeatsInRound = [];
+  for (const seat of state.seats) {
+    if (!seat) continue;
+    seat.betThisStreet = 0;
+    seat.hasActedThisStreet = false;
+    if (seat.status === "active") {
+      seat.lastActionLabel = undefined;
+    }
+  }
+}
+
+function dealNextBoardCards(state: TableEngineState, count: number): Card[] {
+  // Burn 1 card before dealing street (standard casino procedure)
+  if (state.deck.length > count) {
+    state.deck.shift();
+  }
+  const dealt = state.deck.splice(0, count);
+  state.board.push(...dealt);
+  return dealt;
+}
+
+function advanceStreet(
+  state: TableEngineState,
+  now: number,
+  callbacks: EngineCallbacks
+): void {
+  resetStreetBetting(state);
+
+  if (state.street === "preflop") {
+    state.street = "flop";
+    const dealt = dealNextBoardCards(state, 3);
+    appendLog(state, `Flop: ${dealt.map(formatCard).join(" ")}`, "deal", now);
+  } else if (state.street === "flop") {
+    state.street = "turn";
+    const dealt = dealNextBoardCards(state, 1);
+    appendLog(state, `Turn: ${dealt.map(formatCard).join(" ")}`, "deal", now);
+  } else if (state.street === "turn") {
+    state.street = "river";
+    const dealt = dealNextBoardCards(state, 1);
+    appendLog(state, `River: ${dealt.map(formatCard).join(" ")}`, "deal", now);
+  } else if (state.street === "river") {
+    resolveShowdown(state, now, callbacks);
+    return;
+  }
+
+  // First to act postflop: left of dealer button
+  const firstToAct = nextActingSeat(state, state.dealerSeat ?? 0);
+  state.actingSeat = firstToAct;
+  state.usingTimeBank = false;
+  state.turnDeadline =
+    firstToAct !== null ? now + state.config.turnTimerSeconds * 1000 : null;
+}
+
+function runoutToShowdown(
+  state: TableEngineState,
+  now: number,
+  callbacks: EngineCallbacks
+): void {
+  // Reveal all remaining contenders' hole cards on all-in runout
+  for (const seat of state.seats) {
+    if (seat && (seat.status === "active" || seat.status === "all_in") && seat.holeCards) {
+      seat.revealedCards = [...seat.holeCards];
+    }
+  }
+
+  resetStreetBetting(state);
+
+  if (state.board.length < 3) {
+    const dealt = dealNextBoardCards(state, 3 - state.board.length);
+    appendLog(state, `Flop: ${dealt.map(formatCard).join(" ")}`, "deal", now);
+  }
+  if (state.board.length < 4) {
+    const dealt = dealNextBoardCards(state, 1);
+    appendLog(state, `Turn: ${dealt.map(formatCard).join(" ")}`, "deal", now);
+  }
+  if (state.board.length < 5) {
+    const dealt = dealNextBoardCards(state, 1);
+    appendLog(state, `River: ${dealt.map(formatCard).join(" ")}`, "deal", now);
+  }
+
+  resolveShowdown(state, now, callbacks);
+}
+
+function resolveShowdown(
+  state: TableEngineState,
+  now: number,
+  callbacks: EngineCallbacks
+): void {
+  state.street = "showdown";
+  state.actingSeat = null;
+  state.turnDeadline = null;
+  state.usingTimeBank = false;
+  state.showWindowDeadline = now + 6000;
+
+  rebuildPots(state);
+
+  const evaluations = new Map<number, EvaluatedHand>();
+  for (const seat of state.seats) {
+    if (seat && (seat.status === "active" || seat.status === "all_in") && seat.holeCards) {
+      seat.revealedCards = [...seat.holeCards];
+      evaluations.set(seat.seatIndex, evaluateHand([...seat.holeCards, ...state.board]));
+    }
+  }
+
+  const payouts = distributePots(
+    state.pots,
+    evaluations,
+    state.dealerSeat ?? 0,
+    state.config.maxSeats
+  );
+
+  const winners: HandWinnerInfo[] = [];
+  for (const [seatIndex, amount] of payouts.entries()) {
+    const seat = state.seats[seatIndex]!;
+
+  if (state.usingTimeBank && state.turnDeadline !== null) {
+    seat.timeBankRemaining = Math.max(0, Math.ceil((state.turnDeadline - now) / 1000));
+  }
+    seat.stack += amount;
+    const evalResult = evaluations.get(seatIndex);
+    winners.push({
+      seatIndex,
+      userId: seat.userId,
+      displayName: seat.displayName,
+      amount,
+      handName: evalResult?.description,
+      cards: seat.holeCards ?? undefined,
+    });
+    appendLog(
+      state,
+      `${seat.displayName} won ${amount}${evalResult ? ` with ${evalResult.description}` : ""}`,
+      "pot",
+      now
+    );
+  }
+
+  state.winners = winners;
+  const potTotal = state.pots.reduce((sum, p) => sum + p.amount, 0);
+  finalizeHandStatsAndHistory(state, potTotal, now, callbacks);
+}
+
+function finalizeHandStatsAndHistory(
+  state: TableEngineState,
+  potTotal: number,
+  now: number,
+  callbacks: EngineCallbacks
+): void {
+  for (const userId of state.handVpipUsers) {
+    if (state.ledger[userId]) {
+      state.ledger[userId].vpipHands += 1;
+    }
+  }
+  for (const userId of state.handPfrUsers) {
+    if (state.ledger[userId]) {
+      state.ledger[userId].pfrHands += 1;
+    }
+  }
+
+  syncLedgerStacks(state);
+
+  const summary = state.winners
+    .map((w) => `${w.displayName} won ${w.amount}${w.handName ? ` (${w.handName})` : ""}`)
+    .join("; ");
+
+  const record: HandHistoryRecord = {
+    handNumber: state.handNumber,
+    smallBlind: state.config.smallBlind,
+    bigBlind: state.config.bigBlind,
+    ante: state.config.ante,
+    anteType: state.config.anteType,
+    potTotal,
+    board: [...state.board],
+    winners: state.winners.map((w) => ({ ...w })),
+    summary,
+    actions: [...state.handActions],
+    playedAt: new Date(now).toISOString(),
+  };
+
+  callbacks.onHandComplete?.(record);
+}
+
+export function setShowOption(
+  state: TableEngineState,
+  userId: string,
+  option: ShowOption,
+  timestamp: number
+): void {
+  if (state.street !== "showdown" || state.uncontestedWinnerSeat === null) {
+    throw new Error("Show/Muck controls are only available after an uncontested win");
+  }
+  const seat = state.seats[state.uncontestedWinnerSeat];
+  if (!seat || seat.userId !== userId || !seat.holeCards) {
+    throw new Error("Only the uncontested winner can choose cards to show");
+  }
+
+  seat.showOption = option;
+  if (option === "muck") {
+    seat.revealedCards = null;
+    appendLog(state, `${seat.displayName} mucked`, "show", timestamp);
+  } else if (option === "show_left") {
+    seat.revealedCards = [seat.holeCards[0], null];
+    appendLog(
+      state,
+      `${seat.displayName} showed ${formatCard(seat.holeCards[0])}`,
+      "show",
+      timestamp
+    );
+  } else if (option === "show_right") {
+    seat.revealedCards = [null, seat.holeCards[1]];
+    appendLog(
+      state,
+      `${seat.displayName} showed ${formatCard(seat.holeCards[1])}`,
+      "show",
+      timestamp
+    );
+  } else {
+    seat.revealedCards = [seat.holeCards[0], seat.holeCards[1]];
+    appendLog(
+      state,
+      `${seat.displayName} showed ${seat.holeCards.map(formatCard).join(" ")}`,
+      "show",
+      timestamp
+    );
+  }
+}
+
+export function revealRabbitHunt(
+  state: TableEngineState,
+  timestamp: number
+): Card[] {
+  if (!state.config.rabbitHuntEnabled) {
+    throw new Error("Rabbit hunting is disabled at this table");
+  }
+  if (state.street !== "showdown" || state.uncontestedWinnerSeat === null) {
+    throw new Error("Rabbit hunting is only available when a hand ends before river showdown");
+  }
+  const totalAlreadyShown = state.board.length + state.rabbitHuntCards.length;
+  if (totalAlreadyShown >= 5) {
+    return state.rabbitHuntCards;
+  }
+
+  // Reveal next street (flop=3, turn=1, river=1) or all remaining cards at once
+  const remainingNeeded = 5 - totalAlreadyShown;
+  let toReveal = 1;
+  if (totalAlreadyShown === 0) {
+    toReveal = Math.min(3, remainingNeeded);
+  }
+
+  // Burn 1 card if available
+  if (state.deck.length > toReveal) {
+    state.deck.shift();
+  }
+  const cards = state.deck.splice(0, toReveal);
+  state.rabbitHuntCards.push(...cards);
+  appendLog(
+    state,
+    `Rabbit hunt: ${cards.map(formatCard).join(" ")}`,
+    "deal",
+    timestamp
+  );
+  return state.rabbitHuntCards;
+}
+
+export function applyTimeout(
+  state: TableEngineState,
+  callbacks: EngineCallbacks = {}
+): void {
+  const now = callbacks.now ? callbacks.now() : Date.now();
+  if (state.actingSeat === null) return;
+  const seat = state.seats[state.actingSeat];
+  if (!seat) return;
+
+  // If player has time bank remaining and wasn't using it yet, activate time bank
+  if (!state.usingTimeBank && seat.timeBankRemaining > 0) {
+    state.usingTimeBank = true;
+    state.turnDeadline = now + seat.timeBankRemaining * 1000;
+    appendLog(
+      state,
+      `${seat.displayName} activated Time Bank (${seat.timeBankRemaining}s)`,
+      "system",
+      now
+    );
+    return;
+  }
+
+  // Time bank expired -> set to 0, auto-check if legal else auto-fold & sit out
+  seat.timeBankRemaining = 0;
+  const legal = getLegalActions(state, seat.seatIndex);
+  if (legal?.canCheck) {
+    applyAction(state, seat.seatIndex, "check", undefined, callbacks);
+  } else {
+    seat.sittingOut = true;
+    applyAction(state, seat.seatIndex, "fold", undefined, callbacks);
+    appendLog(state, `${seat.displayName} timed out and was sat out`, "system", now);
+  }
+}
+
+export function sanitizeStateForViewer(
+  state: TableEngineState,
+  viewerUserId: string
+): PublicTableState {
+  const seats: (PublicSeatState | null)[] = state.seats.map((seat) => {
+    if (!seat) return null;
+    const isOwner = seat.userId === viewerUserId;
+    let visibleCards: (Card | null)[] | null = null;
+    if (isOwner && seat.holeCards) {
+      visibleCards = [...seat.holeCards];
+    } else if (seat.revealedCards) {
+      visibleCards = [...seat.revealedCards];
+    }
+
+    return {
+      seatIndex: seat.seatIndex,
+      userId: seat.userId,
+      displayName: seat.displayName,
+      avatarUrl: seat.avatarUrl,
+      stack: seat.stack,
+      betThisStreet: seat.betThisStreet,
+      totalCommittedThisHand: seat.totalCommittedThisHand,
+      holeCardsCount: seat.holeCards ? seat.holeCards.length : 0,
+      visibleCards,
+      status: seat.status,
+      sittingOut: seat.sittingOut,
+      timeBankRemaining: seat.timeBankRemaining,
+      isConnected: seat.isConnected,
+      showOption: seat.showOption,
+      lastActionLabel: seat.lastActionLabel,
+    };
+  });
+
+  const viewerSeat = state.seats.find((s) => s?.userId === viewerUserId);
+  const legalActions =
+    viewerSeat && state.actingSeat === viewerSeat.seatIndex
+      ? getLegalActions(state, viewerSeat.seatIndex)
+      : null;
+
+  const canRabbitHunt =
+    state.config.rabbitHuntEnabled &&
+    state.street === "showdown" &&
+    state.uncontestedWinnerSeat !== null &&
+    state.board.length + state.rabbitHuntCards.length < 5;
+
+  return {
+    tableId: state.tableId,
+    config: { ...state.config },
+    pendingConfig: state.pendingConfig ? { ...state.pendingConfig } : null,
+    hostId: state.hostId,
+    gameStarted: Boolean(state.gameStarted),
+    paused: state.paused,
+    handNumber: state.handNumber,
+    street: state.street,
+    dealerSeat: state.dealerSeat,
+    sbSeat: state.sbSeat,
+    bbSeat: state.bbSeat,
+    actingSeat: state.actingSeat,
+    turnDeadline: state.turnDeadline,
+    usingTimeBank: state.usingTimeBank,
+    showWindowDeadline: state.showWindowDeadline,
+    board: [...state.board],
+    rabbitHuntCards: [...state.rabbitHuntCards],
+    canRabbitHunt,
+    pots: state.pots.map((p) => ({ ...p, eligibleSeats: [...p.eligibleSeats] })),
+    currentBet: state.currentBet,
+    seats,
+    pendingRequests: [...state.pendingRequests],
+    ledger: Object.values(state.ledger),
+    recentLog: [...state.recentLog],
+    winners: [...state.winners],
+    legalActions,
+    spectatorCount: state.spectatorCount,
+  };
+}

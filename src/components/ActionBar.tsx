@@ -1,0 +1,342 @@
+import { useEffect, useRef, useState } from "react";
+import type {
+  ActionType,
+  PublicTableState,
+  ShowOption,
+} from "../../shared/types.ts";
+import { formatChips } from "../lib/format.ts";
+
+export type PreAction = "none" | "auto_fold" | "check_fold" | "call_any";
+
+interface ActionBarProps {
+  table: PublicTableState;
+  currentUserId: string;
+  showBB: boolean;
+  preAction: PreAction;
+  onChangePreAction: (next: PreAction) => void;
+  onAction: (action: ActionType, amount?: number) => void;
+  onSetShowOption: (option: ShowOption) => void;
+}
+
+export function ActionBar({
+  table,
+  currentUserId,
+  showBB,
+  preAction,
+  onChangePreAction,
+  onAction,
+  onSetShowOption,
+}: ActionBarProps) {
+  const viewerSeat = table.seats.find((s) => s?.userId === currentUserId);
+  const legal = table.legalActions;
+  const bb = table.config.bigBlind;
+  const [betAmount, setBetAmount] = useState<number>(legal?.minBetOrRaiseTo ?? bb);
+  const betInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (legal) {
+      setBetAmount(legal.minBetOrRaiseTo);
+    }
+  }, [legal?.minBetOrRaiseTo, legal?.maxBetOrRaiseTo, table.actingSeat, table.street]);
+
+  // Execute pre-action automatically when it becomes viewer's turn
+  useEffect(() => {
+    if (!legal || preAction === "none") return;
+
+    if (preAction === "auto_fold") {
+      onChangePreAction("none");
+      if (legal.canFold) onAction("fold");
+      else if (legal.canCheck) onAction("check");
+      return;
+    }
+
+    if (preAction === "check_fold") {
+      onChangePreAction("none");
+      if (legal.canCheck) onAction("check");
+      else if (legal.canFold) onAction("fold");
+      return;
+    }
+
+    if (preAction === "call_any") {
+      onChangePreAction("none");
+      if (legal.canCheck) onAction("check");
+      else if (legal.canCall) onAction("call");
+    }
+  }, [legal, preAction, onAction, onChangePreAction]);
+
+  // Keyboard shortcuts: F = Fold, C = Check/Call, R = Raise/Bet, Space = focus bet input
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (!legal) return;
+
+      const key = e.key.toLowerCase();
+      if (key === "f" && legal.canFold) {
+        e.preventDefault();
+        onAction("fold");
+      } else if (key === "c") {
+        if (legal.canCheck) {
+          e.preventDefault();
+          onAction("check");
+        } else if (legal.canCall) {
+          e.preventDefault();
+          onAction("call");
+        }
+      } else if (key === "r" && (legal.canBet || legal.canRaise)) {
+        e.preventDefault();
+        onAction(legal.canBet ? "bet" : "raise", betAmount);
+      } else if (e.code === "Space" && (legal.canBet || legal.canRaise)) {
+        e.preventDefault();
+        betInputRef.current?.focus();
+        betInputRef.current?.select();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [legal, betAmount, onAction]);
+
+  // Uncontested winner Show / Muck bar
+  const isUncontestedWinner =
+    table.street === "showdown" &&
+    table.winners.length === 1 &&
+    table.winners[0].userId === currentUserId &&
+    viewerSeat &&
+    viewerSeat.holeCardsCount === 2 &&
+    !table.winners[0].handName;
+
+  if (isUncontestedWinner && viewerSeat) {
+    const options: Array<{ id: ShowOption; label: string }> = [
+      { id: "muck", label: "Muck" },
+      { id: "show_left", label: "Show Left" },
+      { id: "show_right", label: "Show Right" },
+      { id: "show_both", label: "Show Both" },
+    ];
+    return (
+      <div className="w-full max-w-3xl mx-auto rounded-2xl border border-amber-500/40 bg-[#121821]/95 px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-xl">
+        <span className="text-xs font-medium text-amber-200">
+          You won uncontested — Show or Muck your hand?
+        </span>
+        <div className="flex flex-wrap gap-2">
+          {options.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => onSetShowOption(opt.id)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                viewerSeat.showOption === opt.id
+                  ? "bg-amber-500 text-slate-950"
+                  : "bg-slate-800 hover:bg-slate-700 text-slate-200"
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (!viewerSeat) {
+    return (
+      <div className="w-full max-w-3xl mx-auto rounded-2xl border border-slate-800 bg-[#121821]/80 px-4 py-2.5 text-center text-xs text-slate-400">
+        Spectating — click any <span className="text-emerald-400 font-semibold">+ Sit Here</span>{" "}
+        seat on the table to request a seat.
+      </div>
+    );
+  }
+
+  // Waiting for turn -> show pre-action checkboxes
+  if (!legal) {
+    const canPreAct =
+      table.street !== "idle" &&
+      table.street !== "showdown" &&
+      viewerSeat.status === "active";
+
+    if (!canPreAct) {
+      return (
+        <div className="w-full max-w-3xl mx-auto rounded-2xl border border-slate-800 bg-[#121821]/80 px-4 py-2.5 text-center text-xs text-slate-400">
+          {table.paused
+            ? "Game is paused."
+            : viewerSeat.sittingOut
+              ? "You are currently sitting out."
+              : "Waiting for next action..."}
+        </div>
+      );
+    }
+
+    const preOptions: Array<{ id: PreAction; label: string }> = [
+      { id: "auto_fold", label: "Auto-Fold" },
+      { id: "check_fold", label: "Check / Fold" },
+      { id: "call_any", label: "Call Any" },
+    ];
+
+    return (
+      <div className="w-full max-w-3xl mx-auto rounded-2xl border border-slate-800 bg-[#121821]/90 px-4 py-2.5 flex flex-wrap items-center justify-center gap-3">
+        <span className="text-xs text-slate-400">Pre-Action:</span>
+        {preOptions.map((opt) => {
+          const checked = preAction === opt.id;
+          return (
+            <label
+              key={opt.id}
+              className={`flex items-center gap-1.5 px-3 py-1 rounded-lg border text-xs font-medium cursor-pointer transition ${
+                checked
+                  ? "bg-emerald-500/20 border-emerald-500/60 text-emerald-300"
+                  : "bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-600"
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={checked}
+                onChange={() => onChangePreAction(checked ? "none" : opt.id)}
+                className="accent-emerald-500"
+              />
+              {opt.label}
+            </label>
+          );
+        })}
+      </div>
+    );
+  }
+
+  // Active turn!
+  const canBetOrRaise = legal.canBet || legal.canRaise;
+  const clampedBet = Math.max(
+    legal.minBetOrRaiseTo,
+    Math.min(legal.maxBetOrRaiseTo, Math.floor(betAmount))
+  );
+  const viewerCommitted = viewerSeat.betThisStreet;
+  const potPlusCall = legal.potSize + legal.callAmount;
+
+  const quickPresets = [
+    {
+      label: "1/3 Pot",
+      value: Math.round(table.currentBet + potPlusCall * 0.33),
+    },
+    {
+      label: "1/2 Pot",
+      value: Math.round(table.currentBet + potPlusCall * 0.5),
+    },
+    {
+      label: "2/3 Pot",
+      value: Math.round(table.currentBet + potPlusCall * 0.67),
+    },
+    {
+      label: "Pot",
+      value: Math.round(table.currentBet + potPlusCall),
+    },
+    {
+      label: "All-In",
+      value: legal.maxBetOrRaiseTo,
+    },
+  ].map((p) => ({
+    ...p,
+    value: Math.max(
+      legal.minBetOrRaiseTo,
+      Math.min(legal.maxBetOrRaiseTo, Math.max(viewerCommitted + 1, p.value))
+    ),
+  }));
+
+  return (
+    <div className="w-full max-w-4xl mx-auto rounded-2xl border border-emerald-500/40 bg-[#121821]/95 px-3 sm:px-4 py-3 shadow-2xl space-y-2.5">
+      {canBetOrRaise && (
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+          <div className="flex flex-wrap gap-1.5">
+            {quickPresets.map((p) => (
+              <button
+                key={p.label}
+                type="button"
+                onClick={() => setBetAmount(p.value)}
+                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold text-slate-200 transition cursor-pointer"
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+
+          <input
+            type="range"
+            min={legal.minBetOrRaiseTo}
+            max={legal.maxBetOrRaiseTo}
+            step={1}
+            value={clampedBet}
+            onChange={(e) => setBetAmount(Number(e.target.value))}
+            className="flex-1 min-w-[120px] accent-emerald-500 cursor-pointer"
+          />
+
+          <input
+            ref={betInputRef}
+            type="number"
+            min={legal.minBetOrRaiseTo}
+            max={legal.maxBetOrRaiseTo}
+            value={clampedBet}
+            onChange={(e) => setBetAmount(Number(e.target.value))}
+            className="w-24 rounded-lg bg-[#0b0f14] border border-slate-700 px-2.5 py-1 text-right font-mono text-sm text-white focus:outline-none focus:border-emerald-500"
+          />
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="hidden sm:flex items-center gap-2 text-[11px] text-slate-400">
+          <span>Shortcuts:</span>
+          <kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">F</kbd> Fold
+          <kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">C</kbd> Check/Call
+          <kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">R</kbd> Raise
+        </div>
+
+        <div className="flex flex-1 sm:flex-initial items-center justify-end gap-2">
+          {legal.canFold && (
+            <button
+              type="button"
+              onClick={() => onAction("fold")}
+              className="flex-1 sm:flex-initial px-5 py-2.5 rounded-xl bg-rose-600/90 hover:bg-rose-500 text-white text-sm font-bold transition cursor-pointer"
+            >
+              Fold
+            </button>
+          )}
+
+          {legal.canCheck && (
+            <button
+              type="button"
+              onClick={() => onAction("check")}
+              className="flex-1 sm:flex-initial px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-bold transition cursor-pointer"
+            >
+              Check
+            </button>
+          )}
+
+          {legal.canCall && (
+            <button
+              type="button"
+              onClick={() => onAction("call")}
+              className="flex-1 sm:flex-initial px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-bold transition cursor-pointer"
+            >
+              Call {formatChips(legal.callAmount, bb, showBB)}
+            </button>
+          )}
+
+          {canBetOrRaise && (
+            <button
+              type="button"
+              onClick={() =>
+                onAction(
+                  clampedBet >= legal.maxBetOrRaiseTo
+                    ? "all_in"
+                    : legal.canBet
+                      ? "bet"
+                      : "raise",
+                  clampedBet
+                )
+              }
+              className="flex-1 sm:flex-initial px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold transition cursor-pointer"
+            >
+              {clampedBet >= legal.maxBetOrRaiseTo
+                ? `All-In ${formatChips(legal.maxBetOrRaiseTo, bb, showBB)}`
+                : `${legal.canBet ? "Bet" : "Raise to"} ${formatChips(clampedBet, bb, showBB)}`}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

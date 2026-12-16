@@ -1,0 +1,606 @@
+import { DurableObject } from "cloudflare:workers";
+import type {
+  ActiveTableSummary,
+  AnteType,
+  ClubProfile,
+  ClubSettlementRecord,
+  MonthlyClubLedgerRow,
+  SessionLedgerEntry,
+  TableConfig,
+} from "../shared/types.ts";
+
+export class LocalStoreDO extends DurableObject<Env> {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    ctx.blockConcurrencyWhile(async () => {
+      this.ctx.storage.sql.exec(`
+        CREATE TABLE IF NOT EXISTS clubs (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          invite_code TEXT NOT NULL UNIQUE,
+          owner_id TEXT NOT NULL,
+          default_sb INTEGER NOT NULL,
+          default_bb INTEGER NOT NULL,
+          default_ante INTEGER NOT NULL,
+          default_ante_type TEXT NOT NULL,
+          default_min_buyin INTEGER NOT NULL,
+          default_max_buyin INTEGER NOT NULL,
+          default_max_seats INTEGER NOT NULL,
+          default_turn_timer INTEGER NOT NULL,
+          default_time_bank INTEGER NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS club_members (
+          club_id TEXT NOT NULL,
+          user_id TEXT NOT NULL,
+          display_name TEXT NOT NULL,
+          role TEXT NOT NULL,
+          joined_at TEXT NOT NULL,
+          PRIMARY KEY (club_id, user_id)
+        );
+        CREATE TABLE IF NOT EXISTS tables (
+          id TEXT PRIMARY KEY,
+          club_id TEXT,
+          host_id TEXT NOT NULL,
+          host_name TEXT NOT NULL,
+          name TEXT NOT NULL,
+          config_json TEXT NOT NULL,
+          seated_count INTEGER NOT NULL DEFAULT 0,
+          status TEXT NOT NULL DEFAULT 'active',
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS session_ledgers (
+          table_id TEXT NOT NULL,
+          club_id TEXT,
+          user_id TEXT NOT NULL,
+          display_name TEXT NOT NULL,
+          total_buy_in INTEGER NOT NULL,
+          total_buy_out INTEGER NOT NULL,
+          final_stack INTEGER NOT NULL,
+          net_chips INTEGER NOT NULL,
+          hands_played INTEGER NOT NULL,
+          vpip_hands INTEGER NOT NULL,
+          pfr_hands INTEGER NOT NULL,
+          session_month TEXT NOT NULL,
+          PRIMARY KEY (table_id, user_id)
+        );
+        CREATE TABLE IF NOT EXISTS settlements (
+          id TEXT PRIMARY KEY,
+          club_id TEXT NOT NULL,
+          from_user_id TEXT NOT NULL,
+          from_display_name TEXT NOT NULL,
+          to_user_id TEXT NOT NULL,
+          to_display_name TEXT NOT NULL,
+          amount_chips INTEGER NOT NULL,
+          note TEXT,
+          settled_at TEXT NOT NULL,
+          recorded_by TEXT NOT NULL
+        );
+      `);
+    });
+  }
+
+  async listClubsForUser(userId: string): Promise<ClubProfile[]> {
+    const rows = this.ctx.storage.sql
+      .exec<{
+        id: string;
+        name: string;
+        invite_code: string;
+        owner_id: string;
+        role: "owner" | "admin" | "member";
+        default_sb: number;
+        default_bb: number;
+        default_ante: number;
+        default_ante_type: AnteType;
+        default_min_buyin: number;
+        default_max_buyin: number;
+        default_max_seats: number;
+        default_turn_timer: number;
+        default_time_bank: number;
+      }>(
+        `SELECT c.*, cm.role
+         FROM clubs c
+         JOIN club_members cm ON c.id = cm.club_id
+         WHERE cm.user_id = ?
+         ORDER BY c.created_at DESC`,
+        userId
+      )
+      .toArray();
+
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      inviteCode: r.invite_code,
+      ownerId: r.owner_id,
+      role: r.role,
+      defaultSb: r.default_sb,
+      defaultBb: r.default_bb,
+      defaultAnte: r.default_ante,
+      defaultAnteType: r.default_ante_type,
+      defaultMinBuyIn: r.default_min_buyin,
+      defaultMaxBuyIn: r.default_max_buyin,
+      defaultMaxSeats: r.default_max_seats,
+      defaultTurnTimer: r.default_turn_timer,
+      defaultTimeBank: r.default_time_bank,
+    }));
+  }
+
+  async createClub(
+    userId: string,
+    displayName: string,
+    payload: {
+      name: string;
+      inviteCode: string;
+      defaultSb: number;
+      defaultBb: number;
+      defaultAnte: number;
+      defaultAnteType: AnteType;
+      defaultMinBuyIn: number;
+      defaultMaxBuyIn: number;
+      defaultMaxSeats: number;
+      defaultTurnTimer: number;
+      defaultTimeBank: number;
+    }
+  ): Promise<ClubProfile> {
+    const id = crypto.randomUUID();
+    const now = new Date().toISOString();
+    this.ctx.storage.sql.exec(
+      `INSERT INTO clubs (
+        id, name, invite_code, owner_id, default_sb, default_bb, default_ante,
+        default_ante_type, default_min_buyin, default_max_buyin, default_max_seats,
+        default_turn_timer, default_time_bank, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      id,
+      payload.name,
+      payload.inviteCode,
+      userId,
+      payload.defaultSb,
+      payload.defaultBb,
+      payload.defaultAnte,
+      payload.defaultAnteType,
+      payload.defaultMinBuyIn,
+      payload.defaultMaxBuyIn,
+      payload.defaultMaxSeats,
+      payload.defaultTurnTimer,
+      payload.defaultTimeBank,
+      now
+    );
+
+    this.ctx.storage.sql.exec(
+      `INSERT INTO club_members (club_id, user_id, display_name, role, joined_at)
+       VALUES (?, ?, ?, 'owner', ?)`,
+      id,
+      userId,
+      displayName,
+      now
+    );
+
+    return {
+      id,
+      name: payload.name,
+      inviteCode: payload.inviteCode,
+      ownerId: userId,
+      role: "owner",
+      defaultSb: payload.defaultSb,
+      defaultBb: payload.defaultBb,
+      defaultAnte: payload.defaultAnte,
+      defaultAnteType: payload.defaultAnteType,
+      defaultMinBuyIn: payload.defaultMinBuyIn,
+      defaultMaxBuyIn: payload.defaultMaxBuyIn,
+      defaultMaxSeats: payload.defaultMaxSeats,
+      defaultTurnTimer: payload.defaultTurnTimer,
+      defaultTimeBank: payload.defaultTimeBank,
+    };
+  }
+
+  async joinClubByInvite(
+    userId: string,
+    displayName: string,
+    inviteCode: string
+  ): Promise<ClubProfile> {
+    const clubs = this.ctx.storage.sql
+      .exec<{
+        id: string;
+        name: string;
+        invite_code: string;
+        owner_id: string;
+        default_sb: number;
+        default_bb: number;
+        default_ante: number;
+        default_ante_type: AnteType;
+        default_min_buyin: number;
+        default_max_buyin: number;
+        default_max_seats: number;
+        default_turn_timer: number;
+        default_time_bank: number;
+      }>(`SELECT * FROM clubs WHERE UPPER(invite_code) = UPPER(?)`, inviteCode.trim())
+      .toArray();
+
+    if (!clubs[0]) {
+      throw new Error("Invalid club invite code");
+    }
+    const c = clubs[0];
+    const role: "owner" | "member" = c.owner_id === userId ? "owner" : "member";
+    this.ctx.storage.sql.exec(
+      `INSERT OR IGNORE INTO club_members (club_id, user_id, display_name, role, joined_at)
+       VALUES (?, ?, ?, ?, ?)`,
+      c.id,
+      userId,
+      displayName,
+      role,
+      new Date().toISOString()
+    );
+
+    return {
+      id: c.id,
+      name: c.name,
+      inviteCode: c.invite_code,
+      ownerId: c.owner_id,
+      role,
+      defaultSb: c.default_sb,
+      defaultBb: c.default_bb,
+      defaultAnte: c.default_ante,
+      defaultAnteType: c.default_ante_type,
+      defaultMinBuyIn: c.default_min_buyin,
+      defaultMaxBuyIn: c.default_max_buyin,
+      defaultMaxSeats: c.default_max_seats,
+      defaultTurnTimer: c.default_turn_timer,
+      defaultTimeBank: c.default_time_bank,
+    };
+  }
+
+  async updateClubDefaults(
+    clubId: string,
+    userId: string,
+    updates: Partial<{
+      name: string;
+      defaultSb: number;
+      defaultBb: number;
+      defaultAnte: number;
+      defaultAnteType: AnteType;
+      defaultMinBuyIn: number;
+      defaultMaxBuyIn: number;
+      defaultMaxSeats: number;
+      defaultTurnTimer: number;
+      defaultTimeBank: number;
+    }>
+  ): Promise<void> {
+    const members = this.ctx.storage.sql
+      .exec<{ role: string }>(
+        `SELECT role FROM club_members WHERE club_id = ? AND user_id = ?`,
+        clubId,
+        userId
+      )
+      .toArray();
+    if (!members[0] || !["owner", "admin"].includes(members[0].role)) {
+      throw new Error("Only club owner or admin can update defaults");
+    }
+
+    const existing = this.ctx.storage.sql
+      .exec<{
+        name: string;
+        default_sb: number;
+        default_bb: number;
+        default_ante: number;
+        default_ante_type: AnteType;
+        default_min_buyin: number;
+        default_max_buyin: number;
+        default_max_seats: number;
+        default_turn_timer: number;
+        default_time_bank: number;
+      }>(`SELECT * FROM clubs WHERE id = ?`, clubId)
+      .toArray()[0];
+
+    if (!existing) throw new Error("Club not found");
+
+    this.ctx.storage.sql.exec(
+      `UPDATE clubs SET
+        name = ?, default_sb = ?, default_bb = ?, default_ante = ?,
+        default_ante_type = ?, default_min_buyin = ?, default_max_buyin = ?,
+        default_max_seats = ?, default_turn_timer = ?, default_time_bank = ?
+       WHERE id = ?`,
+      updates.name ?? existing.name,
+      updates.defaultSb ?? existing.default_sb,
+      updates.defaultBb ?? existing.default_bb,
+      updates.defaultAnte ?? existing.default_ante,
+      updates.defaultAnteType ?? existing.default_ante_type,
+      updates.defaultMinBuyIn ?? existing.default_min_buyin,
+      updates.defaultMaxBuyIn ?? existing.default_max_buyin,
+      updates.defaultMaxSeats ?? existing.default_max_seats,
+      updates.defaultTurnTimer ?? existing.default_turn_timer,
+      updates.defaultTimeBank ?? existing.default_time_bank,
+      clubId
+    );
+  }
+
+  async upsertTable(
+    tableId: string,
+    hostId: string,
+    hostName: string,
+    config: TableConfig,
+    seatedCount = 0,
+    status: "active" | "closed" = "active"
+  ): Promise<void> {
+    const existing = this.ctx.storage.sql
+      .exec<{ created_at: string }>(`SELECT created_at FROM tables WHERE id = ?`, tableId)
+      .toArray()[0];
+    const createdAt = existing?.created_at ?? new Date().toISOString();
+    this.ctx.storage.sql.exec(
+      `INSERT OR REPLACE INTO tables (id, club_id, host_id, host_name, name, config_json, seated_count, status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      tableId,
+      config.clubId ?? null,
+      hostId,
+      hostName,
+      config.name,
+      JSON.stringify(config),
+      seatedCount,
+      status,
+      createdAt
+    );
+  }
+
+  async listTables(clubId?: string): Promise<ActiveTableSummary[]> {
+    const rows = clubId
+      ? this.ctx.storage.sql
+          .exec<{
+            id: string;
+            club_id: string | null;
+            host_id: string;
+            host_name: string;
+            name: string;
+            config_json: string;
+            seated_count: number;
+            status: "active" | "closed";
+            created_at: string;
+          }>(`SELECT * FROM tables WHERE status = 'active' AND club_id = ? ORDER BY created_at DESC LIMIT 30`, clubId)
+          .toArray()
+      : this.ctx.storage.sql
+          .exec<{
+            id: string;
+            club_id: string | null;
+            host_id: string;
+            host_name: string;
+            name: string;
+            config_json: string;
+            seated_count: number;
+            status: "active" | "closed";
+            created_at: string;
+          }>(`SELECT * FROM tables WHERE status = 'active' ORDER BY created_at DESC LIMIT 30`)
+          .toArray();
+
+    return rows.map((r) => {
+      const cfg = JSON.parse(r.config_json) as TableConfig;
+      return {
+        id: r.id,
+        name: r.name,
+        clubId: r.club_id,
+        hostId: r.host_id,
+        hostName: r.host_name,
+        smallBlind: cfg.smallBlind,
+        bigBlind: cfg.bigBlind,
+        ante: cfg.ante,
+        anteType: cfg.anteType,
+        maxSeats: cfg.maxSeats,
+        seatedCount: r.seated_count,
+        hasPassword: cfg.hasPassword,
+        status: r.status,
+        createdAt: r.created_at,
+      };
+    });
+  }
+
+  async upsertSessionLedgers(
+    tableId: string,
+    clubId: string | null | undefined,
+    entries: SessionLedgerEntry[],
+    sessionMonth: string
+  ): Promise<void> {
+    for (const e of entries) {
+      this.ctx.storage.sql.exec(
+        `INSERT OR REPLACE INTO session_ledgers (
+          table_id, club_id, user_id, display_name, total_buy_in, total_buy_out,
+          final_stack, net_chips, hands_played, vpip_hands, pfr_hands, session_month
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        tableId,
+        clubId ?? null,
+        e.userId,
+        e.displayName,
+        e.totalBuyIn,
+        e.totalBuyOut,
+        e.currentStack,
+        e.netChips,
+        e.handsPlayed,
+        e.vpipHands,
+        e.pfrHands,
+        sessionMonth
+      );
+    }
+  }
+
+  async getClubLedger(
+    clubId: string,
+    month: string
+  ): Promise<{
+    rows: MonthlyClubLedgerRow[];
+    settlements: ClubSettlementRecord[];
+    sessions: Array<{
+      tableId: string;
+      tableName: string;
+      sessionMonth: string;
+      createdAt: string;
+      playerCount: number;
+      totalBuyIn: number;
+    }>;
+  }> {
+    const ledgerRows =
+      month === "all"
+        ? this.ctx.storage.sql
+            .exec<{
+              table_id: string;
+              user_id: string;
+              display_name: string;
+              total_buy_in: number;
+              total_buy_out: number;
+              final_stack: number;
+              net_chips: number;
+              hands_played: number;
+              vpip_hands: number;
+              pfr_hands: number;
+              session_month: string;
+            }>(`SELECT * FROM session_ledgers WHERE club_id = ?`, clubId)
+            .toArray()
+        : this.ctx.storage.sql
+            .exec<{
+              table_id: string;
+              user_id: string;
+              display_name: string;
+              total_buy_in: number;
+              total_buy_out: number;
+              final_stack: number;
+              net_chips: number;
+              hands_played: number;
+              vpip_hands: number;
+              pfr_hands: number;
+              session_month: string;
+            }>(
+              `SELECT * FROM session_ledgers WHERE club_id = ? AND session_month = ?`,
+              clubId,
+              month
+            )
+            .toArray();
+
+    const byUser = new Map<string, MonthlyClubLedgerRow & { tableIds: Set<string> }>();
+    const byTable = new Map<string, { playerCount: number; totalBuyIn: number; month: string }>();
+
+    for (const r of ledgerRows) {
+      let agg = byUser.get(r.user_id);
+      if (!agg) {
+        agg = {
+          clubId,
+          sessionMonth: month,
+          userId: r.user_id,
+          displayName: r.display_name,
+          tablesJoined: 0,
+          totalBuyIn: 0,
+          totalBuyOut: 0,
+          netChips: 0,
+          handsPlayed: 0,
+          vpipHands: 0,
+          pfrHands: 0,
+          tableIds: new Set(),
+        };
+        byUser.set(r.user_id, agg);
+      }
+      agg.displayName = r.display_name;
+      agg.tableIds.add(r.table_id);
+      agg.tablesJoined = agg.tableIds.size;
+      agg.totalBuyIn += r.total_buy_in;
+      agg.totalBuyOut += r.total_buy_out + r.final_stack;
+      agg.netChips += r.net_chips;
+      agg.handsPlayed += r.hands_played;
+      agg.vpipHands += r.vpip_hands;
+      agg.pfrHands += r.pfr_hands;
+
+      const tbl = byTable.get(r.table_id) ?? {
+        playerCount: 0,
+        totalBuyIn: 0,
+        month: r.session_month,
+      };
+      tbl.playerCount += 1;
+      tbl.totalBuyIn += r.total_buy_in;
+      byTable.set(r.table_id, tbl);
+    }
+
+    const settlements = this.ctx.storage.sql
+      .exec<{
+        id: string;
+        club_id: string;
+        from_user_id: string;
+        from_display_name: string;
+        to_user_id: string;
+        to_display_name: string;
+        amount_chips: number;
+        note: string | null;
+        settled_at: string;
+        recorded_by: string;
+      }>(`SELECT * FROM settlements WHERE club_id = ? ORDER BY settled_at DESC`, clubId)
+      .toArray();
+
+    const tables = this.ctx.storage.sql
+      .exec<{ id: string; name: string; created_at: string }>(
+        `SELECT id, name, created_at FROM tables WHERE club_id = ? ORDER BY created_at DESC LIMIT 50`,
+        clubId
+      )
+      .toArray();
+
+    return {
+      rows: Array.from(byUser.values()).map(({ tableIds: _t, ...rest }) => rest),
+      settlements: settlements.map((s) => ({
+        id: s.id,
+        clubId: s.club_id,
+        fromUserId: s.from_user_id,
+        fromDisplayName: s.from_display_name,
+        toUserId: s.to_user_id,
+        toDisplayName: s.to_display_name,
+        amountChips: s.amount_chips,
+        note: s.note,
+        settledAt: s.settled_at,
+        recordedBy: s.recorded_by,
+      })),
+      sessions: tables.map((t) => {
+        const stats = byTable.get(t.id);
+        return {
+          tableId: t.id,
+          tableName: t.name,
+          sessionMonth: stats?.month ?? t.created_at.slice(0, 7),
+          createdAt: t.created_at,
+          playerCount: stats?.playerCount ?? 0,
+          totalBuyIn: stats?.totalBuyIn ?? 0,
+        };
+      }),
+    };
+  }
+
+  async recordSettlement(payload: {
+    clubId: string;
+    fromUserId: string;
+    fromDisplayName: string;
+    toUserId: string;
+    toDisplayName: string;
+    amountChips: number;
+    note?: string;
+    recordedBy: string;
+  }): Promise<ClubSettlementRecord> {
+    const id = crypto.randomUUID();
+    const settledAt = new Date().toISOString();
+    this.ctx.storage.sql.exec(
+      `INSERT INTO settlements (
+        id, club_id, from_user_id, from_display_name, to_user_id, to_display_name,
+        amount_chips, note, settled_at, recorded_by
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      id,
+      payload.clubId,
+      payload.fromUserId,
+      payload.fromDisplayName,
+      payload.toUserId,
+      payload.toDisplayName,
+      payload.amountChips,
+      payload.note ?? null,
+      settledAt,
+      payload.recordedBy
+    );
+    return {
+      id,
+      clubId: payload.clubId,
+      fromUserId: payload.fromUserId,
+      fromDisplayName: payload.fromDisplayName,
+      toUserId: payload.toUserId,
+      toDisplayName: payload.toDisplayName,
+      amountChips: payload.amountChips,
+      note: payload.note ?? null,
+      settledAt,
+      recordedBy: payload.recordedBy,
+    };
+  }
+}

@@ -1,0 +1,840 @@
+import { DurableObject } from "cloudflare:workers";
+import type {
+  ActiveTableSummary,
+  ChatMessage,
+  ClientMessage,
+  EmojiReaction,
+  HandHistoryRecord,
+  ServerMessage,
+  TableConfig,
+} from "../shared/types.ts";
+import {
+  addChipsToSeat,
+  applyAction,
+  applyTimeout,
+  canStartHand,
+  createInitialTableState,
+  revealRabbitHunt,
+  sanitizeStateForViewer,
+  seatPlayer,
+  setShowOption,
+  standUpSeat,
+  startHand,
+  syncLedgerStacks,
+  type TableEngineState,
+} from "../shared/engine.ts";
+import { authenticateRequest, isSupabaseConfigured, type AuthUser } from "./auth.ts";
+import {
+  syncHandHistoryToSupabase,
+  syncLedgerToSupabase,
+  syncTableRecordToSupabase,
+} from "./supabaseSync.ts";
+
+interface WsAttachment {
+  userId: string;
+  displayName: string;
+  avatarUrl: string | null;
+}
+
+async function sha256Hex(input: string): Promise<string> {
+  const bytes = new TextEncoder().encode(input);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+export class PokerTableDO extends DurableObject<Env> {
+  private state: TableEngineState | null = null;
+  private passwordHash: string | null = null;
+  private hostName = "Host";
+  private createdAt = new Date().toISOString();
+  private sessionMonth = new Date().toISOString().slice(0, 7);
+  private chatMessages: ChatMessage[] = [];
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    ctx.blockConcurrencyWhile(async () => {
+      this.ctx.storage.sql.exec(`
+        CREATE TABLE IF NOT EXISTS kv_state (
+          key TEXT PRIMARY KEY,
+          value TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS hand_histories (
+          hand_number INTEGER PRIMARY KEY,
+          record TEXT NOT NULL
+        );
+      `);
+      this.loadFromSql();
+    });
+  }
+
+  private loadFromSql(): void {
+    const rows = this.ctx.storage.sql
+      .exec<{ key: string; value: string }>(`SELECT key, value FROM kv_state`)
+      .toArray();
+    for (const row of rows) {
+      if (row.key === "engine") {
+        this.state = JSON.parse(row.value) as TableEngineState;
+      } else if (row.key === "meta") {
+        const meta = JSON.parse(row.value) as {
+          passwordHash: string | null;
+          hostName: string;
+          createdAt: string;
+          sessionMonth: string;
+        };
+        this.passwordHash = meta.passwordHash;
+        this.hostName = meta.hostName;
+        this.createdAt = meta.createdAt;
+        this.sessionMonth = meta.sessionMonth;
+      } else if (row.key === "chat") {
+        this.chatMessages = JSON.parse(row.value) as ChatMessage[];
+      }
+    }
+  }
+
+  private saveEngineState(): void {
+    if (!this.state) return;
+    this.ctx.storage.sql.exec(
+      `INSERT OR REPLACE INTO kv_state (key, value) VALUES ('engine', ?)`,
+      JSON.stringify(this.state)
+    );
+  }
+
+  private saveMeta(): void {
+    this.ctx.storage.sql.exec(
+      `INSERT OR REPLACE INTO kv_state (key, value) VALUES ('meta', ?)`,
+      JSON.stringify({
+        passwordHash: this.passwordHash,
+        hostName: this.hostName,
+        createdAt: this.createdAt,
+        sessionMonth: this.sessionMonth,
+      })
+    );
+  }
+
+  private saveChat(): void {
+    this.ctx.storage.sql.exec(
+      `INSERT OR REPLACE INTO kv_state (key, value) VALUES ('chat', ?)`,
+      JSON.stringify(this.chatMessages)
+    );
+  }
+
+  private saveHandHistory(hand: HandHistoryRecord): void {
+    this.ctx.storage.sql.exec(
+      `INSERT OR REPLACE INTO hand_histories (hand_number, record) VALUES (?, ?)`,
+      hand.handNumber,
+      JSON.stringify(hand)
+    );
+  }
+
+  async initTable(
+    tableId: string,
+    config: TableConfig,
+    hostUser: { userId: string; displayName: string },
+    password?: string
+  ): Promise<ActiveTableSummary> {
+    if (!this.state) {
+      this.state = createInitialTableState(tableId, config, hostUser.userId);
+      this.hostName = hostUser.displayName;
+      this.createdAt = new Date().toISOString();
+      this.sessionMonth = this.createdAt.slice(0, 7);
+      this.passwordHash = password ? await sha256Hex(password) : null;
+      this.saveEngineState();
+      this.saveMeta();
+    }
+    return this.getSummary();
+  }
+
+  async getSummary(): Promise<ActiveTableSummary | null> {
+    if (!this.state) return null;
+    const seatedCount = this.state.seats.filter((s) => s !== null).length;
+    return {
+      id: this.state.tableId,
+      name: this.state.config.name,
+      clubId: this.state.config.clubId ?? null,
+      hostId: this.state.hostId,
+      hostName: this.hostName,
+      smallBlind: this.state.config.smallBlind,
+      bigBlind: this.state.config.bigBlind,
+      ante: this.state.config.ante,
+      anteType: this.state.config.anteType,
+      maxSeats: this.state.config.maxSeats,
+      seatedCount,
+      hasPassword: this.state.config.hasPassword,
+      status: "active",
+      createdAt: this.createdAt,
+    };
+  }
+
+  async getHandHistories(limit = 50): Promise<HandHistoryRecord[]> {
+    const rows = this.ctx.storage.sql
+      .exec<{ record: string }>(
+        `SELECT record FROM hand_histories ORDER BY hand_number DESC LIMIT ?`,
+        limit
+      )
+      .toArray();
+    return rows.map((r) => JSON.parse(r.record) as HandHistoryRecord);
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    const upgradeHeader = request.headers.get("Upgrade");
+    if (upgradeHeader !== "websocket") {
+      return new Response("Expected WebSocket upgrade", { status: 426 });
+    }
+
+    const user = await authenticateRequest(request, this.env);
+    if (!user) {
+      return new Response("Unauthorized", { status: 401 });
+    }
+
+    if (!this.state) {
+      return new Response("Table not found", { status: 404 });
+    }
+
+    const pair = new WebSocketPair();
+    const [client, server] = Object.values(pair);
+
+    this.ctx.acceptWebSocket(server);
+    const attachment: WsAttachment = {
+      userId: user.userId,
+      displayName: user.displayName,
+      avatarUrl: user.avatarUrl,
+    };
+    server.serializeAttachment(attachment);
+
+    this.refreshConnectedStatus();
+    this.sendToSocket(server, {
+      type: "chat_history",
+      messages: this.chatMessages,
+    });
+    this.broadcastState();
+
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  private refreshConnectedStatus(): void {
+    if (!this.state) return;
+    const sockets = this.ctx.getWebSockets();
+    const connectedUsers = new Set<string>();
+    for (const ws of sockets) {
+      const att = ws.deserializeAttachment() as WsAttachment | null;
+      if (att) connectedUsers.add(att.userId);
+    }
+
+    let seatedUserCount = 0;
+    for (const seat of this.state.seats) {
+      if (seat) {
+        seat.isConnected = connectedUsers.has(seat.userId);
+        if (connectedUsers.has(seat.userId)) seatedUserCount++;
+      }
+    }
+    this.state.spectatorCount = Math.max(0, connectedUsers.size - seatedUserCount);
+  }
+
+  private sendToSocket(ws: WebSocket, msg: ServerMessage): void {
+    try {
+      ws.send(JSON.stringify(msg));
+    } catch {
+      // Socket closed
+    }
+  }
+
+  private broadcastState(): void {
+    if (!this.state) return;
+    const sockets = this.ctx.getWebSockets();
+    for (const ws of sockets) {
+      const att = ws.deserializeAttachment() as WsAttachment | null;
+      if (!att) continue;
+      const sanitized = sanitizeStateForViewer(this.state, att.userId);
+      this.sendToSocket(ws, { type: "state", state: sanitized });
+    }
+  }
+
+  private broadcastMessage(msg: ServerMessage): void {
+    const encoded = JSON.stringify(msg);
+    for (const ws of this.ctx.getWebSockets()) {
+      try {
+        ws.send(encoded);
+      } catch {
+        // Socket closed
+      }
+    }
+  }
+
+  private async scheduleNextAlarm(): Promise<void> {
+    if (!this.state) return;
+    if (this.state.paused) {
+      await this.ctx.storage.deleteAlarm();
+      return;
+    }
+    if (this.state.turnDeadline !== null) {
+      await this.ctx.storage.setAlarm(this.state.turnDeadline);
+      return;
+    }
+    if (
+      this.state.street === "showdown" &&
+      this.state.showWindowDeadline !== null
+    ) {
+      await this.ctx.storage.setAlarm(this.state.showWindowDeadline);
+      return;
+    }
+    await this.ctx.storage.deleteAlarm();
+  }
+
+  private syncExternalStores(completedHand?: HandHistoryRecord): void {
+    if (!this.state) return;
+    const snapshot = this.state;
+    const entries = Object.values(snapshot.ledger);
+    const seatedCount = snapshot.seats.filter((s) => s !== null).length;
+
+    const tasks: Promise<unknown>[] = [];
+
+    // Update LocalStoreDO summary & monthly ledger
+    const localStore = this.env.LOCAL_STORE.getByName("global");
+    tasks.push(
+      localStore.upsertTable(
+        snapshot.tableId,
+        snapshot.hostId,
+        this.hostName,
+        snapshot.config,
+        seatedCount,
+        "active"
+      )
+    );
+    if (entries.length > 0) {
+      tasks.push(
+        localStore.upsertSessionLedgers(
+          snapshot.tableId,
+          snapshot.config.clubId,
+          entries,
+          this.sessionMonth
+        )
+      );
+    }
+
+    // Sync to Supabase when configured
+    if (isSupabaseConfigured(this.env)) {
+      tasks.push(
+        syncTableRecordToSupabase(
+          this.env,
+          snapshot.tableId,
+          snapshot.hostId,
+          snapshot.config,
+          "active"
+        )
+      );
+      if (entries.length > 0) {
+        tasks.push(
+          syncLedgerToSupabase(
+            this.env,
+            snapshot.tableId,
+            snapshot.config.clubId,
+            entries,
+            this.sessionMonth
+          )
+        );
+      }
+      if (completedHand) {
+        tasks.push(
+          syncHandHistoryToSupabase(
+            this.env,
+            snapshot.tableId,
+            snapshot.config.clubId,
+            completedHand
+          )
+        );
+      }
+    }
+
+    this.ctx.waitUntil(Promise.allSettled(tasks));
+  }
+
+  private handleCompletedHand = (hand: HandHistoryRecord): void => {
+    this.saveHandHistory(hand);
+    this.broadcastMessage({ type: "hand_history", hand });
+    this.syncExternalStores(hand);
+  };
+
+  private maybeStartNextHand(now: number): void {
+    if (!this.state) return;
+    if (this.state.street === "idle" && canStartHand(this.state)) {
+      startHand(this.state, {
+        now: () => now,
+        onHandComplete: this.handleCompletedHand,
+      });
+    }
+  }
+
+  async alarm(): Promise<void> {
+    if (!this.state) return;
+    const now = Date.now();
+
+    if (
+      this.state.street !== "idle" &&
+      this.state.street !== "showdown" &&
+      this.state.turnDeadline !== null &&
+      now >= this.state.turnDeadline
+    ) {
+      applyTimeout(this.state, {
+        now: () => now,
+        onHandComplete: this.handleCompletedHand,
+      });
+      this.saveEngineState();
+      this.broadcastState();
+      await this.scheduleNextAlarm();
+      return;
+    }
+
+    if (
+      this.state.street === "showdown" &&
+      this.state.showWindowDeadline !== null &&
+      now >= this.state.showWindowDeadline
+    ) {
+      this.state.showWindowDeadline = null;
+      if (!this.state.paused && canStartHand(this.state)) {
+        startHand(this.state, {
+          now: () => now,
+          onHandComplete: this.handleCompletedHand,
+        });
+      } else {
+        this.state.street = "idle";
+      }
+      this.saveEngineState();
+      this.broadcastState();
+      await this.scheduleNextAlarm();
+    }
+  }
+
+  async webSocketMessage(ws: WebSocket, rawMessage: string | ArrayBuffer): Promise<void> {
+    if (!this.state) return;
+    const att = ws.deserializeAttachment() as WsAttachment | null;
+    if (!att) return;
+
+    let msg: ClientMessage;
+    try {
+      const text =
+        typeof rawMessage === "string"
+          ? rawMessage
+          : new TextDecoder().decode(rawMessage);
+      msg = JSON.parse(text) as ClientMessage;
+    } catch {
+      this.sendToSocket(ws, { type: "error", message: "Invalid message payload" });
+      return;
+    }
+
+    const now = Date.now();
+    try {
+      await this.handleClientMessage(att, msg, now);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Action failed";
+      this.sendToSocket(ws, { type: "error", message });
+    }
+  }
+
+  private async handleClientMessage(
+    user: AuthUser | WsAttachment,
+    msg: ClientMessage,
+    now: number
+  ): Promise<void> {
+    const state = this.state!;
+    const isHost = state.hostId === user.userId;
+
+    switch (msg.type) {
+      case "chat": {
+        const text = msg.text.trim().slice(0, 300);
+        if (!text) return;
+        const chatMsg: ChatMessage = {
+          id: crypto.randomUUID(),
+          userId: user.userId,
+          displayName: user.displayName,
+          text,
+          timestamp: now,
+        };
+        this.chatMessages.push(chatMsg);
+        if (this.chatMessages.length > 100) {
+          this.chatMessages.splice(0, this.chatMessages.length - 100);
+        }
+        this.saveChat();
+        this.broadcastMessage({ type: "chat", message: chatMsg });
+        return;
+      }
+
+      case "emoji_reaction": {
+        const seat = state.seats.find((s) => s?.userId === user.userId);
+        if (!seat) return;
+        const reaction: EmojiReaction = {
+          id: crypto.randomUUID(),
+          seatIndex: seat.seatIndex,
+          userId: user.userId,
+          emoji: msg.emoji.slice(0, 8),
+          timestamp: now,
+        };
+        this.broadcastMessage({ type: "emoji_reaction", reaction });
+        return;
+      }
+
+      case "request_seat": {
+        if (this.passwordHash && !isHost) {
+          const suppliedHash = msg.password ? await sha256Hex(msg.password) : "";
+          if (suppliedHash !== this.passwordHash) {
+            throw new Error("Incorrect table password");
+          }
+        }
+        const amount = Math.floor(msg.amount);
+        if (
+          amount < state.config.minBuyIn ||
+          amount > state.config.maxBuyIn
+        ) {
+          throw new Error(
+            `Buy-in must be between ${state.config.minBuyIn} and ${state.config.maxBuyIn}`
+          );
+        }
+        if (state.seats.some((s) => s?.userId === user.userId)) {
+          throw new Error("You are already seated");
+        }
+        if (
+          msg.seatIndex < 0 ||
+          msg.seatIndex >= state.config.maxSeats ||
+          state.seats[msg.seatIndex] !== null
+        ) {
+          throw new Error("Selected seat is not available");
+        }
+
+        // Host sits immediately without waiting for self-approval
+        if (isHost) {
+          seatPlayer(
+            state,
+            msg.seatIndex,
+            user.userId,
+            user.displayName,
+            user.avatarUrl,
+            amount,
+            now
+          );
+          this.maybeStartNextHand(now);
+          this.saveEngineState();
+          this.broadcastState();
+          await this.scheduleNextAlarm();
+          this.syncExternalStores();
+          return;
+        }
+
+        // Remove any prior pending seat request from same user
+        state.pendingRequests = state.pendingRequests.filter(
+          (r) => !(r.userId === user.userId && r.type === "seat")
+        );
+        state.pendingRequests.push({
+          id: crypto.randomUUID(),
+          type: "seat",
+          userId: user.userId,
+          displayName: user.displayName,
+          avatarUrl: user.avatarUrl,
+          seatIndex: msg.seatIndex,
+          amount,
+          createdAt: now,
+        });
+        this.saveEngineState();
+        this.broadcastState();
+        return;
+      }
+
+      case "request_rebuy": {
+        const seat = state.seats.find((s) => s?.userId === user.userId);
+        if (!seat) throw new Error("You must be seated to rebuy");
+        const amount = Math.floor(msg.amount);
+        if (amount <= 0) throw new Error("Rebuy amount must be positive");
+        if (seat.stack + amount > state.config.maxBuyIn) {
+          throw new Error(
+            `Total stack after rebuy cannot exceed ${state.config.maxBuyIn}`
+          );
+        }
+
+        if (isHost) {
+          addChipsToSeat(state, user.userId, amount, now);
+          if (seat.sittingOut && seat.stack > 0) {
+            seat.sittingOut = false;
+          }
+          this.maybeStartNextHand(now);
+          this.saveEngineState();
+          this.broadcastState();
+          await this.scheduleNextAlarm();
+          this.syncExternalStores();
+          return;
+        }
+
+        state.pendingRequests = state.pendingRequests.filter(
+          (r) => !(r.userId === user.userId && r.type === "rebuy")
+        );
+        state.pendingRequests.push({
+          id: crypto.randomUUID(),
+          type: "rebuy",
+          userId: user.userId,
+          displayName: user.displayName,
+          avatarUrl: user.avatarUrl,
+          seatIndex: seat.seatIndex,
+          amount,
+          createdAt: now,
+        });
+        this.saveEngineState();
+        this.broadcastState();
+        return;
+      }
+
+      case "approve_request": {
+        if (!isHost) throw new Error("Only the host can approve requests");
+        const reqIndex = state.pendingRequests.findIndex((r) => r.id === msg.requestId);
+        if (reqIndex === -1) throw new Error("Request not found");
+        const req = state.pendingRequests[reqIndex];
+        state.pendingRequests.splice(reqIndex, 1);
+
+        if (req.type === "seat") {
+          seatPlayer(
+            state,
+            req.seatIndex,
+            req.userId,
+            req.displayName,
+            req.avatarUrl,
+            req.amount,
+            now
+          );
+        } else {
+          addChipsToSeat(state, req.userId, req.amount, now);
+          const seat = state.seats.find((s) => s?.userId === req.userId);
+          if (seat && seat.stack > 0 && seat.sittingOut) {
+            seat.sittingOut = false;
+          }
+        }
+        this.maybeStartNextHand(now);
+        this.saveEngineState();
+        this.broadcastState();
+        await this.scheduleNextAlarm();
+        this.syncExternalStores();
+        return;
+      }
+
+      case "reject_request": {
+        if (!isHost) throw new Error("Only the host can reject requests");
+        state.pendingRequests = state.pendingRequests.filter((r) => r.id !== msg.requestId);
+        this.saveEngineState();
+        this.broadcastState();
+        return;
+      }
+
+      case "player_action": {
+        const seat = state.seats.find((s) => s?.userId === user.userId);
+        if (!seat) throw new Error("You are not seated");
+        applyAction(state, seat.seatIndex, msg.action, msg.amount, {
+          now: () => now,
+          onHandComplete: this.handleCompletedHand,
+        });
+        this.saveEngineState();
+        this.broadcastState();
+        await this.scheduleNextAlarm();
+        return;
+      }
+
+      case "toggle_sit_out": {
+        const seat = state.seats.find((s) => s?.userId === user.userId);
+        if (!seat) throw new Error("You are not seated");
+        seat.sittingOut = !seat.sittingOut;
+        if (seat.sittingOut && state.street === "idle") {
+          seat.status = "sitting_out";
+        } else if (!seat.sittingOut && seat.stack > 0 && state.street === "idle") {
+          seat.status = "active";
+          this.maybeStartNextHand(now);
+        }
+        this.saveEngineState();
+        this.broadcastState();
+        await this.scheduleNextAlarm();
+        return;
+      }
+
+      case "stand_up": {
+        const seat = state.seats.find((s) => s?.userId === user.userId);
+        if (!seat) return;
+        standUpSeat(state, seat.seatIndex, now, "stood up");
+        this.saveEngineState();
+        this.broadcastState();
+        await this.scheduleNextAlarm();
+        this.syncExternalStores();
+        return;
+      }
+
+      case "set_show_option": {
+        setShowOption(state, user.userId, msg.option, now);
+        this.saveEngineState();
+        this.broadcastState();
+        return;
+      }
+
+      case "rabbit_hunt": {
+        revealRabbitHunt(state, now);
+        this.saveEngineState();
+        this.broadcastState();
+        return;
+      }
+
+      case "host_pause": {
+        if (!isHost) throw new Error("Only the host can pause or resume");
+        state.paused = msg.paused;
+        if (state.paused) {
+          if (state.turnDeadline !== null) {
+            state.pausedRemainingMs = Math.max(1000, state.turnDeadline - now);
+            state.turnDeadline = null;
+          }
+        } else {
+          if (state.pausedRemainingMs !== null && state.actingSeat !== null) {
+            state.turnDeadline = now + state.pausedRemainingMs;
+            state.pausedRemainingMs = null;
+          } else if (
+            state.gameStarted &&
+            (state.street === "idle" || state.street === "showdown")
+          ) {
+            if (canStartHand(state)) {
+              startHand(state, {
+                now: () => now,
+                onHandComplete: this.handleCompletedHand,
+              });
+            } else {
+              state.street = "idle";
+            }
+          }
+        }
+        this.saveEngineState();
+        this.broadcastState();
+        await this.scheduleNextAlarm();
+        return;
+      }
+
+      case "host_start_hand": {
+        if (!isHost) throw new Error("Only the host can start the game");
+        state.gameStarted = true;
+        state.paused = false;
+        state.pausedRemainingMs = null;
+        if (state.street === "idle" || state.street === "showdown") {
+          const started = startHand(state, {
+            now: () => now,
+            onHandComplete: this.handleCompletedHand,
+          });
+          if (!started) {
+            throw new Error("Need at least 2 active players with chips to start");
+          }
+          this.saveEngineState();
+          this.broadcastState();
+          await this.scheduleNextAlarm();
+        }
+        return;
+      }
+
+      case "host_edit_stack": {
+        if (!isHost) throw new Error("Only the host can edit stacks");
+        if (state.street !== "idle" && state.street !== "showdown") {
+          throw new Error("Pause or wait for the current hand to finish before editing stacks");
+        }
+        const seat = state.seats[msg.seatIndex];
+        if (!seat) throw new Error("Seat is empty");
+        const nextStack = Math.max(0, Math.floor(msg.stack));
+        const delta = nextStack - seat.stack;
+        seat.stack = nextStack;
+        if (delta > 0) {
+          state.ledger[seat.userId].totalBuyIn += delta;
+        } else if (delta < 0) {
+          state.ledger[seat.userId].totalBuyOut += -delta;
+        }
+        syncLedgerStacks(state);
+        this.saveEngineState();
+        this.broadcastState();
+        this.syncExternalStores();
+        return;
+      }
+
+      case "host_stand_up_seat": {
+        if (!isHost) throw new Error("Only the host can stand up a player");
+        standUpSeat(state, msg.seatIndex, now, "was stood up by host");
+        this.saveEngineState();
+        this.broadcastState();
+        await this.scheduleNextAlarm();
+        this.syncExternalStores();
+        return;
+      }
+
+      case "host_kick_seat": {
+        if (!isHost) throw new Error("Only the host can kick a player");
+        standUpSeat(state, msg.seatIndex, now, "was removed by host");
+        this.saveEngineState();
+        this.broadcastState();
+        await this.scheduleNextAlarm();
+        this.syncExternalStores();
+        return;
+      }
+
+      case "host_transfer_host": {
+        if (!isHost) throw new Error("Only the host can transfer host");
+        const targetSeat = state.seats.find((s) => s?.userId === msg.targetUserId);
+        if (!targetSeat) throw new Error("Target player must be seated at the table");
+        state.hostId = targetSeat.userId;
+        this.hostName = targetSeat.displayName;
+        this.saveEngineState();
+        this.saveMeta();
+        this.broadcastState();
+        this.syncExternalStores();
+        return;
+      }
+
+      case "host_update_settings": {
+        if (!isHost) throw new Error("Only the host can edit table settings");
+        const s = msg.settings;
+        if (s.smallBlind <= 0 || s.bigBlind <= 0 || s.ante < 0) {
+          throw new Error("Blinds must be positive and ante cannot be negative");
+        }
+        state.pendingConfig = {
+          smallBlind: Math.floor(s.smallBlind),
+          bigBlind: Math.floor(s.bigBlind),
+          ante: Math.floor(s.ante),
+          anteType: s.ante === 0 ? "none" : s.anteType,
+          turnTimerSeconds: Math.max(10, Math.min(120, Math.floor(s.turnTimerSeconds))),
+          timeBankSeconds: Math.max(0, Math.min(300, Math.floor(s.timeBankSeconds))),
+          rabbitHuntEnabled: Boolean(s.rabbitHuntEnabled),
+        };
+        if (state.street === "idle") {
+          // Apply immediately when no hand is running
+          state.config.smallBlind = state.pendingConfig.smallBlind;
+          state.config.bigBlind = state.pendingConfig.bigBlind;
+          state.config.ante = state.pendingConfig.ante;
+          state.config.anteType = state.pendingConfig.anteType;
+          state.config.turnTimerSeconds = state.pendingConfig.turnTimerSeconds;
+          state.config.timeBankSeconds = state.pendingConfig.timeBankSeconds;
+          state.config.rabbitHuntEnabled = state.pendingConfig.rabbitHuntEnabled;
+          state.pendingConfig = null;
+        }
+        this.saveEngineState();
+        this.broadcastState();
+        this.syncExternalStores();
+        return;
+      }
+    }
+  }
+
+  async webSocketClose(ws: WebSocket): Promise<void> {
+    try {
+      ws.close();
+    } catch {
+      // ignore
+    }
+    this.refreshConnectedStatus();
+    this.saveEngineState();
+    this.broadcastState();
+  }
+
+  async webSocketError(ws: WebSocket): Promise<void> {
+    try {
+      ws.close();
+    } catch {
+      // ignore
+    }
+    this.refreshConnectedStatus();
+    this.saveEngineState();
+    this.broadcastState();
+  }
+}
