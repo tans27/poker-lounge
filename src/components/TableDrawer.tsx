@@ -85,6 +85,9 @@ export function TableDrawer({
   const [anteType, setAnteType] = useState<AnteType>(currentSettings.anteType);
   const [timerInput, setTimerInput] = useState(String(currentSettings.turnTimerSeconds));
   const [bankInput, setBankInput] = useState(String(currentSettings.timeBankSeconds));
+  const [nextDelayInput, setNextDelayInput] = useState(
+    String(currentSettings.nextHandDelaySeconds ?? 6)
+  );
   const [rabbitEnabled, setRabbitEnabled] = useState(currentSettings.rabbitHuntEnabled);
 
   useEffect(() => {
@@ -95,6 +98,7 @@ export function TableDrawer({
     setAnteType(src.anteType);
     setTimerInput(String(src.turnTimerSeconds));
     setBankInput(String(src.timeBankSeconds));
+    setNextDelayInput(String(src.nextHandDelaySeconds ?? 6));
     setRabbitEnabled(src.rabbitHuntEnabled);
   }, [table.config, table.pendingConfig]);
 
@@ -136,6 +140,7 @@ export function TableDrawer({
       anteType: ante === 0 ? "none" : anteType === "none" ? "classic" : anteType,
       turnTimerSeconds: Math.max(10, Math.min(120, Number(timerInput) || 30)),
       timeBankSeconds: Math.max(0, Math.min(300, Number(bankInput) || 60)),
+      nextHandDelaySeconds: Math.max(3, Math.min(15, Number(nextDelayInput) || 6)),
       rabbitHuntEnabled: rabbitEnabled,
     });
   };
@@ -228,20 +233,20 @@ export function TableDrawer({
               )}
             </div>
 
-            <form onSubmit={handleChatSubmit} className="mt-2 pt-2 border-t border-slate-800 flex gap-1.5">
+            <form onSubmit={handleChatSubmit} className="mt-2 pt-2 border-t border-slate-800 flex gap-2">
               <input
                 type="text"
                 value={chatText}
                 onChange={(e) => setChatText(e.target.value)}
                 placeholder="Type a message..."
                 maxLength={300}
-                className="flex-1 rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                className="flex-1 rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-emerald-500"
               />
               <button
                 type="submit"
-                className="px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
+                className="min-w-[42px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer flex items-center justify-center"
               >
-                <Send className="w-3.5 h-3.5" />
+                <Send className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
               </button>
             </form>
           </div>
@@ -604,30 +609,33 @@ export function TableDrawer({
                   <label className="block text-[10px] text-slate-400 mb-1">SB</label>
                   <input
                     type="number"
+                    inputMode="numeric"
                     min={1}
                     value={sbInput}
                     onChange={(e) => setSbInput(e.target.value)}
-                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-2 py-1 text-xs text-white"
+                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-2 py-1.5 text-base sm:text-xs text-white"
                   />
                 </div>
                 <div>
                   <label className="block text-[10px] text-slate-400 mb-1">BB</label>
                   <input
                     type="number"
+                    inputMode="numeric"
                     min={1}
                     value={bbInput}
                     onChange={(e) => setBbInput(e.target.value)}
-                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-2 py-1 text-xs text-white"
+                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-2 py-1.5 text-base sm:text-xs text-white"
                   />
                 </div>
                 <div>
                   <label className="block text-[10px] text-slate-400 mb-1">Ante</label>
                   <input
                     type="number"
+                    inputMode="numeric"
                     min={0}
                     value={anteInput}
                     onChange={(e) => setAnteInput(e.target.value)}
-                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-2 py-1 text-xs text-white"
+                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-2 py-1.5 text-base sm:text-xs text-white"
                   />
                 </div>
               </div>
@@ -637,7 +645,7 @@ export function TableDrawer({
                 <select
                   value={Number(anteInput) > 0 && anteType === "none" ? "classic" : anteType}
                   onChange={(e) => setAnteType(e.target.value as AnteType)}
-                  className="w-full rounded-lg bg-slate-900 border border-slate-700 px-2 py-1.5 text-xs text-white"
+                  className="w-full rounded-lg bg-slate-900 border border-slate-700 px-2 py-2 text-base sm:text-xs text-white"
                 >
                   <option value="none">No Ante</option>
                   <option value="classic">Classic Ante (each player)</option>
@@ -645,44 +653,58 @@ export function TableDrawer({
                 </select>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="block text-[10px] text-slate-400 mb-1">Turn Timer (s)</label>
+                  <label className="block text-[10px] text-slate-400 mb-1">Turn (s)</label>
                   <input
                     type="number"
+                    inputMode="numeric"
                     min={10}
                     max={120}
                     value={timerInput}
                     onChange={(e) => setTimerInput(e.target.value)}
-                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-2 py-1 text-xs text-white"
+                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-2 py-1.5 text-base sm:text-xs text-white"
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] text-slate-400 mb-1">Time Bank (s)</label>
+                  <label className="block text-[10px] text-slate-400 mb-1">Bank (s)</label>
                   <input
                     type="number"
+                    inputMode="numeric"
                     min={0}
                     max={300}
                     value={bankInput}
                     onChange={(e) => setBankInput(e.target.value)}
-                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-2 py-1 text-xs text-white"
+                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-2 py-1.5 text-base sm:text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] text-slate-400 mb-1">Next Hand (s)</label>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={3}
+                    max={15}
+                    value={nextDelayInput}
+                    onChange={(e) => setNextDelayInput(e.target.value)}
+                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-2 py-1.5 text-base sm:text-xs text-white"
                   />
                 </div>
               </div>
 
-              <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+              <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer py-1">
                 <input
                   type="checkbox"
                   checked={rabbitEnabled}
                   onChange={(e) => setRabbitEnabled(e.target.checked)}
-                  className="accent-emerald-500"
+                  className="accent-emerald-500 w-4 h-4"
                 />
                 Allow Rabbit Hunting
               </label>
 
               <button
                 type="submit"
-                className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
+                className="w-full min-h-[42px] py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
               >
                 Update Table Settings
               </button>

@@ -263,4 +263,33 @@ describe("Poker Table Engine", () => {
     expect(state.winners[0].amount).toBe(1025);
     expect(state.seats[2]?.stack).toBe(0);
   });
+
+  it("disables auto-start when <= 1 active players with chips remain after showdown", () => {
+    const state = createInitialTableState(
+      "t-autostop",
+      makeConfig({ smallBlind: 10, bigBlind: 20, nextHandDelaySeconds: 5 }),
+      "u1"
+    );
+    seatPlayer(state, 0, "u1", "Alice", null, 1000, 1000);
+    seatPlayer(state, 1, "u2", "Bob", null, 200, 1000);
+
+    const deck = buildDeterministicDeck([
+      c(14, "s"), c(14, "h"), // Alice AA
+      c(2, "c"), c(3, "d"),   // Bob 23
+      c(4, "c"), c(5, "d"), c(7, "h"), c(9, "c"),
+      c(6, "s"), c(8, "d"),
+      c(10, "s"), c(2, "h"),
+    ]);
+
+    startHand(state, { now: () => 2000, shuffle: () => deck });
+    expect(state.gameStarted).toBe(true);
+    applyAction(state, 0, "all_in", undefined, { now: () => 2500 });
+    applyAction(state, 1, "call", undefined, { now: () => 3000 });
+
+    // Bob busts (0 chips left) -> only 1 player with chips remains -> auto-start turns off
+    expect(state.street).toBe("showdown");
+    expect(state.seats[1]?.stack).toBe(0);
+    expect(state.gameStarted).toBe(false);
+    expect(state.showWindowDeadline).toBeNull();
+  });
 });

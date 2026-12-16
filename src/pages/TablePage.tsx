@@ -453,9 +453,9 @@ export function TablePage() {
                   setDrawerTab("chat");
                   setMobileDrawerOpen(true);
                 }}
-                className="shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-900 border border-slate-700/80 text-[11px] text-slate-200"
+                className="shrink-0 min-h-[34px] flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900 border border-slate-700/80 text-xs text-slate-200 active:scale-95 transition"
               >
-                <MessageSquare className="w-3 h-3 text-emerald-400" />
+                <MessageSquare className="w-3.5 h-3.5 text-emerald-400" />
                 Chat
               </button>
               <button
@@ -464,9 +464,9 @@ export function TablePage() {
                   setDrawerTab("log");
                   setMobileDrawerOpen(true);
                 }}
-                className="shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-900 border border-slate-700/80 text-[11px] text-slate-200"
+                className="shrink-0 min-h-[34px] flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900 border border-slate-700/80 text-xs text-slate-200 active:scale-95 transition"
               >
-                <ScrollText className="w-3 h-3 text-sky-400" />
+                <ScrollText className="w-3.5 h-3.5 text-sky-400" />
                 Log
               </button>
               <button
@@ -475,9 +475,9 @@ export function TablePage() {
                   setDrawerTab("ledger");
                   setMobileDrawerOpen(true);
                 }}
-                className="shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-900 border border-slate-700/80 text-[11px] text-slate-200"
+                className="shrink-0 min-h-[34px] flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900 border border-slate-700/80 text-xs text-slate-200 active:scale-95 transition"
               >
-                <Receipt className="w-3 h-3 text-amber-400" />
+                <Receipt className="w-3.5 h-3.5 text-amber-400" />
                 Ledger
               </button>
               {viewerSeat && maxRebuyAllowed > 0 && (
@@ -487,9 +487,9 @@ export function TablePage() {
                     setRebuyAmount(String(Math.min(maxRebuyAllowed, table.config.bigBlind * 50)));
                     setRebuyModalOpen(true);
                   }}
-                  className="shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-600/20 border border-emerald-500/40 text-[11px] font-semibold text-emerald-300"
+                  className="shrink-0 min-h-[34px] flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-600/20 border border-emerald-500/40 text-xs font-semibold text-emerald-300 active:scale-95 transition"
                 >
-                  <PlusCircle className="w-3 h-3" />
+                  <PlusCircle className="w-3.5 h-3.5" />
                   Rebuy
                 </button>
               )}
@@ -498,7 +498,7 @@ export function TablePage() {
                   <button
                     type="button"
                     onClick={() => sendMessage({ type: "toggle_sit_out" })}
-                    className={`shrink-0 px-2.5 py-1 rounded-full border text-[11px] font-medium ${
+                    className={`shrink-0 min-h-[34px] px-3 py-1 rounded-full border text-xs font-medium active:scale-95 transition ${
                       viewerSeat.sittingOut
                         ? "bg-amber-500/20 border-amber-500/50 text-amber-300"
                         : "bg-slate-900 border-slate-700/80 text-slate-300"
@@ -509,9 +509,9 @@ export function TablePage() {
                   <button
                     type="button"
                     onClick={() => sendMessage({ type: "stand_up" })}
-                    className="shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-900 border border-slate-700/80 text-[11px] text-rose-300"
+                    className="shrink-0 min-h-[34px] flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900 border border-slate-700/80 text-xs text-rose-300 active:scale-95 transition"
                   >
-                    <UserMinus className="w-3 h-3" />
+                    <UserMinus className="w-3.5 h-3.5" />
                     Stand
                   </button>
                 </>
@@ -519,21 +519,21 @@ export function TablePage() {
               <button
                 type="button"
                 onClick={() => setFourColorDeck((v) => !v)}
-                className={`shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-semibold ${
+                className={`shrink-0 min-h-[34px] flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-semibold active:scale-95 transition ${
                   fourColorDeck
                     ? "bg-sky-500/20 border-sky-500/50 text-sky-300"
                     : "bg-slate-900 border-slate-700/80 text-slate-300"
                 }`}
               >
-                <Layers className="w-3 h-3" />
+                <Layers className="w-3.5 h-3.5" />
                 4C
               </button>
               <button
                 type="button"
                 onClick={handleToggleMute}
-                className="shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-900 border border-slate-700/80 text-[11px] text-slate-300"
+                className="shrink-0 min-h-[34px] flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900 border border-slate-700/80 text-xs text-slate-300 active:scale-95 transition"
               >
-                {muted ? <VolumeX className="w-3 h-3" /> : <Volume2 className="w-3 h-3" />}
+                {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
                 {muted ? "Muted" : "Sound"}
               </button>
             </div>
@@ -662,17 +662,40 @@ export function TablePage() {
             </div>
 
             <div>
-              <label className="block text-xs text-slate-300 mb-1">
+              <label className="block text-xs text-slate-300 mb-1.5">
                 Buy-In Stack ({table.config.minBuyIn} – {table.config.maxBuyIn} chips)
               </label>
+              <div className="flex gap-2 mb-2">
+                {[
+                  { label: "Min", val: table.config.minBuyIn },
+                  {
+                    label: "50 BB",
+                    val: Math.min(
+                      table.config.maxBuyIn,
+                      Math.max(table.config.minBuyIn, table.config.bigBlind * 50)
+                    ),
+                  },
+                  { label: "Max", val: table.config.maxBuyIn },
+                ].map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => setBuyInAmount(String(preset.val))}
+                    className="flex-1 min-h-[36px] rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-semibold text-emerald-300 cursor-pointer"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
               <input
                 type="number"
+                inputMode="numeric"
                 required
                 min={table.config.minBuyIn}
                 max={table.config.maxBuyIn}
                 value={buyInAmount}
                 onChange={(e) => setBuyInAmount(e.target.value)}
-                className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-emerald-500"
+                className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3.5 py-2.5 text-base sm:text-sm text-white font-mono focus:outline-none focus:border-emerald-500"
               />
             </div>
 
@@ -685,14 +708,14 @@ export function TablePage() {
                   value={tablePassword}
                   onChange={(e) => setTablePassword(e.target.value)}
                   placeholder="Enter table password"
-                  className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
+                  className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3.5 py-2.5 text-base sm:text-sm text-white focus:outline-none focus:border-emerald-500"
                 />
               </div>
             )}
 
             <button
               type="submit"
-              className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold cursor-pointer"
+              className="w-full min-h-[46px] py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white text-sm font-semibold cursor-pointer"
             >
               {isHost ? "Sit Down" : "Send Seat Request"}
             </button>
@@ -712,28 +735,47 @@ export function TablePage() {
               <button
                 type="button"
                 onClick={() => setRebuyModalOpen(false)}
-                className="text-slate-400 hover:text-white cursor-pointer"
+                className="p-1 text-slate-400 hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <div>
-              <label className="block text-xs text-slate-300 mb-1">
+              <label className="block text-xs text-slate-300 mb-1.5">
                 Chips to Add (max {maxRebuyAllowed})
               </label>
+              <div className="flex gap-2 mb-2">
+                {[
+                  { label: "25 BB", val: Math.min(maxRebuyAllowed, table.config.bigBlind * 25) },
+                  { label: "50 BB", val: Math.min(maxRebuyAllowed, table.config.bigBlind * 50) },
+                  { label: "Max", val: maxRebuyAllowed },
+                ]
+                  .filter((p) => p.val > 0)
+                  .map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => setRebuyAmount(String(preset.val))}
+                      className="flex-1 min-h-[36px] rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-semibold text-emerald-300 cursor-pointer"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+              </div>
               <input
                 type="number"
+                inputMode="numeric"
                 required
                 min={1}
                 max={maxRebuyAllowed}
                 value={rebuyAmount}
                 onChange={(e) => setRebuyAmount(e.target.value)}
-                className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-emerald-500"
+                className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3.5 py-2.5 text-base sm:text-sm text-white font-mono focus:outline-none focus:border-emerald-500"
               />
             </div>
             <button
               type="submit"
-              className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold cursor-pointer"
+              className="w-full min-h-[46px] py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white text-sm font-semibold cursor-pointer"
             >
               {isHost ? "Add Chips" : "Request Rebuy"}
             </button>

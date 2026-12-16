@@ -414,10 +414,11 @@ export function PokerTable({
   const isMobile = useIsMobile();
 
   useEffect(() => {
-    if (table.turnDeadline === null) return;
-    const id = setInterval(() => setNow(Date.now()), 200);
+    if (table.turnDeadline === null && table.showWindowDeadline === null) return;
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 150);
     return () => clearInterval(id);
-  }, [table.turnDeadline]);
+  }, [table.turnDeadline, table.showWindowDeadline]);
 
   const viewerSeatIdx = table.seats.findIndex((s) => s?.userId === currentUserId);
   const rotationOffset = viewerSeatIdx >= 0 ? viewerSeatIdx : 0;
@@ -438,6 +439,24 @@ export function PokerTable({
         ? Math.max(1, table.config.timeBankSeconds)
         : Math.max(1, table.config.turnTimerSeconds)) * 1000;
     return Math.max(0, (table.turnDeadline - now) / totalMs);
+  })();
+
+  const nextHandCountdown = (() => {
+    if (
+      table.street !== "showdown" ||
+      table.showWindowDeadline === null ||
+      table.paused ||
+      !table.gameStarted ||
+      readyPlayersCount < 2
+    ) {
+      return null;
+    }
+    const remainingMs = Math.max(0, table.showWindowDeadline - now);
+    const totalMs = Math.max(3, Math.min(15, table.config.nextHandDelaySeconds ?? 6)) * 1000;
+    return {
+      seconds: Math.max(1, Math.ceil(remainingMs / 1000)),
+      progress: Math.max(0, Math.min(1, remainingMs / totalMs)),
+    };
   })();
 
   const winnerPayouts = new Map<number, number>();
@@ -596,6 +615,31 @@ export function PokerTable({
                 <Rabbit className="w-3 h-3" />
                 Rabbit Hunt
               </button>
+            )}
+
+            {nextHandCountdown && (
+              <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-slate-950/90 border border-emerald-500/40 text-[11px] sm:text-xs text-slate-200 shadow-lg animate-badge-pop">
+                <div className="flex flex-col gap-0.5 min-w-[92px]">
+                  <span className="font-medium text-emerald-300 text-center">
+                    Next hand in {nextHandCountdown.seconds}s
+                  </span>
+                  <div className="w-full h-1 rounded-full bg-slate-800 overflow-hidden">
+                    <div
+                      className="h-full bg-emerald-400 transition-all duration-150"
+                      style={{ width: `${nextHandCountdown.progress * 100}%` }}
+                    />
+                  </div>
+                </div>
+                {isViewerHost && (
+                  <button
+                    type="button"
+                    onClick={onStartGame}
+                    className="px-2 py-0.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold cursor-pointer"
+                  >
+                    Deal Now
+                  </button>
+                )}
+              </div>
             )}
 
             {table.spectatorCount > 0 && (

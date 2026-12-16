@@ -260,12 +260,23 @@ export function standUpSeat(
   entry.totalBuyOut += latestSeat.stack;
   state.seats[seatIndex] = null;
   syncLedgerStacks(state);
+  syncAutoStartEligibility(state);
   appendLog(
     state,
     `${latestSeat.displayName} ${reason} with ${latestSeat.stack} chips`,
     "system",
     timestamp
   );
+}
+
+export function syncAutoStartEligibility(state: TableEngineState): void {
+  if (state.street !== "idle" && state.street !== "showdown") return;
+  const readyCount = getOccupiedEligibleIndices(state).length;
+  if (readyCount <= 1) {
+    state.gameStarted = false;
+    state.showWindowDeadline = null;
+    state.pausedRemainingMs = null;
+  }
 }
 
 function getOccupiedEligibleIndices(state: TableEngineState): number[] {
@@ -360,6 +371,9 @@ export function applyPendingConfigIfIdle(state: TableEngineState, timestamp: num
   state.config.anteType = state.pendingConfig.anteType;
   state.config.turnTimerSeconds = state.pendingConfig.turnTimerSeconds;
   state.config.timeBankSeconds = state.pendingConfig.timeBankSeconds;
+  if (state.pendingConfig.nextHandDelaySeconds !== undefined) {
+    state.config.nextHandDelaySeconds = state.pendingConfig.nextHandDelaySeconds;
+  }
   state.config.rabbitHuntEnabled = state.pendingConfig.rabbitHuntEnabled;
   state.pendingConfig = null;
   appendLog(
@@ -400,6 +414,7 @@ export function startHand(state: TableEngineState, callbacks: EngineCallbacks = 
     state.turnDeadline = null;
     state.usingTimeBank = false;
     state.showWindowDeadline = null;
+    state.gameStarted = false;
     return false;
   }
 
@@ -830,6 +845,15 @@ export function applyAction(
   syncLedgerStacks(state);
 }
 
+function getNextHandDeadline(state: TableEngineState, now: number): number | null {
+  const readyCount = state.seats.filter(
+    (s) => s !== null && !s.sittingOut && s.stack > 0
+  ).length;
+  if (readyCount < 2) return null;
+  const delaySec = Math.max(3, Math.min(15, state.config.nextHandDelaySeconds ?? 6));
+  return now + delaySec * 1000;
+}
+
 function advanceAfterAction(
   state: TableEngineState,
   lastActedSeat: number,
@@ -851,7 +875,8 @@ function advanceAfterAction(
     state.turnDeadline = null;
     state.usingTimeBank = false;
     state.uncontestedWinnerSeat = winner.seatIndex;
-    state.showWindowDeadline = now + 6000;
+    state.showWindowDeadline = getNextHandDeadline(state, now);
+    syncAutoStartEligibility(state);
     state.winners = [
       {
         seatIndex: winner.seatIndex,
@@ -1016,7 +1041,6 @@ function resolveShowdown(
   state.actingSeat = null;
   state.turnDeadline = null;
   state.usingTimeBank = false;
-  state.showWindowDeadline = now + 6000;
 
   rebuildPots(state);
 
@@ -1038,10 +1062,6 @@ function resolveShowdown(
   const winners: HandWinnerInfo[] = [];
   for (const [seatIndex, amount] of payouts.entries()) {
     const seat = state.seats[seatIndex]!;
-
-  if (state.usingTimeBank && state.turnDeadline !== null) {
-    seat.timeBankRemaining = Math.max(0, Math.ceil((state.turnDeadline - now) / 1000));
-  }
     seat.stack += amount;
     const evalResult = evaluations.get(seatIndex);
     winners.push({
@@ -1061,6 +1081,8 @@ function resolveShowdown(
   }
 
   state.winners = winners;
+  state.showWindowDeadline = getNextHandDeadline(state, now);
+  syncAutoStartEligibility(state);
   const potTotal = state.pots.reduce((sum, p) => sum + p.amount, 0);
   finalizeHandStatsAndHistory(state, potTotal, now, callbacks);
 }

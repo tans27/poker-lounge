@@ -113,17 +113,17 @@ export function ActionBar({
       { id: "show_both", label: "Show Both" },
     ];
     return (
-      <div className="w-full max-w-3xl mx-auto rounded-2xl border border-amber-500/40 bg-[#121821]/95 px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-xl">
+      <div className="w-full max-w-3xl mx-auto rounded-2xl border border-amber-500/40 bg-[#121821]/95 px-3 sm:px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-xl">
         <span className="text-xs font-medium text-amber-200">
           You won uncontested — Show or Muck your hand?
         </span>
-        <div className="flex flex-wrap gap-2">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
           {options.map((opt) => (
             <button
               key={opt.id}
               type="button"
               onClick={() => onSetShowOption(opt.id)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
+              className={`min-h-[42px] sm:min-h-0 px-3 py-2 sm:py-1.5 rounded-xl text-xs font-semibold transition active:scale-[0.98] cursor-pointer ${
                 viewerSeat.showOption === opt.id
                   ? "bg-amber-500 text-slate-950"
                   : "bg-slate-800 hover:bg-slate-700 text-slate-200"
@@ -178,7 +178,7 @@ export function ActionBar({
           return (
             <label
               key={opt.id}
-              className={`shrink-0 flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border text-[11px] sm:text-xs font-medium cursor-pointer transition ${
+              className={`shrink-0 min-h-[40px] sm:min-h-0 flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl border text-xs font-medium cursor-pointer transition active:scale-[0.98] ${
                 checked
                   ? "bg-emerald-500/20 border-emerald-500/60 text-emerald-300"
                   : "bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-600"
@@ -237,23 +237,23 @@ export function ActionBar({
   }));
 
   return (
-    <div className="w-full max-w-4xl mx-auto rounded-2xl border border-emerald-500/40 bg-[#121821]/95 px-2.5 sm:px-4 py-2.5 sm:py-3 shadow-2xl space-y-2">
+    <div className="w-full max-w-4xl mx-auto rounded-2xl border border-emerald-500/40 bg-[#121821]/95 px-2.5 sm:px-4 py-2.5 sm:py-3 shadow-2xl space-y-2.5">
       {canBetOrRaise && (
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3">
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             {quickPresets.map((p) => (
               <button
                 key={p.label}
                 type="button"
                 onClick={() => setBetAmount(p.value)}
-                className="shrink-0 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold text-slate-200 transition cursor-pointer"
+                className="shrink-0 min-h-[36px] sm:min-h-0 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-semibold text-slate-200 transition cursor-pointer"
               >
                 {p.label}
               </button>
             ))}
           </div>
 
-          <div className="flex items-center gap-2 flex-1">
+          <div className="flex items-center gap-2.5 flex-1">
             <input
               type="range"
               min={legal.minBetOrRaiseTo}
@@ -261,18 +261,41 @@ export function ActionBar({
               step={1}
               value={clampedBet}
               onChange={(e) => setBetAmount(Number(e.target.value))}
-              className="flex-1 min-w-[100px] accent-emerald-500 cursor-pointer"
+              className="poker-slider flex-1 min-w-[90px] cursor-pointer"
             />
 
-            <input
-              ref={betInputRef}
-              type="number"
-              min={legal.minBetOrRaiseTo}
-              max={legal.maxBetOrRaiseTo}
-              value={clampedBet}
-              onChange={(e) => setBetAmount(Number(e.target.value))}
-              className="w-20 sm:w-24 rounded-lg bg-[#0b0f14] border border-slate-700 px-2 py-1 text-right font-mono text-xs sm:text-sm text-white focus:outline-none focus:border-emerald-500"
-            />
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() =>
+                  setBetAmount(Math.max(legal.minBetOrRaiseTo, clampedBet - bb))
+                }
+                className="w-9 h-9 sm:w-7 sm:h-8 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 font-bold text-base sm:text-sm flex items-center justify-center cursor-pointer"
+                title={`Decrease by ${bb}`}
+              >
+                -
+              </button>
+              <input
+                ref={betInputRef}
+                type="number"
+                inputMode="numeric"
+                min={legal.minBetOrRaiseTo}
+                max={legal.maxBetOrRaiseTo}
+                value={clampedBet}
+                onChange={(e) => setBetAmount(Number(e.target.value))}
+                className="w-20 sm:w-22 h-9 sm:h-8 rounded-lg bg-[#0b0f14] border border-slate-700 px-2 py-1 text-center font-mono text-base sm:text-sm text-white focus:outline-none focus:border-emerald-500"
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  setBetAmount(Math.min(legal.maxBetOrRaiseTo, clampedBet + bb))
+                }
+                className="w-9 h-9 sm:w-7 sm:h-8 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 font-bold text-base sm:text-sm flex items-center justify-center cursor-pointer"
+                title={`Increase by ${bb}`}
+              >
+                +
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -285,12 +308,12 @@ export function ActionBar({
           <kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">R</kbd> Raise
         </div>
 
-        <div className="flex flex-1 sm:flex-initial items-center justify-end gap-1.5 sm:gap-2">
+        <div className="flex flex-1 sm:flex-initial items-center justify-end gap-2">
           {legal.canFold && (
             <button
               type="button"
               onClick={() => onAction("fold")}
-              className="flex-1 sm:flex-initial min-h-[46px] sm:min-h-0 px-3 sm:px-5 py-2.5 rounded-xl bg-rose-600/90 hover:bg-rose-500 text-white text-xs sm:text-sm font-bold transition cursor-pointer"
+              className="flex-1 sm:flex-initial min-h-[50px] sm:min-h-0 px-3 sm:px-5 py-2.5 rounded-xl bg-rose-600/90 hover:bg-rose-500 active:scale-[0.98] text-white text-sm font-bold transition cursor-pointer"
             >
               Fold
             </button>
@@ -300,7 +323,7 @@ export function ActionBar({
             <button
               type="button"
               onClick={() => onAction("check")}
-              className="flex-1 sm:flex-initial min-h-[46px] sm:min-h-0 px-3 sm:px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs sm:text-sm font-bold transition cursor-pointer"
+              className="flex-1 sm:flex-initial min-h-[50px] sm:min-h-0 px-3 sm:px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 active:scale-[0.98] text-white text-sm font-bold transition cursor-pointer"
             >
               Check
             </button>
@@ -310,7 +333,7 @@ export function ActionBar({
             <button
               type="button"
               onClick={() => onAction("call")}
-              className="flex-1 sm:flex-initial min-h-[46px] sm:min-h-0 px-3 sm:px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs sm:text-sm font-bold transition cursor-pointer whitespace-nowrap"
+              className="flex-1 sm:flex-initial min-h-[50px] sm:min-h-0 px-3 sm:px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 active:scale-[0.98] text-white text-sm font-bold transition cursor-pointer whitespace-nowrap"
             >
               Call {formatChips(legal.callAmount, bb, showBB)}
             </button>
@@ -329,7 +352,7 @@ export function ActionBar({
                   clampedBet
                 )
               }
-              className="flex-1 sm:flex-initial min-h-[46px] sm:min-h-0 px-3 sm:px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold transition cursor-pointer whitespace-nowrap"
+              className="flex-1 sm:flex-initial min-h-[50px] sm:min-h-0 px-3 sm:px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white text-sm font-bold transition cursor-pointer whitespace-nowrap"
             >
               {clampedBet >= legal.maxBetOrRaiseTo
                 ? `All-In ${formatChips(legal.maxBetOrRaiseTo, bb, showBB)}`

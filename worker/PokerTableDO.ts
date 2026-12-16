@@ -20,6 +20,7 @@ import {
   setShowOption,
   standUpSeat,
   startHand,
+  syncAutoStartEligibility,
   syncLedgerStacks,
   type TableEngineState,
 } from "../shared/engine.ts";
@@ -264,7 +265,7 @@ export class PokerTableDO extends DurableObject<Env> {
 
   private async scheduleNextAlarm(): Promise<void> {
     if (!this.state) return;
-    if (this.state.paused) {
+    if (this.state.paused || !this.state.gameStarted) {
       await this.ctx.storage.deleteAlarm();
       return;
     }
@@ -363,6 +364,13 @@ export class PokerTableDO extends DurableObject<Env> {
         now: () => now,
         onHandComplete: this.handleCompletedHand,
       });
+    } else if (
+      this.state.street === "showdown" &&
+      this.state.showWindowDeadline === null &&
+      canStartHand(this.state)
+    ) {
+      const delaySec = Math.max(3, Math.min(15, this.state.config.nextHandDelaySeconds ?? 6));
+      this.state.showWindowDeadline = now + delaySec * 1000;
     }
   }
 
@@ -399,6 +407,7 @@ export class PokerTableDO extends DurableObject<Env> {
         });
       } else {
         this.state.street = "idle";
+        syncAutoStartEligibility(this.state);
       }
       this.saveEngineState();
       this.broadcastState();
@@ -638,10 +647,15 @@ export class PokerTableDO extends DurableObject<Env> {
         const seat = state.seats.find((s) => s?.userId === user.userId);
         if (!seat) throw new Error("You are not seated");
         seat.sittingOut = !seat.sittingOut;
-        if (seat.sittingOut && state.street === "idle") {
-          seat.status = "sitting_out";
-        } else if (!seat.sittingOut && seat.stack > 0 && state.street === "idle") {
-          seat.status = "active";
+        if (seat.sittingOut) {
+          if (state.street === "idle") {
+            seat.status = "sitting_out";
+          }
+          syncAutoStartEligibility(state);
+        } else if (seat.stack > 0) {
+          if (state.street === "idle") {
+            seat.status = "active";
+          }
           this.maybeStartNextHand(now);
         }
         this.saveEngineState();
@@ -682,10 +696,16 @@ export class PokerTableDO extends DurableObject<Env> {
           if (state.turnDeadline !== null) {
             state.pausedRemainingMs = Math.max(1000, state.turnDeadline - now);
             state.turnDeadline = null;
+          } else if (state.street === "showdown" && state.showWindowDeadline !== null) {
+            state.pausedRemainingMs = Math.max(1000, state.showWindowDeadline - now);
+            state.showWindowDeadline = null;
           }
         } else {
           if (state.pausedRemainingMs !== null && state.actingSeat !== null) {
             state.turnDeadline = now + state.pausedRemainingMs;
+            state.pausedRemainingMs = null;
+          } else if (state.street === "showdown" && state.pausedRemainingMs !== null) {
+            state.showWindowDeadline = now + state.pausedRemainingMs;
             state.pausedRemainingMs = null;
           } else if (
             state.gameStarted &&
@@ -743,8 +763,10 @@ export class PokerTableDO extends DurableObject<Env> {
           state.ledger[seat.userId].totalBuyOut += -delta;
         }
         syncLedgerStacks(state);
+        syncAutoStartEligibility(state);
         this.saveEngineState();
         this.broadcastState();
+        await this.scheduleNextAlarm();
         this.syncExternalStores();
         return;
       }
@@ -795,6 +817,10 @@ export class PokerTableDO extends DurableObject<Env> {
           anteType: s.ante === 0 ? "none" : s.anteType,
           turnTimerSeconds: Math.max(10, Math.min(120, Math.floor(s.turnTimerSeconds))),
           timeBankSeconds: Math.max(0, Math.min(300, Math.floor(s.timeBankSeconds))),
+          nextHandDelaySeconds: Math.max(
+            3,
+            Math.min(15, Math.floor(s.nextHandDelaySeconds ?? state.config.nextHandDelaySeconds ?? 6))
+          ),
           rabbitHuntEnabled: Boolean(s.rabbitHuntEnabled),
         };
         if (state.street === "idle") {
@@ -805,6 +831,7 @@ export class PokerTableDO extends DurableObject<Env> {
           state.config.anteType = state.pendingConfig.anteType;
           state.config.turnTimerSeconds = state.pendingConfig.turnTimerSeconds;
           state.config.timeBankSeconds = state.pendingConfig.timeBankSeconds;
+          state.config.nextHandDelaySeconds = state.pendingConfig.nextHandDelaySeconds;
           state.config.rabbitHuntEnabled = state.pendingConfig.rabbitHuntEnabled;
           state.pendingConfig = null;
         }

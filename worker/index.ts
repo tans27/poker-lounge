@@ -217,6 +217,7 @@ export default {
           maxSeats?: number;
           turnTimerSeconds?: number;
           timeBankSeconds?: number;
+          nextHandDelaySeconds?: number;
           rabbitHuntEnabled?: boolean;
           password?: string;
         };
@@ -240,6 +241,10 @@ export default {
           maxSeats: Math.min(10, Math.max(2, Math.floor(body.maxSeats ?? 9))),
           turnTimerSeconds: Math.min(120, Math.max(10, Math.floor(body.turnTimerSeconds ?? 30))),
           timeBankSeconds: Math.min(300, Math.max(0, Math.floor(body.timeBankSeconds ?? 60))),
+          nextHandDelaySeconds: Math.min(
+            15,
+            Math.max(3, Math.floor(body.nextHandDelaySeconds ?? 6))
+          ),
           rabbitHuntEnabled: body.rabbitHuntEnabled ?? true,
           hasPassword: Boolean(body.password && body.password.trim().length > 0),
           clubId: body.clubId ?? null,

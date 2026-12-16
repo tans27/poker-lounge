@@ -966,7 +966,7 @@ export function LobbyPage() {
                 required
                 value={tblName}
                 onChange={(e) => setTblName(e.target.value)}
-                className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2 text-sm text-white"
+                className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2.5 text-base sm:text-sm text-white"
               />
             </div>
 
@@ -984,7 +984,7 @@ export function LobbyPage() {
                       setTblMinBuyIn(String(p.min));
                       setTblMaxBuyIn(String(p.max));
                     }}
-                    className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-mono font-semibold text-emerald-300 cursor-pointer"
+                    className="min-h-[36px] px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-mono font-semibold text-emerald-300 cursor-pointer"
                   >
                     {p.label}
                   </button>
@@ -992,37 +992,40 @@ export function LobbyPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
               <div>
                 <label className="block text-xs text-slate-300 mb-1">Small Blind</label>
                 <input
                   type="number"
+                  inputMode="numeric"
                   min={1}
                   required
                   value={tblSb}
                   onChange={(e) => setTblSb(e.target.value)}
-                  className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2 text-sm text-white font-mono"
+                  className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2.5 text-base sm:text-sm text-white font-mono"
                 />
               </div>
               <div>
                 <label className="block text-xs text-slate-300 mb-1">Big Blind</label>
                 <input
                   type="number"
+                  inputMode="numeric"
                   min={1}
                   required
                   value={tblBb}
                   onChange={(e) => setTblBb(e.target.value)}
-                  className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2 text-sm text-white font-mono"
+                  className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2.5 text-base sm:text-sm text-white font-mono"
                 />
               </div>
               <div>
                 <label className="block text-xs text-slate-300 mb-1">Ante (0 = none)</label>
                 <input
                   type="number"
+                  inputMode="numeric"
                   min={0}
                   value={tblAnte}
                   onChange={(e) => setTblAnte(e.target.value)}
-                  className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2 text-sm text-white font-mono"
+                  className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2.5 text-base sm:text-sm text-white font-mono"
                 />
               </div>
             </div>
@@ -1032,7 +1035,7 @@ export function LobbyPage() {
               <select
                 value={Number(tblAnte) > 0 && tblAnteType === "none" ? "classic" : tblAnteType}
                 onChange={(e) => setTblAnteType(e.target.value as AnteType)}
-                className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2 text-sm text-white"
+                className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2.5 text-base sm:text-sm text-white"
               >
                 <option value="none">No Ante</option>
                 <option value="classic">Classic Ante (each player posts)</option>
@@ -1040,36 +1043,39 @@ export function LobbyPage() {
               </select>
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
               <div>
                 <label className="block text-xs text-slate-300 mb-1">Min Buy-In</label>
                 <input
                   type="number"
+                  inputMode="numeric"
                   min={1}
                   value={tblMinBuyIn}
                   onChange={(e) => setTblMinBuyIn(e.target.value)}
-                  className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2 text-sm text-white font-mono"
+                  className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2.5 text-base sm:text-sm text-white font-mono"
                 />
               </div>
               <div>
                 <label className="block text-xs text-slate-300 mb-1">Max Buy-In</label>
                 <input
                   type="number"
+                  inputMode="numeric"
                   min={1}
                   value={tblMaxBuyIn}
                   onChange={(e) => setTblMaxBuyIn(e.target.value)}
-                  className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2 text-sm text-white font-mono"
+                  className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2.5 text-base sm:text-sm text-white font-mono"
                 />
               </div>
               <div>
                 <label className="block text-xs text-slate-300 mb-1">Seats (2–10)</label>
                 <input
                   type="number"
+                  inputMode="numeric"
                   min={2}
                   max={10}
                   value={tblMaxSeats}
                   onChange={(e) => setTblMaxSeats(e.target.value)}
-                  className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2 text-sm text-white font-mono"
+                  className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2.5 text-base sm:text-sm text-white font-mono"
                 />
               </div>
             </div>
@@ -1079,22 +1085,24 @@ export function LobbyPage() {
                 <label className="block text-xs text-slate-300 mb-1">Turn Timer (s)</label>
                 <input
                   type="number"
+                  inputMode="numeric"
                   min={10}
                   max={120}
                   value={tblTimer}
                   onChange={(e) => setTblTimer(e.target.value)}
-                  className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2 text-sm text-white font-mono"
+                  className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2.5 text-base sm:text-sm text-white font-mono"
                 />
               </div>
               <div>
                 <label className="block text-xs text-slate-300 mb-1">Time Bank (s)</label>
                 <input
                   type="number"
+                  inputMode="numeric"
                   min={0}
                   max={300}
                   value={tblBank}
                   onChange={(e) => setTblBank(e.target.value)}
-                  className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2 text-sm text-white font-mono"
+                  className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2.5 text-base sm:text-sm text-white font-mono"
                 />
               </div>
             </div>
@@ -1108,23 +1116,23 @@ export function LobbyPage() {
                 value={tblPassword}
                 onChange={(e) => setTblPassword(e.target.value)}
                 placeholder="Leave blank for open link"
-                className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2 text-sm text-white"
+                className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2.5 text-base sm:text-sm text-white"
               />
             </div>
 
-            <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+            <label className="flex items-center gap-2.5 text-xs text-slate-300 cursor-pointer py-1">
               <input
                 type="checkbox"
                 checked={tblRabbit}
                 onChange={(e) => setTblRabbit(e.target.checked)}
-                className="accent-emerald-500"
+                className="accent-emerald-500 w-4 h-4"
               />
               Enable Rabbit Hunting
             </label>
 
             <button
               type="submit"
-              className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold cursor-pointer"
+              className="w-full min-h-[46px] py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white text-sm font-bold cursor-pointer"
             >
               Launch Table
             </button>

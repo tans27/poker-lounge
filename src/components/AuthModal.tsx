@@ -132,13 +132,13 @@ export function AuthScreen() {
                 placeholder="e.g. Alex, Danny, Sam"
                 maxLength={32}
                 autoFocus
-                className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+                className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3.5 py-2.5 text-base sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
               />
             </div>
 
             <button
               type="submit"
-              className="w-full rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-2.5 text-sm transition cursor-pointer"
+              className="w-full min-h-[46px] rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white font-semibold py-2.5 text-sm transition cursor-pointer"
             >
               Enter PokerLounge
             </button>
@@ -149,7 +149,7 @@ export function AuthScreen() {
               type="button"
               disabled={submitting}
               onClick={handleGoogleSignIn}
-              className="w-full flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-800/70 hover:bg-slate-800 disabled:opacity-50 py-2.5 text-sm font-medium text-white transition cursor-pointer"
+              className="w-full min-h-[46px] flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-800/70 hover:bg-slate-800 active:scale-[0.98] disabled:opacity-50 py-2.5 text-sm font-medium text-white transition cursor-pointer"
             >
               <ShieldCheck className="w-4 h-4 text-emerald-400" />
               Continue with Google
@@ -173,7 +173,7 @@ export function AuthScreen() {
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
                     placeholder="Your table nickname"
-                    className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3.5 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
+                    className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3.5 py-2.5 text-base sm:text-sm text-white focus:outline-none focus:border-emerald-500"
                   />
                 </div>
               )}
@@ -186,7 +186,7 @@ export function AuthScreen() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@example.com"
-                  className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3.5 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
+                  className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3.5 py-2.5 text-base sm:text-sm text-white focus:outline-none focus:border-emerald-500"
                 />
               </div>
 
@@ -199,14 +199,14 @@ export function AuthScreen() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3.5 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
+                  className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3.5 py-2.5 text-base sm:text-sm text-white focus:outline-none focus:border-emerald-500"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold py-2.5 text-sm transition cursor-pointer"
+                className="w-full min-h-[46px] rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] disabled:opacity-50 text-white font-semibold py-2.5 text-sm transition cursor-pointer"
               >
                 {submitting
                   ? "Please wait..."

@@ -19,6 +19,7 @@ export interface TableConfig {
   maxSeats: number; // 2..10
   turnTimerSeconds: number;
   timeBankSeconds: number;
+  nextHandDelaySeconds?: number;
   rabbitHuntEnabled: boolean;
   hasPassword: boolean;
   clubId?: string | null;
@@ -31,6 +32,7 @@ export interface EditableTableSettings {
   anteType: AnteType;
   turnTimerSeconds: number;
   timeBankSeconds: number;
+  nextHandDelaySeconds?: number;
   rabbitHuntEnabled: boolean;
 }
 
