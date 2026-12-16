@@ -196,6 +196,25 @@ export class PokerTableDO extends DurableObject<Env> {
     return (await this.getSummary())!;
   }
 
+  async resetTable(): Promise<void> {
+    for (const ws of this.ctx.getWebSockets()) {
+      try {
+        ws.close(1000, "Table reset by admin");
+      } catch {
+        // ignore
+      }
+    }
+    await this.ctx.storage.deleteAlarm();
+    this.ctx.storage.sql.exec(`
+      DELETE FROM kv_state;
+      DELETE FROM hand_histories;
+    `);
+    this.state = null;
+    this.passwordHash = null;
+    this.chatMessages = [];
+    this.archived = false;
+  }
+
   async getSummary(): Promise<ActiveTableSummary | null> {
     if (!this.state) return null;
     const seatedCount = this.state.seats.filter((s) => s !== null).length;

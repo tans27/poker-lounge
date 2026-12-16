@@ -937,4 +937,22 @@ export class LocalStoreDO extends DurableObject<Env> {
 
     return report;
   }
+
+  resetAllGameData(): { deletedTableIds: string[] } {
+    const tableIds = this.ctx.storage.sql
+      .exec<{ id: string }>(`SELECT id FROM tables`)
+      .toArray()
+      .map((r) => r.id);
+
+    this.ctx.storage.sql.exec(`
+      DELETE FROM settlements;
+      DELETE FROM session_ledgers;
+      DELETE FROM tables;
+      DELETE FROM club_members;
+      DELETE FROM clubs;
+      DELETE FROM user_profile_overrides;
+    `);
+
+    return { deletedTableIds: tableIds };
+  }
 }

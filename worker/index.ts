@@ -320,6 +320,29 @@ export default {
         return json({ month, rows });
       }
 
+      if (path === "/api/admin/reset-all" && request.method === "POST") {
+        if (user.userId !== "a6fbc662-e9b3-4e36-9e94-f98a593e33fc") {
+          return json({ error: "Forbidden" }, 403);
+        }
+        const body = (await request.json().catch(() => ({}))) as { confirm?: string };
+        if (body.confirm !== "RESET_ALL_DATA") {
+          return json({ error: "Confirmation required" }, 400);
+        }
+
+        const { deletedTableIds } = await localStore.resetAllGameData();
+        await Promise.allSettled(
+          deletedTableIds.map((tableId) =>
+            env.POKER_TABLES.getByName(tableId).resetTable()
+          )
+        );
+
+        return json({
+          ok: true,
+          deletedTablesCount: deletedTableIds.length,
+          deletedTableIds,
+        });
+      }
+
       // Tables API
       if (path === "/api/tables" && request.method === "GET") {
         const clubId = url.searchParams.get("clubId") ?? undefined;
