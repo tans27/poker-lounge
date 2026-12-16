@@ -202,3 +202,59 @@ export function evaluateHand(cards: Card[]): EvaluatedHand {
   }
   return best!;
 }
+
+export type HandStrengthTier = "low" | "medium" | "strong" | "monster";
+
+export interface LiveHandStrength {
+  category: HandCategory;
+  categoryName: string;
+  detail: string;
+  tier: HandStrengthTier;
+}
+
+function mapCategoryToTier(category: HandCategory): HandStrengthTier {
+  if (category >= HandCategory.Straight) return "monster";
+  if (category >= HandCategory.TwoPair) return "strong";
+  if (category === HandCategory.OnePair) return "medium";
+  return "low";
+}
+
+/**
+ * Evaluates a player's current made hand strength from hole cards and any dealt board cards.
+ * Returns null when fewer than 2 hole cards are available.
+ */
+export function evaluateLiveHand(
+  holeCards: Card[],
+  board: Card[]
+): LiveHandStrength | null {
+  if (holeCards.length < 2) return null;
+
+  if (board.length === 0) {
+    const [first, second] = holeCards;
+    if (first.rank === second.rank) {
+      return {
+        category: HandCategory.OnePair,
+        categoryName: "Pocket Pair",
+        detail: `Pair of ${rankToChar(first.rank)}s`,
+        tier: first.rank >= 10 ? "strong" : "medium",
+      };
+    }
+    const highRank = Math.max(first.rank, second.rank) as Rank;
+    return {
+      category: HandCategory.HighCard,
+      categoryName: CATEGORY_NAMES[HandCategory.HighCard],
+      detail: `${rankToChar(highRank)} High`,
+      tier: "low",
+    };
+  }
+
+  if (board.length < 3) return null;
+
+  const evaluated = evaluateHand([...holeCards, ...board]);
+  return {
+    category: evaluated.category,
+    categoryName: evaluated.categoryName,
+    detail: evaluated.description,
+    tier: mapCategoryToTier(evaluated.category),
+  };
+}

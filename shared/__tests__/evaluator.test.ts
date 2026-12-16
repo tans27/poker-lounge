@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evaluateHand, HandCategory } from "../evaluator.ts";
+import { evaluateHand, evaluateLiveHand, HandCategory } from "../evaluator.ts";
 import type { Card } from "../types.ts";
 
 const c = (rank: Card["rank"], suit: Card["suit"]): Card => ({ rank, suit });
@@ -64,5 +64,89 @@ describe("Hand Evaluator", () => {
     const p1 = evaluateHand([c(2, "h"), c(3, "d"), ...board]);
     const p2 = evaluateHand([c(4, "c"), c(5, "h"), ...board]);
     expect(p1.score).toBe(p2.score);
+  });
+
+  it("evaluates live hand strength preflop and postflop across all made-hand categories", () => {
+    expect(evaluateLiveHand([c(14, "s")], [])).toBeNull();
+
+    const pocketPair = evaluateLiveHand([c(13, "s"), c(13, "h")], []);
+    expect(pocketPair).toEqual({
+      category: HandCategory.OnePair,
+      categoryName: "Pocket Pair",
+      detail: "Pair of Ks",
+      tier: "strong",
+    });
+
+    const preflopHigh = evaluateLiveHand([c(14, "s"), c(12, "h")], []);
+    expect(preflopHigh).toEqual({
+      category: HandCategory.HighCard,
+      categoryName: "High Card",
+      detail: "A High",
+      tier: "low",
+    });
+
+    const flopOnePair = evaluateLiveHand(
+      [c(14, "s"), c(11, "h")],
+      [c(11, "d"), c(7, "c"), c(2, "s")]
+    );
+    expect(flopOnePair?.categoryName).toBe("One Pair");
+    expect(flopOnePair?.tier).toBe("medium");
+
+    const flopTwoPair = evaluateLiveHand(
+      [c(12, "s"), c(8, "h")],
+      [c(12, "d"), c(8, "c"), c(2, "s")]
+    );
+    expect(flopTwoPair?.categoryName).toBe("Two Pair");
+    expect(flopTwoPair?.tier).toBe("strong");
+
+    const flopTrips = evaluateLiveHand(
+      [c(9, "s"), c(9, "h")],
+      [c(9, "d"), c(4, "c"), c(2, "s")]
+    );
+    expect(flopTrips?.categoryName).toBe("Three of a Kind");
+    expect(flopTrips?.tier).toBe("strong");
+
+    const turnStraight = evaluateLiveHand(
+      [c(9, "s"), c(10, "h")],
+      [c(6, "d"), c(7, "c"), c(8, "s"), c(2, "d")]
+    );
+    expect(turnStraight?.categoryName).toBe("Straight");
+    expect(turnStraight?.tier).toBe("monster");
+
+    const turnFlush = evaluateLiveHand(
+      [c(14, "h"), c(9, "h")],
+      [c(12, "h"), c(6, "h"), c(2, "h"), c(3, "c")]
+    );
+    expect(turnFlush?.categoryName).toBe("Flush");
+    expect(turnFlush?.tier).toBe("monster");
+
+    const riverFullHouse = evaluateLiveHand(
+      [c(14, "s"), c(14, "h")],
+      [c(14, "d"), c(13, "c"), c(13, "s"), c(4, "h"), c(2, "d")]
+    );
+    expect(riverFullHouse?.categoryName).toBe("Full House");
+    expect(riverFullHouse?.tier).toBe("monster");
+
+    const riverQuads = evaluateLiveHand(
+      [c(7, "s"), c(7, "h")],
+      [c(7, "d"), c(7, "c"), c(14, "s"), c(4, "h"), c(2, "d")]
+    );
+    expect(riverQuads?.categoryName).toBe("Four of a Kind");
+    expect(riverQuads?.tier).toBe("monster");
+
+    const riverStraightFlush = evaluateLiveHand(
+      [c(9, "d"), c(8, "d")],
+      [c(7, "d"), c(6, "d"), c(5, "d"), c(14, "c"), c(2, "s")]
+    );
+    expect(riverStraightFlush?.categoryName).toBe("Straight Flush");
+    expect(riverStraightFlush?.tier).toBe("monster");
+
+    const riverRoyal = evaluateLiveHand(
+      [c(14, "s"), c(13, "s")],
+      [c(12, "s"), c(11, "s"), c(10, "s"), c(3, "h"), c(2, "d")]
+    );
+    expect(riverRoyal?.categoryName).toBe("Royal Flush");
+    expect(riverRoyal?.detail).toBe("Royal Flush");
+    expect(riverRoyal?.tier).toBe("monster");
   });
 });
