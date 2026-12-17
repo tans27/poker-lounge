@@ -598,6 +598,27 @@ export function PokerTable({
             ))}
           </div>
 
+          {/* Burn cards revealed after the hand ends */}
+          {table.burnCards.length > 0 && (
+            <div className="mt-1 flex items-center justify-center gap-1 z-10 animate-badge-pop">
+              <span className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-wide text-amber-300/90">
+                🔥 Burn
+              </span>
+              {table.burnCards.map((card, idx) => (
+                <PlayingCard
+                  key={`${table.handNumber}-burn-${idx}`}
+                  card={card}
+                  fourColor={fourColorDeck}
+                  size="xs"
+                  ghost
+                  flipOnMount
+                  dealOffset={{ x: 0, y: -12, rotate: 0 }}
+                  delayMs={idx * 140}
+                />
+              ))}
+            </div>
+          )}
+
           {/* Start Game / Paused / Winner / Rabbit Hunt Overlay */}
           <div className="mt-1.5 sm:mt-2 flex flex-wrap items-center justify-center gap-1 sm:gap-1.5 z-10 max-w-full">
             {!table.gameStarted && (

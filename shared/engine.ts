@@ -20,6 +20,7 @@ import type {
 import { formatCard, shuffleDeck } from "./cards.ts";
 import { evaluateHand, type EvaluatedHand } from "./evaluator.ts";
 import { calculateSidePots, distributePots } from "./pots.ts";
+import { computeShowdownRevealMs, countRunoutStages } from "./showdown.ts";
 
 export interface TableEngineState {
   tableId: string;
@@ -41,6 +42,8 @@ export interface TableEngineState {
   deck: Card[];
   board: Card[];
   rabbitHuntCards: Card[];
+  burnCards: Card[];
+  showdownRevealMs: number;
   uncontestedWinnerSeat: number | null;
   currentBet: number;
   lastFullRaiseSize: number;
@@ -93,6 +96,8 @@ export function createInitialTableState(
     deck: [],
     board: [],
     rabbitHuntCards: [],
+    burnCards: [],
+    showdownRevealMs: 0,
     uncontestedWinnerSeat: null,
     currentBet: 0,
     lastFullRaiseSize: config.bigBlind,
@@ -507,6 +512,8 @@ export function startHand(state: TableEngineState, callbacks: EngineCallbacks = 
   state.street = "preflop";
   state.board = [];
   state.rabbitHuntCards = [];
+  state.burnCards = [];
+  state.showdownRevealMs = 0;
   state.uncontestedWinnerSeat = null;
   state.winners = [];
   state.deadAntePot = 0;
@@ -936,7 +943,7 @@ function getNextHandDeadline(state: TableEngineState, now: number): number | nul
   ).length;
   if (readyCount < 2) return null;
   const delaySec = Math.max(3, Math.min(15, state.config.nextHandDelaySeconds ?? 6));
-  return now + delaySec * 1000;
+  return now + (state.showdownRevealMs ?? 0) + delaySec * 1000;
 }
 
 function advanceAfterAction(
@@ -960,6 +967,7 @@ function advanceAfterAction(
     state.turnDeadline = null;
     state.usingTimeBank = false;
     state.uncontestedWinnerSeat = winner.seatIndex;
+    state.showdownRevealMs = 0;
     applyQueuedRebuys(state, now);
     state.showWindowDeadline = getNextHandDeadline(state, now);
     syncAutoStartEligibility(state);
@@ -1049,7 +1057,10 @@ function resetStreetBetting(state: TableEngineState): void {
 function dealNextBoardCards(state: TableEngineState, count: number): Card[] {
   // Burn 1 card before dealing street (standard casino procedure)
   if (state.deck.length > count) {
-    state.deck.shift();
+    const burned = state.deck.shift();
+    if (burned) {
+      (state.burnCards ??= []).push(burned);
+    }
   }
   const dealt = state.deck.splice(0, count);
   state.board.push(...dealt);
@@ -1101,6 +1112,7 @@ function runoutToShowdown(
   }
 
   resetStreetBetting(state);
+  const runoutStages = countRunoutStages(state.board.length);
 
   if (state.board.length < 3) {
     const dealt = dealNextBoardCards(state, 3 - state.board.length);
@@ -1115,13 +1127,14 @@ function runoutToShowdown(
     appendLog(state, `River: ${dealt.map(formatCard).join(" ")}`, "deal", now);
   }
 
-  resolveShowdown(state, now, callbacks);
+  resolveShowdown(state, now, callbacks, runoutStages);
 }
 
 function resolveShowdown(
   state: TableEngineState,
   now: number,
-  callbacks: EngineCallbacks
+  callbacks: EngineCallbacks,
+  runoutStages = 0
 ): void {
   state.street = "showdown";
   state.actingSeat = null;
@@ -1137,6 +1150,11 @@ function resolveShowdown(
       evaluations.set(seat.seatIndex, evaluateHand([...seat.holeCards, ...state.board]));
     }
   }
+
+  state.showdownRevealMs =
+    evaluations.size >= 2
+      ? computeShowdownRevealMs(evaluations.size * 2, runoutStages)
+      : 0;
 
   const payouts = distributePots(
     state.pots,
@@ -1283,7 +1301,10 @@ export function revealRabbitHunt(
 
   // Burn 1 card if available
   if (state.deck.length > toReveal) {
-    state.deck.shift();
+    const burned = state.deck.shift();
+    if (burned) {
+      (state.burnCards ??= []).push(burned);
+    }
   }
   const cards = state.deck.splice(0, toReveal);
   state.rabbitHuntCards.push(...cards);
@@ -1394,6 +1415,8 @@ export function sanitizeStateForViewer(
     showWindowDeadline: state.showWindowDeadline,
     board: [...state.board],
     rabbitHuntCards: [...state.rabbitHuntCards],
+    burnCards: state.street === "showdown" ? [...(state.burnCards ?? [])] : [],
+    showdownRevealMs: state.street === "showdown" ? (state.showdownRevealMs ?? 0) : 0,
     canRabbitHunt,
     pots: state.pots.map((p) => ({ ...p, eligibleSeats: [...p.eligibleSeats] })),
     currentBet: state.currentBet,

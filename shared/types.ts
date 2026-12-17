@@ -204,6 +204,10 @@ export interface PublicTableState {
   showWindowDeadline: number | null;
   board: Card[];
   rabbitHuntCards: Card[];
+  /** Burned cards, exposed only once the hand has ended (showdown). */
+  burnCards: Card[];
+  /** Extra ms the server waits before next hand so clients can play the showdown reveal. */
+  showdownRevealMs: number;
   canRabbitHunt: boolean;
   pots: PotSlice[];
   currentBet: number;
@@ -317,6 +321,7 @@ export const PROVISIONED_REPORT_USERNAMES: readonly string[] = [
   "thdang1",
   "hhtoan",
   "btanh2",
+  "ldhiep",
 ] as const;
 
 export interface MonthlyUserReportRow {

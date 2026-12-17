@@ -390,3 +390,62 @@ describe("Poker Table Engine", () => {
     expect(state.pendingRequests.map((r) => r.id)).toEqual(["r2"]);
   });
 });
+
+describe("Showdown reveal & burn cards", () => {
+  it("records burn cards, exposes them only at showdown and extends the next-hand deadline", () => {
+    const state = createInitialTableState("t-burn", makeConfig({ nextHandDelaySeconds: 6 }), "u1");
+    seatPlayer(state, 0, "u1", "Alice", null, 1000, 1000);
+    seatPlayer(state, 1, "u2", "Bob", null, 1000, 1000);
+
+    const deck = buildDeterministicDeck([
+      c(14, "s"), c(14, "h"),
+      c(7, "c"), c(2, "d"),
+      c(3, "s"), c(13, "s"), c(12, "s"), c(11, "s"), // burn + flop
+      c(4, "h"), c(10, "s"), // burn + turn
+      c(5, "d"), c(9, "s"), // burn + river
+    ]);
+
+    startHand(state, { now: () => 1000, shuffle: () => deck });
+    applyAction(state, 0, "call", undefined, { now: () => 1100 });
+    applyAction(state, 1, "check", undefined, { now: () => 1200 });
+
+    expect(sanitizeStateForViewer(state, "u1").burnCards).toEqual([]);
+
+    for (const t of [1300, 1400, 1500, 1600, 1700, 1800]) {
+      const acting = state.actingSeat;
+      expect(acting).not.toBeNull();
+      applyAction(state, acting!, "check", undefined, { now: () => t });
+    }
+
+    expect(state.street).toBe("showdown");
+    const view = sanitizeStateForViewer(state, "u2");
+    expect(view.burnCards).toEqual([c(3, "s"), c(4, "h"), c(5, "d")]);
+    expect(view.board).toHaveLength(5);
+    // 2 contenders * 2 hole cards, no runout stages
+    expect(view.showdownRevealMs).toBe(300 + 4 * 450 + 600);
+    expect(state.showWindowDeadline).toBe(1800 + view.showdownRevealMs + 6000);
+  });
+
+  it("adds runout stages to the reveal time on all-in showdowns", () => {
+    const state = createInitialTableState("t-allin", makeConfig({ nextHandDelaySeconds: 6 }), "u1");
+    seatPlayer(state, 0, "u1", "Alice", null, 1000, 1000);
+    seatPlayer(state, 1, "u2", "Bob", null, 1000, 1000);
+
+    const deck = buildDeterministicDeck([
+      c(14, "s"), c(14, "h"),
+      c(7, "c"), c(2, "d"),
+      c(3, "s"), c(13, "s"), c(12, "s"), c(11, "s"),
+      c(4, "h"), c(10, "s"),
+      c(5, "d"), c(9, "s"),
+    ]);
+
+    startHand(state, { now: () => 1000, shuffle: () => deck });
+    applyAction(state, 0, "all_in", undefined, { now: () => 1100 });
+    applyAction(state, 1, "call", undefined, { now: () => 1200 });
+
+    expect(state.street).toBe("showdown");
+    // flop + turn + river = 3 stages
+    expect(state.showdownRevealMs).toBe(300 + 4 * 450 + 3 * 1100 + 600);
+    expect(state.burnCards).toHaveLength(3);
+  });
+});

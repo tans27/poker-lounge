@@ -32,6 +32,7 @@ import { useAuth } from "../contexts/AuthContext.tsx";
 import { apiFetch } from "../lib/api.ts";
 import { formatStakesLabel } from "../lib/format.ts";
 import { soundManager } from "../lib/sounds.ts";
+import { useShowdownReveal, type ShowdownRevealSession } from "../lib/useShowdownReveal.ts";
 import { PokerTable } from "../components/PokerTable.tsx";
 import { ThemeToggleButton } from "../components/ThemeToggleButton.tsx";
 import { ActionBar, type PreAction } from "../components/ActionBar.tsx";
@@ -54,6 +55,7 @@ export function TablePage() {
   const [drawerTab, setDrawerTab] = useState<DrawerTab>("chat");
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [preAction, setPreAction] = useState<PreAction>("none");
+  const [revealSession, setRevealSession] = useState<ShowdownRevealSession | null>(null);
 
   // Seat / Rebuy modals
   const [seatModalIdx, setSeatModalIdx] = useState<number | null>(null);
@@ -145,11 +147,23 @@ export function TablePage() {
 
           // Sound cues
           if (prev) {
-            if (next.handNumber > prev.handNumber || next.board.length > prev.board.length) {
+            if (
+              next.handNumber > prev.handNumber ||
+              (next.board.length > prev.board.length && next.showdownRevealMs === 0)
+            ) {
               soundManager.play("deal");
             }
-            if (next.winners.length > 0 && prev.winners.length === 0) {
-              soundManager.play("win");
+            if (
+              prev.street !== "showdown" &&
+              next.street === "showdown" &&
+              prev.handNumber === next.handNumber &&
+              next.showdownRevealMs > 0
+            ) {
+              setRevealSession({
+                handNumber: next.handNumber,
+                startedAt: Date.now(),
+                baseBoard: prev.board.length,
+              });
             }
             const viewerSeat = next.seats.find((s) => s?.userId === user!.userId);
             if (
@@ -199,6 +213,31 @@ export function TablePage() {
       wsRef.current?.close();
     };
   }, [tableId, user]);
+
+  const { displayTable } = useShowdownReveal(table, revealSession, user?.userId ?? "");
+
+  // Sound cues driven by what is actually displayed (so reveals feel in sync)
+  const displayedCardCountRef = useRef(0);
+  const displayedWinnersRef = useRef(0);
+  useEffect(() => {
+    if (!displayTable) return;
+    const shown =
+      displayTable.board.length +
+      displayTable.seats.reduce(
+        (sum, seat) => sum + (seat?.visibleCards?.filter(Boolean).length ?? 0),
+        0
+      );
+    if (shown > displayedCardCountRef.current && displayTable.street === "showdown") {
+      soundManager.play("deal");
+    }
+    displayedCardCountRef.current = shown;
+
+    const winnerCount = displayTable.winners.length;
+    if (winnerCount > 0 && displayedWinnersRef.current === 0) {
+      soundManager.play("win");
+    }
+    displayedWinnersRef.current = winnerCount;
+  }, [displayTable]);
 
   if (!user) return null;
 
@@ -507,7 +546,7 @@ export function TablePage() {
 
           <div className="flex-1 min-h-0 flex items-center justify-center">
             <PokerTable
-              table={table}
+              table={displayTable ?? table}
               currentUserId={user.userId}
               showBB={showBB}
               fourColorDeck={fourColorDeck}
