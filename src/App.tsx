@@ -15,7 +15,7 @@ const TablePage = lazy(() =>
 function PageLoadingFallback() {
   const { t } = useLang();
   return (
-    <div className="min-h-screen bg-[#0b0f14] flex items-center justify-center text-sm text-slate-400">
+    <div className="min-h-dvh bg-ground felt-ground flex items-center justify-center text-sm text-ink-2">
       {t("Loading PokerLounge...")}
     </div>
   );

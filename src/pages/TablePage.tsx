@@ -357,7 +357,7 @@ export function TablePage() {
 
   if (!table) {
     return (
-      <div className="min-h-screen bg-[#0b0f14] flex items-center justify-center text-slate-300 text-sm">
+      <div className="min-h-dvh bg-ground felt-ground flex items-center justify-center text-ink-2 text-sm">
         {t("Connecting to table {id}...", { id: tableId ?? "" })}
       </div>
     );
@@ -390,13 +390,13 @@ export function TablePage() {
   };
 
   return (
-    <div className="h-[100dvh] bg-[#0b0f14] flex flex-col overflow-hidden overscroll-none-table pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+    <div className="h-[100dvh] bg-ground felt-ground flex flex-col overflow-hidden overscroll-none-table pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
       {/* Top Bar */}
-      <header className="shrink-0 min-h-12 sm:min-h-14 short:min-h-11 pt-[env(safe-area-inset-top)] border-b border-slate-800 bg-[#121821] px-2 sm:px-5 py-1 flex items-center justify-between gap-1.5 sm:gap-2">
+      <header className="shrink-0 min-h-12 sm:min-h-14 short:min-h-11 pt-[env(safe-area-inset-top)] px-2 sm:px-5 py-1 flex items-center justify-between gap-1.5 sm:gap-2">
         <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
           <Link
             to="/"
-            className="w-10 h-10 flex items-center justify-center rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 transition shrink-0"
+            className="w-10 h-10 flex items-center justify-center rounded-full bg-well hover:bg-well-2 text-ink-2 transition shrink-0"
             title={t("Back to Lobby")}
             aria-label={t("Back to Lobby")}
           >
@@ -404,18 +404,18 @@ export function TablePage() {
           </Link>
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 sm:gap-2">
-              <h1 className="text-xs sm:text-base font-bold text-white truncate">
+              <h1 className="text-lg sm:text-xl font-normal leading-tight text-ink truncate">
                 {table.config.name}
               </h1>
               <span
                 className={`w-2 h-2 rounded-full shrink-0 ${
-                  connected ? "bg-emerald-400" : "bg-rose-500"
+                  connected ? "bg-good" : "bg-danger"
                 }`}
                 title={connected ? t("Connected") : t("Reconnecting")}
               />
             </div>
-            <div className="flex items-center gap-1.5 sm:gap-2 text-[11px] text-slate-400">
-              <span className="font-mono text-emerald-400 font-semibold truncate">
+            <div className="flex items-center gap-1.5 sm:gap-2 text-[11px] text-ink-2">
+              <span className="font-mono text-good font-semibold truncate">
                 {formatStakesLabel(
                   table.config.smallBlind,
                   table.config.bigBlind,
@@ -425,10 +425,10 @@ export function TablePage() {
               </span>
               {table.handNumber > 0 && <span className="inline">• #{table.handNumber}</span>}
               {table.spectatorCount > 0 && (
-                <span className="sm:hidden text-slate-400">• 👁 {table.spectatorCount}</span>
+                <span className="sm:hidden text-ink-2">• 👁 {table.spectatorCount}</span>
               )}
               {table.pendingConfig && (
-                <span className="hidden sm:inline text-amber-300">• {t("Stakes changing next hand")}</span>
+                <span className="hidden sm:inline text-warn">• {t("Stakes changing next hand")}</span>
               )}
             </div>
           </div>
@@ -440,10 +440,10 @@ export function TablePage() {
             <button
               type="button"
               onClick={() => sendMessage({ type: "host_pause", paused: !table.paused })}
-              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer ${
                 table.paused
-                  ? "bg-emerald-600 hover:bg-emerald-500 border-emerald-500 text-white"
-                  : "bg-amber-600/20 hover:bg-amber-600/30 border-amber-500/40 text-amber-300"
+                  ? "bg-key hover:bg-key-2 border-good/35 text-on-key"
+                  : "bg-warn/12 hover:bg-warn/12 border-warn/35 text-warn"
               }`}
               title={table.paused ? t("Resume game") : t("Pause game")}
             >
@@ -455,11 +455,11 @@ export function TablePage() {
           <button
             type="button"
             onClick={handleCopyInvite}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 cursor-pointer"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-well hover:bg-well-2 text-xs font-medium text-ink cursor-pointer"
             title={t("Copy invite link")}
           >
             {copiedLink ? (
-              <Check className="w-3.5 h-3.5 text-emerald-400" />
+              <Check className="w-3.5 h-3.5 text-good" />
             ) : (
               <Copy className="w-3.5 h-3.5" />
             )}
@@ -472,7 +472,7 @@ export function TablePage() {
                 <button
                   type="button"
                   onClick={openRebuy}
-                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-xs font-semibold text-emerald-300 cursor-pointer"
+                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-good/15 hover:bg-good/25 border border-good/35 text-xs font-semibold text-good cursor-pointer"
                 >
                   <PlusCircle className="w-3.5 h-3.5" />
                   <span>{t("Rebuy")}</span>
@@ -481,17 +481,17 @@ export function TablePage() {
               <button
                 type="button"
                 onClick={() => sendMessage({ type: "toggle_sit_out" })}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border cursor-pointer ${
+                className={`px-2.5 py-1.5 rounded-full text-xs font-medium border cursor-pointer ${
                   viewerSeat.sittingOut
-                    ? "bg-amber-500/20 border-amber-500/50 text-amber-300"
-                    : "bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700"
+                    ? "bg-warn/12 border-warn/35 text-warn"
+                    : "bg-well border-line text-ink-2 hover:bg-well-2"
                 }`}
               >
                 {viewerSeat.sittingOut ? t("I'm Back") : t("Sit Out")}
               </button>
               <ConfirmButton
                 onConfirm={() => sendMessage({ type: "stand_up" })}
-                className="p-2 rounded-lg bg-slate-800 hover:bg-rose-950/60 text-slate-300 hover:text-rose-300 cursor-pointer"
+                className="p-2 rounded-full bg-well hover:bg-bad/15 text-ink-2 hover:text-bad cursor-pointer"
                 title={t("Stand Up")}
               >
                 <UserMinus className="w-4 h-4" />
@@ -515,19 +515,19 @@ export function TablePage() {
         {/* Table + Action Bar */}
         <main className="flex-1 flex flex-col justify-between px-1.5 pt-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] sm:p-4 short:flex-row short:gap-2 short:px-2 short:pt-1 short:pb-[max(0.35rem,env(safe-area-inset-bottom))] overflow-hidden">
           {errorToast && (
-            <div className="fixed top-14 left-1/2 -translate-x-1/2 z-50 rounded-xl bg-rose-950 border border-rose-500/60 px-4 py-2 text-xs font-medium text-rose-200 shadow-xl">
+            <div className="fixed top-14 left-1/2 -translate-x-1/2 z-50 rounded-xl bg-bad/15 border border-bad/35 px-4 py-2 text-xs font-medium text-bad">
               {ts(errorToast)}
             </div>
           )}
 
           {isInactive && (
-            <div className="max-w-2xl mx-auto w-full short:absolute short:z-40 short:left-2 short:top-1 short:w-[calc(100%-260px)] rounded-xl bg-amber-500/15 border border-amber-500/40 px-3 py-1.5 text-center text-[11px] sm:text-xs text-amber-200 shrink-0">
+            <div className="max-w-2xl mx-auto w-full short:absolute short:z-40 short:left-2 short:top-1 short:w-[calc(100%-260px)] rounded-xl bg-warn/12 border border-warn/35 px-3 py-1.5 text-center text-[11px] sm:text-xs text-warn shrink-0">
               {t("This table closed after 24 hours without activity. You can still view its history.")}
             </div>
           )}
 
           {!isInactive && isHost && table.pendingRequests.length > 0 && (
-            <div className="max-w-xl mx-auto w-full short:absolute short:z-40 short:left-2 short:bottom-1 short:w-[calc(100%-260px)] rounded-xl short:bg-[#121821] bg-amber-500/15 border border-amber-500/40 px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] sm:text-xs text-amber-200 shrink-0">
+            <div className="max-w-xl mx-auto w-full short:absolute short:z-40 short:left-2 short:bottom-1 short:w-[calc(100%-260px)] rounded-xl short:bg-sheet bg-warn/12 border border-warn/35 px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] sm:text-xs text-warn shrink-0">
               <span className="truncate">
                 {t("{n} pending seat/rebuy request(s)", { n: table.pendingRequests.length })}
               </span>
@@ -535,7 +535,7 @@ export function TablePage() {
                 <button
                   type="button"
                   onClick={() => sendMessage({ type: "approve_all_requests" })}
-                  className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold cursor-pointer"
+                  className="px-2.5 py-1 rounded-full bg-key hover:bg-key-2 text-on-key font-semibold cursor-pointer"
                 >
                   {t("Approve All")}
                 </button>
@@ -545,7 +545,7 @@ export function TablePage() {
                     setDrawerTab("host");
                     setMobileDrawerOpen(true);
                   }}
-                  className="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-semibold cursor-pointer"
+                  className="px-2.5 py-1 rounded-full bg-chip text-chip-ink font-semibold cursor-pointer"
                 >
                   {t("Review")}
                 </button>
@@ -574,9 +574,9 @@ export function TablePage() {
             />
           </div>
 
-          <div className="shrink-0 pt-1 relative pr-[60px] lg:pr-0 short:w-[236px] short:pt-0 short:pr-0 short:pb-[58px] flex flex-col justify-end">
+          <div className="group/bar shrink-0 pt-2 relative pr-[60px] lg:pr-0 short:w-[236px] short:pt-0 short:pr-0 short:pb-[58px] short:has-[[data-bet-panel]]:pb-0 flex flex-col justify-end">
             {isInactive ? (
-              <div className="w-full max-w-3xl mx-auto rounded-2xl border border-amber-500/30 bg-[#121821]/95 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
+              <div className="w-full max-w-3xl mx-auto rounded-2xl border border-warn/35 paper px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-2">
                 <span>{t("History only: betting and seating are closed.")}</span>
                 <button
                   type="button"
@@ -584,7 +584,7 @@ export function TablePage() {
                     setDrawerTab("log");
                     setMobileDrawerOpen(true);
                   }}
-                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 font-semibold cursor-pointer"
+                  className="px-3 py-1.5 rounded-full bg-well hover:bg-well-2 text-good font-semibold cursor-pointer"
                 >
                   {t("View hands & ledger")}
                 </button>
@@ -608,7 +608,7 @@ export function TablePage() {
             )}
 
             {/* Single floating bubble menu (bottom-right, own column so it never covers actions) */}
-            <div className="lg:hidden absolute right-0 bottom-0">
+            <div className="lg:hidden absolute right-0 bottom-0 group-has-[[data-bet-panel]]/bar:hidden">
               <BubbleMenu
                 unreadChat={unreadChat}
                 hostPendingCount={table.pendingRequests.length}
@@ -679,19 +679,19 @@ export function TablePage() {
         {mobileDrawerOpen && (
           <div
             onClick={() => setMobileDrawerOpen(false)}
-            className="lg:hidden fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-xs pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)]"
+            className="lg:hidden fixed inset-0 z-50 flex justify-end bg-[#061d15]/75 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)]"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm h-full flex flex-col bg-[#121821]"
+              className="w-full max-w-sm h-full flex flex-col paper"
             >
-              <div className="flex items-center justify-between px-3 py-2 border-b border-slate-800">
-                <span className="text-xs font-semibold text-slate-300">{t("Table Panel")}</span>
+              <div className="flex items-center justify-between px-3 py-2 border-b border-line">
+                <span className="text-xs font-semibold text-ink-2">{t("Table Panel")}</span>
                 <button
                   type="button"
                   onClick={() => setMobileDrawerOpen(false)}
                   aria-label={t("Close panel")}
-                  className="w-10 h-10 flex items-center justify-center rounded-lg bg-slate-800 text-slate-300"
+                  className="w-10 h-10 flex items-center justify-center rounded-full bg-well text-ink-2"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -751,26 +751,26 @@ export function TablePage() {
 
       {/* Seat Buy-In Modal */}
       {seatModalIdx !== null && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-[#061d15]/75 flex items-center justify-center p-4">
           <form
             onSubmit={handleSeatSubmit}
-            className="w-full max-w-sm rounded-2xl border border-slate-800 bg-[#121821] p-5 space-y-4 shadow-2xl max-h-full overflow-y-auto"
+            className="w-full max-w-sm rounded-2xl paper p-5 space-y-4 max-h-full overflow-y-auto"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-white">
+              <h3 className="text-xl font-normal leading-tight text-ink">
                 {t("Request Seat #{n}", { n: seatModalIdx + 1 })}
               </h3>
               <button
                 type="button"
                 onClick={() => setSeatModalIdx(null)}
-                className="text-slate-400 hover:text-white cursor-pointer"
+                className="text-ink-2 hover:text-ink cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div>
-              <label className="block text-xs text-slate-300 mb-1.5">
+              <label className="block text-xs text-ink-2 mb-1.5">
                 {t("Buy-In Stack ({min} – {max} chips)", {
                   min: table.config.minBuyIn,
                   max: table.config.maxBuyIn,
@@ -792,7 +792,7 @@ export function TablePage() {
                     key={preset.label}
                     type="button"
                     onClick={() => setBuyInAmount(String(preset.val))}
-                    className="flex-1 min-h-[36px] rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-semibold text-emerald-300 cursor-pointer"
+                    className="flex-1 min-h-[36px] rounded-full bg-well hover:bg-well-2 active:scale-95 text-xs font-semibold text-good cursor-pointer"
                   >
                     {preset.label}
                   </button>
@@ -806,27 +806,27 @@ export function TablePage() {
                 max={table.config.maxBuyIn}
                 value={buyInAmount}
                 onChange={(e) => setBuyInAmount(e.target.value)}
-                className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3.5 py-2.5 text-base sm:text-sm text-white font-mono focus:outline-none focus:border-emerald-500"
+                className="w-full rounded-xl bg-well border border-line px-3.5 py-2.5 text-base sm:text-sm text-ink font-mono focus:outline-none focus:border-ink"
               />
             </div>
 
             {table.config.hasPassword && !isHost && (
               <div>
-                <label className="block text-xs text-slate-300 mb-1">{t("Table Password")}</label>
+                <label className="block text-xs text-ink-2 mb-1">{t("Table Password")}</label>
                 <input
                   type="password"
                   required
                   value={tablePassword}
                   onChange={(e) => setTablePassword(e.target.value)}
                   placeholder={t("Enter table password")}
-                  className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3.5 py-2.5 text-base sm:text-sm text-white focus:outline-none focus:border-emerald-500"
+                  className="w-full rounded-xl bg-well border border-line px-3.5 py-2.5 text-base sm:text-sm text-ink focus:outline-none focus:border-ink"
                 />
               </div>
             )}
 
             <button
               type="submit"
-              className="w-full min-h-[46px] py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white text-sm font-semibold cursor-pointer"
+              className="w-full min-h-[46px] py-2.5 rounded-full bg-key hover:bg-key-2 active:scale-[0.98] text-on-key text-sm font-semibold cursor-pointer"
             >
               {isHost ? t("Sit Down") : t("Send Seat Request")}
             </button>
@@ -836,23 +836,23 @@ export function TablePage() {
 
       {/* Rebuy Modal */}
       {rebuyModalOpen && canRebuy && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-[#061d15]/75 flex items-center justify-center p-4">
           <form
             onSubmit={handleRebuySubmit}
-            className="w-full max-w-sm rounded-2xl border border-slate-800 bg-[#121821] p-5 space-y-4 shadow-2xl max-h-full overflow-y-auto"
+            className="w-full max-w-sm rounded-2xl paper p-5 space-y-4 max-h-full overflow-y-auto"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-white">{t("Rebuy")}</h3>
+              <h3 className="text-xl font-normal leading-tight text-ink">{t("Rebuy")}</h3>
               <button
                 type="button"
                 onClick={() => setRebuyModalOpen(false)}
-                className="p-1 text-slate-400 hover:text-white cursor-pointer"
+                className="p-1 text-ink-2 hover:text-ink cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <div>
-              <label className="block text-xs text-slate-300 mb-1.5">
+              <label className="block text-xs text-ink-2 mb-1.5">
                 {t("Rebuy Amount ({min} – {max})", {
                   min: table.config.minBuyIn,
                   max: table.config.maxBuyIn,
@@ -874,7 +874,7 @@ export function TablePage() {
                     key={preset.label}
                     type="button"
                     onClick={() => setRebuyAmount(String(preset.val))}
-                    className="flex-1 min-h-[36px] rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-semibold text-emerald-300 cursor-pointer"
+                    className="flex-1 min-h-[36px] rounded-full bg-well hover:bg-well-2 active:scale-95 text-xs font-semibold text-good cursor-pointer"
                   >
                     {preset.label}
                   </button>
@@ -888,12 +888,12 @@ export function TablePage() {
                 max={table.config.maxBuyIn}
                 value={rebuyAmount}
                 onChange={(e) => setRebuyAmount(e.target.value)}
-                className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3.5 py-2.5 text-base sm:text-sm text-white font-mono focus:outline-none focus:border-emerald-500"
+                className="w-full rounded-xl bg-well border border-line px-3.5 py-2.5 text-base sm:text-sm text-ink font-mono focus:outline-none focus:border-ink"
               />
             </div>
             <button
               type="submit"
-              className="w-full min-h-[46px] py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white text-sm font-semibold cursor-pointer"
+              className="w-full min-h-[46px] py-2.5 rounded-full bg-key hover:bg-key-2 active:scale-[0.98] text-on-key text-sm font-semibold cursor-pointer"
             >
               {isHost ? t("Add Chips") : t("Request Rebuy")}
             </button>

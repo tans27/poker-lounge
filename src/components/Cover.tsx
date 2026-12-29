@@ -1,0 +1,48 @@
+/** Poster colours: only for covers and portraits, never for controls. */
+const POSTERS = [
+  { field: "#2457e6", mark: "#f6c32c" },
+  { field: "#f2681c", mark: "#12231c" },
+  { field: "#f6c32c", mark: "#1f7a4d" },
+  { field: "#4b2a63", mark: "#f2a7b8" },
+  { field: "#bfe3d0", mark: "#c9500f" },
+  { field: "#f2a7b8", mark: "#4b2a63" },
+  { field: "#12231c", mark: "#f2681c" },
+];
+const SUITS = ["♠", "♥", "♦", "♣"];
+
+function hash(text: string): number {
+  let h = 0;
+  for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) >>> 0;
+  return h;
+}
+
+/** A small printed cover, so every table has a face you can recognise. */
+export function Cover({ id }: { id: string }) {
+  const h = hash(id);
+  const { field, mark } = POSTERS[h % POSTERS.length];
+  return (
+    <div
+      aria-hidden
+      style={{ backgroundColor: field, color: mark }}
+      className="relative shrink-0 w-12 h-[68px] rounded-md overflow-hidden flex items-center justify-center text-[34px] leading-none"
+    >
+      <span className="absolute inset-x-0 top-0 h-1.5 bg-black/15" />
+      {/* The extra character keeps phones from drawing the suit as an emoji */}
+      <span className="mt-1">{SUITS[(h >>> 3) % 4] + "\uFE0E"}</span>
+    </div>
+  );
+}
+
+/** Round portrait with the player's first letter. */
+export function Portrait({ name }: { name: string }) {
+  const { field, mark } = POSTERS[hash(name) % POSTERS.length];
+  return (
+    <span
+      aria-hidden
+      style={{ backgroundColor: field, color: mark }}
+      className="shrink-0 w-9 h-9 rounded-full flex items-center justify-center font-display text-lg leading-none"
+    >
+      {(name.trim()[0] ?? "?").toUpperCase()}
+    </span>
+  );
+}

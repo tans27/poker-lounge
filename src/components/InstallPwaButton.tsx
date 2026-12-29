@@ -46,7 +46,7 @@ export function InstallPwaButton() {
     <button
       type="button"
       onClick={handleInstall}
-      className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-xs font-semibold text-emerald-300 cursor-pointer transition"
+      className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-good/15 hover:bg-good/25 border border-good/35 text-xs font-semibold text-good cursor-pointer transition"
       title={t("Install PokerLounge as an app")}
     >
       <Download className="w-3.5 h-3.5" />

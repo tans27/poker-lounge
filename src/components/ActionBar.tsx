@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Minus, Plus } from "lucide-react";
 import type {
   ActionType,
   Card,
@@ -9,6 +9,7 @@ import type {
 } from "../../shared/types.ts";
 import { formatCard } from "../../shared/cards.ts";
 import { useSecondsLeft } from "../lib/useSecondsLeft.ts";
+import { getBetPresets } from "../lib/betSizes.ts";
 import { formatChips } from "../lib/format.ts";
 import {
   getAmountToCall,
@@ -35,13 +36,13 @@ interface ActionBarProps {
 }
 
 const BUTTON =
-  "flex-1 min-w-0 h-14 short:w-full short:h-auto short:min-h-10 short:max-h-14 px-2 rounded-xl text-sm sm:text-base font-bold leading-tight cursor-pointer active:scale-[0.98] transition-transform";
+  "flex-1 min-w-0 h-14 short:w-full short:h-auto short:min-h-10 short:max-h-14 px-2 rounded-full text-sm sm:text-base font-bold leading-tight cursor-pointer active:scale-[0.98] transition-transform";
 const TONES = {
-  fold: "bg-rose-600 hover:bg-rose-500 text-white",
-  call: "bg-sky-600 hover:bg-sky-500 text-white",
-  raise: "bg-emerald-600 hover:bg-emerald-500 text-white",
-  neutral: "bg-slate-800 hover:bg-slate-700 text-slate-100",
-  selected: "bg-amber-400 hover:bg-amber-300 text-slate-950",
+  fold: "bg-well hover:bg-well-2 text-bad",
+  call: "bg-key hover:bg-key-2 text-on-key",
+  raise: "bg-chip hover:bg-chip-2 text-chip-ink",
+  neutral: "bg-well hover:bg-well-2 text-ink",
+  selected: "bg-key hover:bg-key-2 text-on-key",
 } as const;
 
 function BarButton({
@@ -74,7 +75,7 @@ function TurnSeconds({ deadline }: { deadline: number | null }) {
   return (
     <span
       className={`font-mono font-bold tabular-nums ${
-        seconds <= 5 ? "text-rose-400" : "text-slate-100"
+        seconds <= 5 ? "text-bad" : "text-ink"
       }`}
     >
       {seconds}s
@@ -100,15 +101,19 @@ function Bar({
 }) {
   return (
     <div
-      className={`h-[120px] short:h-full rounded-2xl border bg-[#121821] p-2 flex flex-col gap-2 ${
+      className={`short:h-full rounded-[24px] border p-2 flex flex-col gap-2 ${
         wide
-          ? "relative z-10 -mr-[60px] lg:mx-auto lg:w-full lg:max-w-2xl short:mr-0"
-          : "w-full max-w-2xl mx-auto"
+          ? "h-[168px] sm:h-[120px] -mr-[60px] lg:mx-auto lg:w-full lg:max-w-2xl short:mr-0"
+          : "h-[120px] w-full max-w-2xl mx-auto"
       } ${
-        active ? "border-emerald-500 turn-glow" : "border-slate-800"
+        active
+          ? "paper border-transparent turn-glow"
+          : children
+            ? "bg-seat border-transparent"
+            : "border-transparent"
       }`}
     >
-      <div className="flex-1 min-h-0 short:min-h-fit flex short:flex-wrap items-center justify-center gap-2 short:gap-y-0 text-[13px] sm:text-sm text-slate-300 text-center">
+      <div className="flex-1 min-h-0 short:min-h-fit flex short:flex-wrap items-center justify-center gap-2 short:gap-y-0 text-[13px] sm:text-sm text-ink-2 text-center">
         {info}
       </div>
       {children && (
@@ -147,86 +152,110 @@ function RaiseControls({
     if (window.matchMedia("(pointer: fine)").matches) inputRef.current?.select();
   }, []);
 
-  const potAfterCall = legal.potSize + legal.callAmount;
-  const presets = [
-    { label: t("Min"), value: min },
-    { label: "½ Pot", value: clamp(table.currentBet + potAfterCall / 2) },
-    { label: "¾ Pot", value: clamp(table.currentBet + potAfterCall * 0.75) },
-    { label: "Pot", value: clamp(table.currentBet + potAfterCall) },
-    { label: "All-In", value: max },
-  ];
+  const presets = getBetPresets(table, legal);
+  const nudge = (by: number) => setText(String(clamp(amount + by)));
+  const nudgeClass = `shrink-0 w-11 h-10 rounded-full flex items-center justify-center cursor-pointer disabled:opacity-40 ${TONES.neutral}`;
 
-  // Covers the menu bubble while sizing: a longer slider is easier to drag
+  // Takes the menu bubble's place (TablePage hides it). On phones it is one row taller,
+  // so the table above shrinks a little instead of being covered.
   return (
-    <Bar
-      active
-      wide
-      info={
-        <div className="w-full grid grid-cols-5 short:grid-cols-3 gap-1.5">
-          {presets.map((p) => (
-            <button
-              key={p.label}
-              type="button"
-              onClick={() => setText(String(p.value))}
-              className={`h-10 rounded-lg text-xs sm:text-sm font-semibold cursor-pointer ${
-                amount === p.value ? TONES.selected : TONES.neutral
-              }`}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
-      }
-    >
-      <div className="contents short:flex short:items-center short:gap-2">
-        <button
-          type="button"
-          onClick={onCancel}
-          aria-label={t("Back")}
-          className={`shrink-0 w-11 h-14 short:h-11 rounded-xl flex flex-col items-center justify-center text-xs leading-4 cursor-pointer ${TONES.neutral}`}
-        >
-          <ArrowLeft className="w-5 h-5" />
-          <TurnSeconds deadline={table.turnDeadline} />
-        </button>
-        <input
-          type="range"
-          aria-label={t("Bet size")}
-          min={min}
-          max={max}
-          step={1}
-          value={amount}
-          onChange={(e) => {
-            const raw = Number(e.target.value);
-            // Snap to round amounts, but always allow the exact minimum and all-in
-            const snapped = raw >= max || raw <= min ? raw : Math.round(raw / step) * step;
-            setText(String(clamp(snapped)));
-          }}
-          className="poker-slider flex-1 min-w-[48px] self-center cursor-pointer"
-        />
-      </div>
-      <input
-        ref={inputRef}
-        type="number"
-        inputMode="numeric"
-        aria-label={t("Bet amount")}
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={() => setText(String(amount))}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") onSubmit(amount);
-          if (e.key === "Escape") onCancel();
-        }}
-        className="shrink-0 w-[68px] sm:w-24 h-14 short:w-full short:h-10 rounded-xl bg-[#0b0f14] border border-slate-700 text-center font-mono font-bold text-base text-white focus:outline-none focus:border-emerald-500"
-      />
-      <button
-        type="button"
-        onClick={() => onSubmit(amount)}
-        className={`shrink-0 w-[92px] sm:w-40 h-14 short:w-full short:h-12 px-1 rounded-xl text-sm sm:text-base font-bold leading-tight cursor-pointer ${TONES.raise}`}
+    <div data-bet-panel className="short:h-full">
+      <Bar
+        active
+        wide
+        info={
+          <div className="w-full grid grid-cols-5 short:grid-cols-3 gap-1.5">
+            {presets.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                disabled={!p.available}
+                onClick={() => setText(String(p.value))}
+                className={`h-10 rounded-full text-xs sm:text-sm font-semibold leading-4 whitespace-nowrap cursor-pointer disabled:opacity-35 disabled:cursor-default ${
+                  p.available && amount === p.value ? TONES.selected : TONES.neutral
+                }`}
+              >
+                {p.id === "min" ? t("Min") : p.label}
+                {p.id === "all_in" && (
+                  <span className="block font-mono text-[10px] leading-3">
+                    {formatChips(max, bb, showBB)}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        }
       >
-        {amount >= max ? "All-In" : legal.canBet ? "Bet" : t("Raise to")}
-        <span className="block font-mono">{formatChips(amount, bb, showBB)}</span>
-      </button>
-    </Bar>
+        <div className="w-full flex flex-wrap sm:flex-nowrap short:flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onCancel}
+            aria-label={t("Back")}
+            className={`order-2 sm:order-1 short:order-2 shrink-0 w-11 h-14 short:h-11 rounded-full flex flex-col items-center justify-center text-xs leading-4 cursor-pointer ${TONES.neutral}`}
+          >
+            <ArrowLeft className="w-5 h-5" />
+            <TurnSeconds deadline={table.turnDeadline} />
+          </button>
+          <div className="order-1 sm:order-2 short:order-1 basis-full sm:basis-0 short:basis-full grow min-w-0 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => nudge(-bb)}
+              disabled={amount <= min}
+              aria-label={t("Bet less")}
+              className={nudgeClass}
+            >
+              <Minus className="w-4 h-4" />
+            </button>
+            <input
+              type="range"
+              aria-label={t("Bet size")}
+              min={min}
+              max={max}
+              step={1}
+              value={amount}
+              onChange={(e) => {
+                const raw = Number(e.target.value);
+                // Snap to round amounts, but always allow the exact minimum and all-in
+                const snapped = raw >= max || raw <= min ? raw : Math.round(raw / step) * step;
+                setText(String(clamp(snapped)));
+              }}
+              className="poker-slider flex-1 min-w-0 cursor-pointer"
+            />
+            <button
+              type="button"
+              onClick={() => nudge(bb)}
+              disabled={amount >= max}
+              aria-label={t("Bet more")}
+              className={nudgeClass}
+            >
+              <Plus className="w-4 h-4" />
+            </button>
+          </div>
+          <input
+            ref={inputRef}
+            type="number"
+            inputMode="numeric"
+            aria-label={t("Bet amount")}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onBlur={() => setText(String(amount))}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") onSubmit(amount);
+              if (e.key === "Escape") onCancel();
+            }}
+            className="order-3 flex-1 sm:flex-none short:flex-1 min-w-0 sm:w-24 h-14 short:h-11 rounded-xl bg-well border border-line text-center font-mono font-bold text-base text-ink focus:outline-none focus:border-ink"
+          />
+          <button
+            type="button"
+            onClick={() => onSubmit(amount)}
+            className={`order-4 flex-[1.6] sm:flex-none short:flex-auto short:basis-full sm:w-40 h-14 short:h-12 px-1 rounded-full text-sm sm:text-base font-bold leading-tight cursor-pointer ${TONES.raise}`}
+          >
+            {amount >= max ? "All-In" : legal.canBet ? "Bet" : t("Raise to")}
+            <span className="block font-mono">{formatChips(amount, bb, showBB)}</span>
+          </button>
+        </div>
+      </Bar>
+    </div>
   );
 }
 
@@ -342,10 +371,11 @@ export function ActionBar({
         active
         info={
           <>
-            <span className="font-bold text-emerald-300">{t("Your turn")}</span>
+            <span className="font-display text-xl leading-none text-ink [@media(orientation:landscape)_and_(max-height:310px)]:text-base">{t("Your turn")}</span>
             <TurnSeconds deadline={table.turnDeadline} />
-            {legal.canCall && <span>{t("{amount} to call", { amount: chips(legal.callAmount) })}</span>}
-            <span className="hidden pointer-fine:md:inline text-slate-500">
+            {/* No room for a second line on very short screens; the Call button shows it too */}
+            {legal.canCall && <span className="[@media(orientation:landscape)_and_(max-height:310px)]:hidden">{t("{amount} to call", { amount: chips(legal.callAmount) })}</span>}
+            <span className="hidden pointer-fine:md:inline text-ink-3">
               {t("Keys: F fold, C check/call, R raise")}
             </span>
           </>

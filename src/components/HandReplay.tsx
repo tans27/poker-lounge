@@ -56,7 +56,7 @@ export function HandReplay({
   const frame = frames[index];
   if (!frame) return null;
   const control =
-    "w-12 h-12 shrink-0 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 flex items-center justify-center cursor-pointer disabled:opacity-40 disabled:cursor-default";
+    "w-12 h-12 shrink-0 rounded-full bg-well hover:bg-well-2 text-ink flex items-center justify-center cursor-pointer disabled:opacity-40 disabled:cursor-default";
 
   return (
     <div
@@ -72,10 +72,10 @@ export function HandReplay({
         else return;
         e.preventDefault();
       }}
-      className="fixed inset-0 z-[60] bg-[#0b0f14] flex flex-col outline-none pt-[env(safe-area-inset-top)] pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+      className="fixed inset-0 z-[60] bg-ground felt-ground flex flex-col outline-none pt-[env(safe-area-inset-top)] pb-[max(0.5rem,env(safe-area-inset-bottom))]"
     >
       <div className="shrink-0 flex items-center justify-between gap-2 px-3 py-2">
-        <h2 className="text-sm sm:text-base font-bold text-white">
+        <h2 className="text-lg sm:text-xl font-normal leading-tight text-ink">
           {t("Replay: hand #{n}", { n: hand.handNumber })}
         </h2>
         <button type="button" onClick={onClose} aria-label={t("Close replay")} className={control}>
@@ -87,7 +87,7 @@ export function HandReplay({
         <button
           type="button"
           onClick={onClose}
-          className="shrink-0 mx-3 mb-2 min-h-[44px] rounded-xl bg-amber-400 text-slate-950 text-sm font-bold cursor-pointer"
+          className="shrink-0 mx-3 mb-2 min-h-[44px] rounded-full bg-chip text-chip-ink text-sm font-bold cursor-pointer"
         >
           {t("It's your turn. Back to the table")}
         </button>
@@ -110,7 +110,7 @@ export function HandReplay({
       <div className="shrink-0 w-full max-w-2xl mx-auto px-3 pt-2 space-y-2">
         <p
           aria-live="polite"
-          className="h-10 flex items-center justify-center text-center text-sm font-semibold text-slate-200 line-clamp-2"
+          className="h-10 flex items-center justify-center text-center text-sm font-semibold text-ink line-clamp-2"
         >
           {ts(frame.caption)}
         </p>
@@ -156,7 +156,7 @@ export function HandReplay({
             onChange={(e) => goTo(Number(e.target.value))}
             className="poker-slider flex-1 min-w-0 cursor-pointer"
           />
-          <span className="shrink-0 text-xs font-mono text-slate-400">
+          <span className="shrink-0 text-xs font-mono text-ink-2">
             {index + 1}/{frames.length}
           </span>
         </div>

@@ -32,7 +32,7 @@ export const CARD_WIDTHS = {
 const REGULAR = { width: 800, height: 500, maxWidth: 1024, maxHeight: 680 };
 const MAX_UPSCALE = 1.35;
 
-/** Seat centres in px on the smallest size where nothing overlaps. */
+/** Portrait keeps 14px free under the viewer's seat. Seat centres in px on the smallest size where nothing overlaps. */
 interface Preset {
   width: number;
   height: number;
@@ -47,16 +47,16 @@ interface Preset {
 }
 
 const PORTRAIT_SMALL: Preset = {
-  width: 378, height: 520, maxWidth: 430, maxHeight: 820,
-  board: 226, hero: 440, top: 50, rows: [120, 330], sideX: 57,
+  width: 378, height: 534, maxWidth: 430, maxHeight: 820,
+  board: 216, hero: 440, top: 50, rows: [120, 330], sideX: 57,
 };
 const PORTRAIT_FULL: Preset = {
-  width: 378, height: 560, maxWidth: 430, maxHeight: 820,
-  board: 246, hero: 480, top: 50, rows: [150, 335, 430], sideX: 57,
+  width: 378, height: 574, maxWidth: 430, maxHeight: 820,
+  board: 240, hero: 480, top: 50, rows: [150, 335, 430], sideX: 57,
 };
 const LANDSCAPE: Preset = {
   width: 480, height: 392, maxWidth: 720, maxHeight: 460,
-  board: 192, hero: 346, top: 50, rows: [172, 320], sideX: 44,
+  board: 186, hero: 346, top: 50, rows: [172, 320], sideX: 44,
 };
 
 /** X centres of the top row, in percent. */

@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 import {
   ArrowRight,
   ArrowRightLeft,
-  BarChart3,
   Calendar,
   Check,
   Coins,
@@ -17,6 +16,7 @@ import type { TextKey } from "../lib/i18n.ts";
 import type { MonthlyUserReportRow } from "../../shared/types.ts";
 import { computeMinimalTransfers } from "../../shared/settlement.ts";
 import { useLang } from "../contexts/LanguageContext.tsx";
+import { Portrait } from "./Cover.tsx";
 
 interface MonthlyReportPanelProps {
   rows: MonthlyUserReportRow[];
@@ -45,33 +45,27 @@ function formatSignedChips(value: number): string {
   return value.toLocaleString();
 }
 
-function getInitials(username: string): string {
-  const clean = username.trim();
-  if (!clean) return "?";
-  return clean.slice(0, 2).toUpperCase();
-}
-
 function getPnlPillClass(pnl: number): string {
   if (pnl > 0) {
-    return "bg-emerald-500/15 border-emerald-500/35 text-emerald-400";
+    return "bg-good/15 border-good/35 text-good";
   }
   if (pnl < 0) {
-    return "bg-rose-500/15 border-rose-500/35 text-rose-400";
+    return "bg-bad/15 border-bad/35 text-bad";
   }
-  return "bg-slate-800/80 border-slate-700 text-slate-400";
+  return "bg-well border-line text-ink-2";
 }
 
 function getRankBadgeClass(rank: number): string {
   if (rank === 1) {
-    return "bg-amber-500/20 border-amber-400/50 text-amber-300";
+    return "bg-warn/12 border-warn/35 text-warn";
   }
   if (rank === 2) {
-    return "bg-slate-300/15 border-slate-400/40 text-slate-200";
+    return "bg-well border-line text-ink";
   }
   if (rank === 3) {
-    return "bg-orange-500/15 border-orange-400/40 text-orange-300";
+    return "bg-well border-line text-ink-2";
   }
-  return "bg-[#0b0f14] border-slate-800 text-slate-400";
+  return "bg-well border-line text-ink-2";
 }
 
 export function MonthlyReportPanel({
@@ -184,17 +178,14 @@ export function MonthlyReportPanel({
   return (
     <div className="space-y-4">
       {/* Header & Filter Controls Card */}
-      <div className="rounded-2xl border border-slate-800 bg-[#121821] p-4 sm:p-5 space-y-3.5">
+      <div className="rounded-2xl paper p-4 sm:p-5 space-y-3.5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
-              <BarChart3 className="w-5 h-5 text-emerald-400" />
-            </div>
             <div>
-              <h2 className="text-sm sm:text-base font-bold text-white">
+              <h2 className="text-lg sm:text-xl font-normal leading-tight text-ink">
                 {t("Monthly performance report")}
               </h2>
-              <p className="text-xs text-slate-400 mt-0.5">
+              <p className="text-xs text-ink-2 mt-0.5">
                 {t("{n} of {total} members have played", {
                   n: activePlayers.length,
                   total: rows.length || 13,
@@ -209,10 +200,10 @@ export function MonthlyReportPanel({
               <button
                 type="button"
                 onClick={() => onMonthChange(thisMonth)}
-                className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                className={`px-2.5 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer ${
                   month === thisMonth
-                    ? "bg-emerald-500/20 border-emerald-500/45 text-emerald-300"
-                    : "bg-[#0b0f14] border-slate-800 text-slate-300 hover:border-slate-700"
+                    ? "bg-key border-key text-on-key"
+                    : "bg-well border-line text-ink-2"
                 }`}
               >
                 {t("This month")}
@@ -222,10 +213,10 @@ export function MonthlyReportPanel({
               <button
                 type="button"
                 onClick={() => onMonthChange(lastMonth)}
-                className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                className={`px-2.5 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer ${
                   month === lastMonth
-                    ? "bg-emerald-500/20 border-emerald-500/45 text-emerald-300"
-                    : "bg-[#0b0f14] border-slate-800 text-slate-300 hover:border-slate-700"
+                    ? "bg-key border-key text-on-key"
+                    : "bg-well border-line text-ink-2"
                 }`}
               >
                 {t("Last month")}
@@ -234,22 +225,22 @@ export function MonthlyReportPanel({
             <button
               type="button"
               onClick={() => onMonthChange("all")}
-              className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+              className={`px-2.5 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer ${
                 month === "all"
-                  ? "bg-emerald-500/20 border-emerald-500/45 text-emerald-300"
-                  : "bg-[#0b0f14] border-slate-800 text-slate-300 hover:border-slate-700"
+                  ? "bg-key border-key text-on-key"
+                  : "bg-well border-line text-ink-2"
               }`}
             >
               {t("All time")}
             </button>
 
-            <div className="flex items-center gap-1.5 rounded-xl bg-[#0b0f14] border border-slate-800 px-2.5 py-1">
-              <Calendar className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <div className="flex items-center gap-1.5 rounded-xl bg-well border border-line px-2.5 py-1">
+              <Calendar className="w-3.5 h-3.5 text-good shrink-0" />
               <select
                 value={month}
                 onChange={(e) => onMonthChange(e.target.value)}
                 aria-label={t("Choose report month")}
-                className="bg-transparent text-base sm:text-xs font-medium text-white focus:outline-none cursor-pointer"
+                className="bg-transparent text-base sm:text-xs font-medium text-ink focus:outline-none cursor-pointer"
               >
                 <option value="all">{t("All time")}</option>
                 {recentMonths.map((m) => (
@@ -263,18 +254,18 @@ export function MonthlyReportPanel({
         </div>
 
         {/* Sort Controls & Active-only Toggle */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-800/80">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-line">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] text-slate-400 mr-1">{t("Sort by:")}</span>
+            <span className="text-[11px] text-ink-2 mr-1">{t("Sort by:")}</span>
             {SORT_OPTIONS.map((opt) => (
               <button
                 key={opt.key}
                 type="button"
                 onClick={() => setSortBy(opt.key)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+                className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition cursor-pointer ${
                   sortBy === opt.key
-                    ? "bg-slate-800 border-slate-600 text-white"
-                    : "bg-transparent border-slate-800 text-slate-400 hover:text-slate-200"
+                    ? "bg-key border-key text-on-key"
+                    : "bg-transparent border-line text-ink-2 hover:text-ink"
                 }`}
               >
                 {opt.label === "PnL" || opt.label === "Buy-In" ? opt.label : t(opt.label)}
@@ -285,10 +276,10 @@ export function MonthlyReportPanel({
           <button
             type="button"
             onClick={() => setOnlyActive((v) => !v)}
-            className={`px-3 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+            className={`px-3 py-1 rounded-full text-xs font-semibold border transition cursor-pointer ${
               onlyActive
-                ? "bg-emerald-500/20 border-emerald-500/45 text-emerald-300"
-                : "bg-[#0b0f14] border-slate-800 text-slate-300 hover:border-slate-700"
+                ? "bg-key border-key text-on-key"
+                : "bg-well border-line text-ink-2"
             }`}
           >
             {t("Only people who played")}
@@ -298,17 +289,17 @@ export function MonthlyReportPanel({
 
       {/* KPI Summary Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="rounded-2xl border border-slate-800 bg-[#121821] p-3.5 sm:p-4 space-y-2">
+        <div className="rounded-2xl paper p-3.5 sm:p-4 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs text-slate-400">{t("Table joins")}</span>
-            <span className="w-7 h-7 rounded-lg bg-sky-500/15 border border-sky-500/30 flex items-center justify-center shrink-0">
-              <Users className="w-3.5 h-3.5 text-sky-400" />
+            <span className="text-xs text-ink-2">{t("Table joins")}</span>
+            <span className="flex items-center justify-center shrink-0">
+              <Users className="w-3.5 h-3.5 text-ink-3" />
             </span>
           </div>
-          <p className="text-lg sm:text-2xl font-bold font-mono text-white">
+          <p className="text-2xl font-display leading-tight text-ink truncate">
             {totals.tablesJoined.toLocaleString()}
           </p>
-          <p className="text-[11px] text-slate-500">
+          <p className="text-[11px] text-ink-3">
             {t("{n}/{total} active members", {
               n: activePlayers.length,
               total: rows.length || 13,
@@ -316,45 +307,45 @@ export function MonthlyReportPanel({
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-800 bg-[#121821] p-3.5 sm:p-4 space-y-2">
+        <div className="rounded-2xl paper p-3.5 sm:p-4 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs text-slate-400">{t("Total hands")}</span>
-            <span className="w-7 h-7 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
-              <Flame className="w-3.5 h-3.5 text-emerald-400" />
+            <span className="text-xs text-ink-2">{t("Total hands")}</span>
+            <span className="flex items-center justify-center shrink-0">
+              <Flame className="w-3.5 h-3.5 text-ink-3" />
             </span>
           </div>
-          <p className="text-lg sm:text-2xl font-bold font-mono text-emerald-400">
+          <p className="text-2xl font-display leading-tight text-ink truncate">
             {totals.handsPlayed.toLocaleString()}
           </p>
-          <p className="text-[11px] text-slate-500">
+          <p className="text-[11px] text-ink-3">
             {t("Avg {n} hands / player", { n: totals.avgHands.toLocaleString() })}
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-800 bg-[#121821] p-3.5 sm:p-4 space-y-2">
+        <div className="rounded-2xl paper p-3.5 sm:p-4 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs text-slate-400">{t("Total Buy-In")}</span>
-            <span className="w-7 h-7 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0">
-              <Coins className="w-3.5 h-3.5 text-amber-400" />
+            <span className="text-xs text-ink-2">{t("Total Buy-In")}</span>
+            <span className="flex items-center justify-center shrink-0">
+              <Coins className="w-3.5 h-3.5 text-ink-3" />
             </span>
           </div>
-          <p className="text-lg sm:text-2xl font-bold font-mono text-white">
+          <p className="text-2xl font-display leading-tight text-ink truncate">
             {totals.totalBuyIn.toLocaleString()}
           </p>
-          <p className="text-[11px] text-slate-500">{t("Total chips bought")}</p>
+          <p className="text-[11px] text-ink-3">{t("Total chips bought")}</p>
         </div>
 
-        <div className="rounded-2xl border border-slate-800 bg-[#121821] p-3.5 sm:p-4 space-y-2">
+        <div className="rounded-2xl paper p-3.5 sm:p-4 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs text-slate-400">{t("Leader")}</span>
-            <span className="w-7 h-7 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0">
-              <Trophy className="w-3.5 h-3.5 text-amber-400" />
+            <span className="text-xs text-ink-2">{t("Leader")}</span>
+            <span className="flex items-center justify-center shrink-0">
+              <Trophy className="w-3.5 h-3.5 text-ink-3" />
             </span>
           </div>
-          <p className="text-base sm:text-xl font-bold font-mono text-amber-300 truncate">
+          <p className="text-2xl font-display leading-tight text-ink truncate">
             {topLeader ? topLeader.username : t("No data yet")}
           </p>
-          <p className="text-[11px] text-slate-500 font-mono truncate">
+          <p className="text-[11px] text-ink-3 font-mono truncate">
             {topLeader
               ? t("{pnl} • {n} hands", {
                   pnl: formatSignedChips(topLeader.pnl),
@@ -367,56 +358,54 @@ export function MonthlyReportPanel({
 
       {/* Top 3 Podium */}
       {!loading && topPodium.length > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
           {topPodium.map((player, index) => {
             const rank = index + 1;
             const podiumAccent =
               rank === 1
-                ? "border-amber-500/40 bg-amber-500/5"
+                ? "border-chip"
                 : rank === 2
-                  ? "border-slate-500/40 bg-slate-500/5"
-                  : "border-orange-500/35 bg-orange-500/5";
+                  ? "border-line"
+                  : "border-line";
             const isSelf = currentUserId === player.userId;
 
             return (
               <div
                 key={player.userId}
-                className={`rounded-2xl border ${podiumAccent} bg-[#121821] p-3.5 flex items-center justify-between gap-3`}
+                className={`rounded-2xl border ${podiumAccent} paper p-3.5 flex items-center justify-between gap-3`}
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div
                     className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 font-mono text-xs font-bold ${getRankBadgeClass(rank)}`}
                   >
                     {rank === 1 ? (
-                      <Crown className="w-4 h-4 text-amber-400" />
+                      <Crown className="w-4 h-4 text-warn" />
                     ) : (
                       <Medal
                         className={`w-4 h-4 ${
-                          rank === 2 ? "text-slate-300" : "text-orange-400"
+                          rank === 2 ? "text-ink-2" : "text-warn"
                         }`}
                       />
                     )}
                   </div>
-                  <div className="w-8 h-8 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-[11px] font-bold font-mono text-slate-200 shrink-0">
-                    {getInitials(player.username)}
-                  </div>
+                  <Portrait name={player.username} />
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <span className="font-mono text-sm font-bold text-white truncate">
+                      <span className="font-mono text-sm font-bold text-ink truncate">
                         {player.username}
                       </span>
                       {isSelf && (
-                        <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-[10px] font-semibold text-emerald-300">
+                        <span className="px-1.5 py-0.5 rounded-full bg-good/15 border border-good/35 text-[10px] font-semibold text-good">
                           {t("You")}
                         </span>
                       )}
                     </div>
                     {player.displayName !== player.username && (
-                      <p className="text-[11px] text-slate-400 truncate">
+                      <p className="text-[11px] text-ink-2 truncate">
                         {player.displayName}
                       </p>
                     )}
-                    <p className="text-[11px] text-slate-500 mt-0.5">
+                    <p className="text-[11px] text-ink-3 mt-0.5">
                       {t("{tables} tables • {hands} hands", {
                         tables: player.tablesJoined,
                         hands: player.handsPlayed,
@@ -442,22 +431,22 @@ export function MonthlyReportPanel({
           {Array.from({ length: 5 }).map((_, idx) => (
             <div
               key={idx}
-              className="rounded-2xl border border-slate-800 bg-[#121821] p-4 animate-pulse flex items-center justify-between gap-4"
+              className="rounded-2xl paper p-4 animate-pulse flex items-center justify-between gap-4"
             >
               <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-slate-800" />
+                <div className="w-8 h-8 rounded-lg bg-well" />
                 <div className="space-y-1.5">
-                  <div className="h-3.5 w-24 rounded bg-slate-800" />
-                  <div className="h-2.5 w-32 rounded bg-slate-800/80" />
+                  <div className="h-3.5 w-24 rounded bg-well" />
+                  <div className="h-2.5 w-32 rounded bg-well" />
                 </div>
               </div>
-              <div className="h-6 w-20 rounded-xl bg-slate-800" />
+              <div className="h-6 w-20 rounded-xl bg-well" />
             </div>
           ))}
         </div>
       ) : sortedRows.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-800 bg-[#121821] p-8 text-center space-y-3">
-          <p className="text-sm font-medium text-slate-300">
+        <div className="rounded-2xl paper p-8 text-center space-y-3">
+          <p className="text-sm font-medium text-ink-2">
             {onlyActive
               ? t("Nobody has played in this period.")
               : t("No report data yet.")}
@@ -466,7 +455,7 @@ export function MonthlyReportPanel({
             <button
               type="button"
               onClick={() => setOnlyActive(false)}
-              className="inline-flex items-center px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white cursor-pointer"
+              className="inline-flex items-center px-3.5 py-1.5 rounded-full bg-key hover:bg-key-2 text-xs font-semibold text-on-key cursor-pointer"
             >
               {t("Show all {n} members", { n: rows.length || 13 })}
             </button>
@@ -488,10 +477,10 @@ export function MonthlyReportPanel({
               return (
                 <div
                   key={r.userId}
-                  className={`rounded-2xl border p-3.5 space-y-2.5 transition bg-[#121821] ${
+                  className={`rounded-2xl border p-3.5 space-y-2.5 transition paper ${
                     isSelf
-                      ? "border-emerald-500/50 ring-1 ring-emerald-500/25"
-                      : "border-slate-800"
+                      ? "border-good/35 ring-1 ring-good/35"
+                      : "border-line"
                   } ${!active ? "opacity-65" : ""}`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -501,27 +490,25 @@ export function MonthlyReportPanel({
                       >
                         #{rank}
                       </span>
-                      <div className="w-8 h-8 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-[11px] font-bold font-mono text-slate-200 shrink-0">
-                        {getInitials(r.username)}
-                      </div>
+                      <Portrait name={r.username} />
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="font-mono text-sm font-bold text-white truncate">
+                          <span className="font-mono text-sm font-bold text-ink truncate">
                             {r.username}
                           </span>
                           {isSelf && (
-                            <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-[10px] font-semibold text-emerald-300">
+                            <span className="px-1.5 py-0.5 rounded-full bg-good/15 border border-good/35 text-[10px] font-semibold text-good">
                               {t("You")}
                             </span>
                           )}
                           {!active && (
-                            <span className="px-1.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[10px] text-slate-400">
+                            <span className="px-1.5 py-0.5 rounded-full bg-well border border-line text-[10px] text-ink-2">
                               {t("Not played")}
                             </span>
                           )}
                         </div>
                         {r.displayName !== r.username && (
-                          <span className="text-[11px] text-slate-400 block truncate">
+                          <span className="text-[11px] text-ink-2 block truncate">
                             {r.displayName}
                           </span>
                         )}
@@ -536,11 +523,11 @@ export function MonthlyReportPanel({
                   </div>
 
                   {/* Proportional PnL Bar */}
-                  <div className="w-full h-1.5 rounded-full bg-slate-800/80 overflow-hidden">
+                  <div className="w-full h-1.5 rounded-full bg-well overflow-hidden">
                     {barWidthPct > 0 && (
                       <div
                         className={`h-full rounded-full transition-all ${
-                          r.pnl > 0 ? "bg-emerald-500" : "bg-rose-500"
+                          r.pnl > 0 ? "bg-good" : "bg-danger"
                         }`}
                         style={{ width: `${barWidthPct}%` }}
                       />
@@ -548,22 +535,22 @@ export function MonthlyReportPanel({
                   </div>
 
                   {/* Compact Stat Strip */}
-                  <div className="grid grid-cols-3 gap-2 text-[11px] bg-[#0b0f14] rounded-xl p-2 border border-slate-800/80">
+                  <div className="grid grid-cols-3 gap-2 text-[11px] bg-well rounded-xl p-2 border border-line">
                     <div>
-                      <span className="text-slate-500 block">{t("Tables")}</span>
-                      <span className="font-mono font-semibold text-slate-200">
+                      <span className="text-ink-3 block">{t("Tables")}</span>
+                      <span className="font-mono font-semibold text-ink">
                         {r.tablesJoined}
                       </span>
                     </div>
                     <div>
-                      <span className="text-slate-500 block">{t("Hands")}</span>
-                      <span className="font-mono font-semibold text-slate-200">
+                      <span className="text-ink-3 block">{t("Hands")}</span>
+                      <span className="font-mono font-semibold text-ink">
                         {r.handsPlayed}
                       </span>
                     </div>
                     <div>
-                      <span className="text-slate-500 block">Buy-In</span>
-                      <span className="font-mono font-semibold text-slate-200">
+                      <span className="text-ink-3 block">Buy-In</span>
+                      <span className="font-mono font-semibold text-ink">
                         {r.totalBuyIn.toLocaleString()}
                       </span>
                     </div>
@@ -574,11 +561,11 @@ export function MonthlyReportPanel({
           </div>
 
           {/* Desktop Leaderboard Table */}
-          <div className="hidden sm:block rounded-2xl border border-slate-800 bg-[#121821] overflow-hidden">
+          <div className="hidden sm:block rounded-2xl paper overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
-                  <tr className="text-left text-slate-400 border-b border-slate-800 bg-[#0b0f14]/60">
+                  <tr className="text-left text-ink-2 border-b border-line bg-well">
                     <th className="px-4 py-3 w-16">{t("Rank")}</th>
                     <th className="px-3 py-3">{t("Member")}</th>
                     <th className="px-3 py-3 text-right">{t("Tables played")}</th>
@@ -601,10 +588,10 @@ export function MonthlyReportPanel({
                     return (
                       <tr
                         key={r.userId}
-                        className={`border-b border-slate-800/60 transition ${
+                        className={`border-b border-line transition ${
                           isSelf
-                            ? "bg-emerald-500/5 hover:bg-emerald-500/10"
-                            : "hover:bg-slate-800/25"
+                            ? "bg-good/15 hover:bg-good/25"
+                            : "hover:bg-well-2"
                         } ${!active ? "opacity-65" : ""}`}
                       >
                         <td className="px-4 py-3">
@@ -616,48 +603,46 @@ export function MonthlyReportPanel({
                         </td>
                         <td className="px-3 py-3">
                           <div className="flex items-center gap-2.5">
-                            <div className="w-7 h-7 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-[10px] font-bold font-mono text-slate-200 shrink-0">
-                              {getInitials(r.username)}
-                            </div>
+                            <Portrait name={r.username} />
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
-                                <span className="font-mono font-bold text-white">
+                                <span className="font-mono font-bold text-ink">
                                   {r.username}
                                 </span>
                                 {isSelf && (
-                                  <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-[10px] font-semibold text-emerald-300">
+                                  <span className="px-1.5 py-0.5 rounded-full bg-good/15 border border-good/35 text-[10px] font-semibold text-good">
                                     {t("You")}
                                   </span>
                                 )}
                                 {!active && (
-                                  <span className="px-1.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[10px] text-slate-400">
+                                  <span className="px-1.5 py-0.5 rounded-full bg-well border border-line text-[10px] text-ink-2">
                                     {t("Not played")}
                                   </span>
                                 )}
                               </div>
                               {r.displayName !== r.username && (
-                                <span className="text-[11px] text-slate-400 block">
+                                <span className="text-[11px] text-ink-2 block">
                                   {r.displayName}
                                 </span>
                               )}
                             </div>
                           </div>
                         </td>
-                        <td className="px-3 py-3 text-right font-mono text-slate-200">
+                        <td className="px-3 py-3 text-right font-mono text-ink">
                           {r.tablesJoined}
                         </td>
-                        <td className="px-3 py-3 text-right font-mono text-slate-200">
+                        <td className="px-3 py-3 text-right font-mono text-ink">
                           {r.handsPlayed}
                         </td>
-                        <td className="px-3 py-3 text-right font-mono text-slate-300">
+                        <td className="px-3 py-3 text-right font-mono text-ink-2">
                           {r.totalBuyIn.toLocaleString()}
                         </td>
                         <td className="px-3 py-3">
-                          <div className="w-full h-1.5 rounded-full bg-slate-800/80 overflow-hidden">
+                          <div className="w-full h-1.5 rounded-full bg-well overflow-hidden">
                             {barWidthPct > 0 && (
                               <div
                                 className={`h-full rounded-full transition-all ${
-                                  r.pnl > 0 ? "bg-emerald-500" : "bg-rose-500"
+                                  r.pnl > 0 ? "bg-good" : "bg-danger"
                                 }`}
                                 style={{ width: `${barWidthPct}%` }}
                               />
@@ -676,17 +661,17 @@ export function MonthlyReportPanel({
                   })}
                 </tbody>
                 <tfoot>
-                  <tr className="bg-[#0b0f14]/60 border-t border-slate-800 font-semibold text-slate-300">
+                  <tr className="bg-well border-t border-line font-semibold text-ink-2">
                     <td className="px-4 py-3" colSpan={2}>
                       {t("Total ({n} members)", { n: sortedRows.length })}
                     </td>
-                    <td className="px-3 py-3 text-right font-mono text-white">
+                    <td className="px-3 py-3 text-right font-mono text-ink">
                       {displayedTotals.tablesJoined.toLocaleString()}
                     </td>
-                    <td className="px-3 py-3 text-right font-mono text-emerald-400">
+                    <td className="px-3 py-3 text-right font-mono text-good">
                       {displayedTotals.handsPlayed.toLocaleString()}
                     </td>
-                    <td className="px-3 py-3 text-right font-mono text-white">
+                    <td className="px-3 py-3 text-right font-mono text-ink">
                       {displayedTotals.totalBuyIn.toLocaleString()}
                     </td>
                     <td className="px-3 py-3" />
@@ -707,19 +692,19 @@ export function MonthlyReportPanel({
 
       {/* Monthly Minimal Settlement Transfers */}
       {!loading && transfers.length > 0 && (
-        <div className="rounded-2xl border border-slate-800 bg-[#121821] p-4 sm:p-5 space-y-3">
+        <div className="rounded-2xl paper p-4 sm:p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0">
-                <ArrowRightLeft className="w-4 h-4 text-amber-400" />
+              <div className="w-8 h-8 rounded-xl bg-warn/12 border border-warn/35 flex items-center justify-center shrink-0">
+                <ArrowRightLeft className="w-4 h-4 text-warn" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-white">
+                <h3 className="text-lg font-normal leading-tight text-ink">
                   {t("Settlement for {period}: suggested transfers", {
                     period: month === "all" ? t("all time") : t("month {month}", { month }),
                   })}
                 </h3>
-                <p className="text-[11px] text-slate-400">
+                <p className="text-[11px] text-ink-2">
                   {t("Only {n} transfers needed to settle everything", { n: transfers.length })}
                 </p>
               </div>
@@ -728,11 +713,11 @@ export function MonthlyReportPanel({
             <button
               type="button"
               onClick={handleCopySettlement}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 cursor-pointer transition"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-well hover:bg-well-2 border border-line text-xs font-semibold text-ink cursor-pointer transition"
             >
               {copiedSettle ? (
                 <>
-                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                  <Check className="w-3.5 h-3.5 text-good" />
                   <span>{t("Copied")}</span>
                 </>
               ) : (
@@ -748,18 +733,18 @@ export function MonthlyReportPanel({
             {transfers.map((t, idx) => (
               <div
                 key={`${t.fromUserId}-${t.toUserId}-${idx}`}
-                className="flex items-center justify-between gap-2 rounded-xl bg-[#0b0f14] border border-slate-800 px-3 py-2.5 text-xs"
+                className="flex items-center justify-between gap-2 rounded-xl bg-well border border-line px-3 py-2.5 text-xs"
               >
                 <div className="flex items-center gap-1.5 min-w-0 truncate">
-                  <span className="font-mono font-bold text-rose-400 truncate">
+                  <span className="font-mono font-bold text-bad truncate">
                     {t.fromDisplayName}
                   </span>
-                  <ArrowRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                  <span className="font-mono font-bold text-emerald-400 truncate">
+                  <ArrowRight className="w-3.5 h-3.5 text-ink-3 shrink-0" />
+                  <span className="font-mono font-bold text-good truncate">
                     {t.toDisplayName}
                   </span>
                 </div>
-                <span className="font-mono font-bold text-amber-300 shrink-0">
+                <span className="font-mono font-bold text-warn shrink-0">
                   {t.amount.toLocaleString()}
                 </span>
               </div>

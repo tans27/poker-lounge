@@ -13,6 +13,8 @@ interface PlayingCardProps {
   dealOffset?: { x: number; y: number; rotate?: number };
   flipOnMount?: boolean;
   highlight?: boolean;
+  /** Not part of the winning hand. */
+  dimmed?: boolean;
 }
 
 // 5:7 ratio everywhere. The table sets --card-xs / --card-md / --card-hero.
@@ -43,6 +45,7 @@ export function PlayingCard({
   dealOffset,
   flipOnMount = false,
   highlight = false,
+  dimmed = false,
 }: PlayingCardProps) {
   const sizeClass = SIZE_CLASSES[size];
   const radiusClass = RADIUS_CLASSES[size];
@@ -90,7 +93,7 @@ export function PlayingCard({
       >
         {/* Front Face */}
         <div
-          className={`card-3d-face overflow-hidden ${radiusClass} bg-slate-50 border border-slate-300 shadow-lg flex flex-col justify-between ${
+          className={`card-3d-face card-3d-front overflow-hidden ${radiusClass} bg-slate-50 border border-slate-300 shadow-lg flex flex-col justify-between ${
             isCompact ? "p-0.5 sm:p-1" : "p-1 sm:p-1.5"
           } font-bold ${colorClass} ${
             ghost ? "opacity-70 ring-2 ring-amber-400/60 border-dashed" : ""
@@ -105,16 +108,13 @@ export function PlayingCard({
           >
             {suitStr}
           </div>
+          {dimmed && <div className="absolute inset-0 bg-black/50" />}
         </div>
 
         {/* Back Face */}
         <div
-          className={`card-3d-face card-3d-back ${radiusClass} card-back-pattern border border-slate-400/40 shadow-md flex items-center justify-center`}
-        >
-          <div className="w-3/4 h-3/4 rounded border border-sky-400/25 flex items-center justify-center">
-            <div className="w-1.5 h-1.5 rotate-45 bg-sky-300/35" />
-          </div>
-        </div>
+          className={`card-3d-face card-3d-back ${radiusClass} card-back-pattern shadow-md`}
+        />
       </div>
     </div>
   );

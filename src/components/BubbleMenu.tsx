@@ -57,7 +57,7 @@ export function BubbleMenu(props: BubbleMenuProps) {
       {open && (
         <div
           id="table-bubble-menu"
-          className="absolute right-0 bottom-full mb-2 z-50 w-[min(300px,calc(100vw-16px))] max-h-[65dvh] overflow-y-auto rounded-2xl border border-slate-700 bg-[#121821] p-2 shadow-2xl grid grid-cols-2 gap-1.5"
+          className="absolute right-0 bottom-full mb-2 z-50 w-[min(300px,calc(100vw-16px))] max-h-[calc(100dvh-130px-env(safe-area-inset-top)-env(safe-area-inset-bottom))] overflow-y-auto rounded-2xl paper p-2 grid grid-cols-2 gap-1.5 short:w-[min(600px,calc(100vw-16px))] short:grid-cols-4"
         >
           <MenuItem
             icon={<MessageSquare className={ICON} />}
@@ -114,7 +114,7 @@ export function BubbleMenu(props: BubbleMenuProps) {
             </>
           )}
 
-          <div className="col-span-2 h-px my-0.5 bg-slate-700/70" />
+          <div className="col-span-2 short:col-span-4 h-px my-0.5 bg-well-2" />
 
           <DisplaySettings {...props} />
           <div className="col-span-2">
@@ -133,11 +133,11 @@ export function BubbleMenu(props: BubbleMenuProps) {
         aria-expanded={open}
         aria-controls="table-bubble-menu"
         aria-label={open ? t("Close table menu") : t("Open table menu")}
-        className="relative w-[52px] h-[52px] rounded-full bg-slate-800 border border-slate-600 text-slate-100 shadow-xl flex items-center justify-center cursor-pointer active:scale-95 transition"
+        className="relative w-[52px] h-[52px] rounded-full bg-well border border-line text-ink flex items-center justify-center cursor-pointer active:scale-95 transition"
       >
         {open ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
         {!open && attention > 0 && (
-          <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-amber-500 text-slate-950 text-[10px] font-bold flex items-center justify-center">
+          <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-chip text-chip-ink text-[10px] font-bold flex items-center justify-center">
             {attention > 9 ? "9+" : attention}
           </span>
         )}

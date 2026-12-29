@@ -21,7 +21,7 @@ export function ConfirmButton({
       type="button"
       onClick={press}
       title={title}
-      className={`${className} ${asking ? "bg-rose-600! text-white! font-bold" : ""}`}
+      className={`${className} ${asking ? "bg-bad/15 text-white! font-bold" : ""}`}
     >
       {asking ? <span className="text-xs whitespace-nowrap">{t("Sure?")}</span> : children}
     </button>

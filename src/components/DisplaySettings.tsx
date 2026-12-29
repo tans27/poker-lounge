@@ -33,20 +33,20 @@ export function MenuItem({
       type="button"
       onClick={confirm ? press : onClick}
       aria-pressed={pressed}
-      className={`w-full min-h-[44px] flex items-center gap-2 px-2.5 rounded-lg border text-left text-xs font-semibold cursor-pointer active:scale-[0.98] transition ${
+      className={`w-full min-h-[44px] flex items-center gap-2 px-2.5 rounded-full border text-left text-xs font-semibold cursor-pointer active:scale-[0.98] transition ${
         asking
-          ? "bg-rose-600 border-rose-500 text-white"
+          ? "bg-danger border-bad/35 text-white"
           : pressed
-          ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300"
+          ? "bg-good/15 border-good/35 text-good"
           : danger
-            ? "bg-slate-800 border-slate-700 text-rose-300"
-            : "bg-slate-800 border-slate-700 text-slate-200"
+            ? "bg-well border-line text-bad"
+            : "bg-well border-line text-ink"
       }`}
     >
       <span className="shrink-0">{icon}</span>
       <span className="flex-1 min-w-0">{asking ? t("Sure?") : label}</span>
       {badge > 0 && (
-        <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-slate-950 text-[10px] font-bold flex items-center justify-center">
+        <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-chip text-chip-ink text-[10px] font-bold flex items-center justify-center">
           {badge}
         </span>
       )}
@@ -113,12 +113,12 @@ export function SettingsMenu(props: DisplaySettingsProps) {
         aria-expanded={open}
         aria-label={t("Display settings")}
         title={t("Display settings")}
-        className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+        className="p-2 rounded-full bg-well hover:bg-well-2 text-ink-2 cursor-pointer"
       >
         <Settings className="w-4 h-4" />
       </button>
       {open && (
-        <div className="absolute right-0 top-full mt-2 z-50 w-[300px] rounded-2xl border border-slate-700 bg-[#121821] p-2 shadow-2xl grid grid-cols-2 gap-1.5">
+        <div className="absolute right-0 top-full mt-2 z-50 w-[300px] rounded-2xl paper p-2 grid grid-cols-2 gap-1.5">
           <DisplaySettings {...props} />
         </div>
       )}

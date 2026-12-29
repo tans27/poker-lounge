@@ -11,9 +11,9 @@ export function LanguageToggleButton() {
       onClick={toggleLang}
       title={label}
       aria-label={label}
-      className="shrink-0 flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition cursor-pointer"
+      className="shrink-0 flex items-center justify-center gap-1 px-2 py-1.5 rounded-full bg-well hover:bg-well-2 text-xs font-semibold text-ink transition cursor-pointer"
     >
-      <Languages className="w-3.5 h-3.5 text-emerald-400" />
+      <Languages className="w-3.5 h-3.5 text-good" />
       {lang.toUpperCase()}
     </button>
   );

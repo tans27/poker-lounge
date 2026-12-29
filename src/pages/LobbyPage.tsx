@@ -32,8 +32,11 @@ import { formatChips, formatNetChips, formatStakesLabel } from "../lib/format.ts
 import { InstallPwaButton } from "../components/InstallPwaButton.tsx";
 import { MonthlyReportPanel } from "../components/MonthlyReportPanel.tsx";
 import { LanguageToggleButton } from "../components/LanguageToggleButton.tsx";
+import { Cover } from "../components/Cover.tsx";
 import { ThemeToggleButton } from "../components/ThemeToggleButton.tsx";
 import { useLang } from "../contexts/LanguageContext.tsx";
+
+const TABLES_REFRESH_MS = 10_000;
 
 const STAKE_PRESETS = [
   { label: "1/2", sb: 1, bb: 2, min: 40, max: 200 },
@@ -49,15 +52,15 @@ const TABLE_STATUS_BADGE: Record<
 > = {
   active: {
     label: "Active",
-    className: "bg-emerald-500/15 border-emerald-500/35 text-emerald-300",
+    className: "bg-good/15 border-good/35 text-good",
   },
   idle: {
     label: "Idle",
-    className: "bg-amber-500/15 border-amber-500/35 text-amber-300",
+    className: "bg-warn/12 border-warn/35 text-warn",
   },
   inactive: {
     label: "Inactive",
-    className: "bg-slate-800 border-slate-700 text-slate-400",
+    className: "bg-well border-line text-ink-2",
   },
 };
 
@@ -183,6 +186,28 @@ export function LobbyPage() {
     loadTablesAndHistory();
   }, [loadTablesAndHistory]);
 
+  // Keep the table list fresh, but only while someone is looking at it
+  useEffect(() => {
+    if (!user) return;
+    let stopped = false;
+    const refresh = async () => {
+      if (document.hidden) return;
+      try {
+        const res = await apiFetch<{ tables: ActiveTableSummary[] }>("/api/tables", user.token);
+        if (!stopped) setTables(res.tables);
+      } catch {
+        // Keep the last list; the next refresh tries again
+      }
+    };
+    const id = window.setInterval(refresh, TABLES_REFRESH_MS);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      stopped = true;
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [user]);
+
   useEffect(() => {
     loadMonthlyReport();
   }, [loadMonthlyReport]);
@@ -224,19 +249,19 @@ export function LobbyPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#0b0f14] text-slate-100 flex flex-col">
+    <div className="min-h-dvh bg-ground felt-ground text-ink flex flex-col">
       {/* Top Navbar */}
-      <header className="sticky top-0 z-30 min-h-14 sm:min-h-16 pt-[env(safe-area-inset-top)] border-b border-slate-800 bg-[#121821] px-3 sm:px-6 py-2 flex items-center justify-between gap-2">
+      <header className="min-h-14 sm:min-h-16 pt-[env(safe-area-inset-top)] px-3 sm:px-6 py-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-          <div className="h-9 w-9 shrink-0 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+          <div className="h-9 w-9 shrink-0 rounded-xl bg-good/15 border border-good/35 flex items-center justify-center text-good">
             <Spade className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <span className="max-[440px]:hidden font-bold text-sm sm:text-base tracking-tight text-white truncate">
+            <span className="max-[440px]:hidden font-display text-xl sm:text-2xl text-ink truncate">
               PokerLounge
             </span>
             {user.isDev && (
-              <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 font-semibold">
+              <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded-full bg-warn/12 border border-warn/35 text-warn font-semibold">
                 Dev
               </span>
             )}
@@ -260,15 +285,15 @@ export function LobbyPage() {
               setResetSuccess(null);
               setProfileOpen(true);
             }}
-            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-xs font-medium text-slate-200 cursor-pointer"
+            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-well hover:bg-well-2 text-xs font-medium text-ink cursor-pointer"
           >
-            <UserCog className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <UserCog className="w-3.5 h-3.5 text-good shrink-0" />
             <span className="max-w-[92px] sm:max-w-[160px] truncate">{user.displayName}</span>
           </button>
           <button
             type="button"
             onClick={() => signOut()}
-            className="p-2 rounded-xl bg-slate-800/80 hover:bg-rose-950/60 text-slate-300 hover:text-rose-300 cursor-pointer"
+            className="p-2 rounded-full bg-well hover:bg-bad/15 text-ink-2 hover:text-bad cursor-pointer"
             title={t("Sign Out")}
           >
             <LogOut className="w-4 h-4" />
@@ -279,9 +304,9 @@ export function LobbyPage() {
       {/* Main Content */}
       <main className="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-4 sm:space-y-5">
           {user.mustChangePassword && !dismissPwBanner && (
-            <div className="rounded-2xl bg-amber-500/10 border border-amber-500/35 px-4 py-3 text-xs flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex items-center gap-2.5 text-amber-200 min-w-0">
-                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+            <div className="rounded-2xl bg-warn/12 border border-warn/35 px-4 py-3 text-xs flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5 text-warn min-w-0">
+                <AlertTriangle className="w-4 h-4 text-warn shrink-0" />
                 <span>
                   {t(
                     "You are using the default password ({password}). Set a new one to protect your account!",
@@ -303,14 +328,14 @@ export function LobbyPage() {
                     setResetSuccess(null);
                     setProfileOpen(true);
                   }}
-                  className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer transition"
+                  className="px-3 py-1.5 rounded-full bg-chip hover:bg-chip-2 text-chip-ink font-bold text-xs cursor-pointer transition"
                 >
                   {t("Change password now")}
                 </button>
                 <button
                   type="button"
                   onClick={() => setDismissPwBanner(true)}
-                  className="px-2 py-1 rounded-lg text-amber-300/80 hover:text-amber-200 hover:bg-amber-500/10 cursor-pointer"
+                  className="px-2 py-1 rounded-full text-warn hover:text-warn hover:bg-warn/12 cursor-pointer"
                   aria-label={t("Dismiss")}
                 >
                   ✕
@@ -320,7 +345,7 @@ export function LobbyPage() {
           )}
 
           {errorMsg && (
-            <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 px-4 py-2.5 text-xs text-rose-300 flex justify-between items-center">
+            <div className="rounded-xl bg-bad/15 border border-bad/35 px-4 py-2.5 text-xs text-bad flex justify-between items-center">
               <span>{ts(errorMsg)}</span>
               <button type="button" onClick={() => setErrorMsg(null)} className="underline cursor-pointer">
                 {t("Dismiss")}
@@ -334,10 +359,10 @@ export function LobbyPage() {
               <button
                 type="button"
                 onClick={() => setMainTab("tables")}
-                className={`shrink-0 px-2.5 sm:px-3.5 py-2 rounded-xl text-[11px] sm:text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+                className={`shrink-0 px-2.5 sm:px-3.5 py-2 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap transition cursor-pointer ${
                   mainTab === "tables"
-                    ? "bg-slate-800 text-white"
-                    : "text-slate-400 hover:text-slate-200"
+                    ? "bg-key text-on-key"
+                    : "bg-well text-ink-2 hover:text-ink"
                 }`}
               >
                 <span className="sm:hidden">{t("Tables ({n})", { n: tables.length })}</span>
@@ -346,10 +371,10 @@ export function LobbyPage() {
               <button
                 type="button"
                 onClick={() => setMainTab("history")}
-                className={`shrink-0 flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl text-[11px] sm:text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+                className={`shrink-0 flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap transition cursor-pointer ${
                   mainTab === "history"
-                    ? "bg-slate-800 text-white"
-                    : "text-slate-400 hover:text-slate-200"
+                    ? "bg-key text-on-key"
+                    : "bg-well text-ink-2 hover:text-ink"
                 }`}
               >
                 <History className="w-3.5 h-3.5 shrink-0" />
@@ -359,13 +384,13 @@ export function LobbyPage() {
               <button
                 type="button"
                 onClick={() => setMainTab("report")}
-                className={`shrink-0 flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl text-[11px] sm:text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+                className={`shrink-0 flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap transition cursor-pointer ${
                   mainTab === "report"
-                    ? "bg-slate-800 text-white"
-                    : "text-slate-400 hover:text-slate-200"
+                    ? "bg-key text-on-key"
+                    : "bg-well text-ink-2 hover:text-ink"
                 }`}
               >
-                <BarChart3 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <BarChart3 className="w-3.5 h-3.5 shrink-0" />
                 <span className="sm:hidden">{t("Report")}</span>
                 <span className="hidden sm:inline">{t("Monthly Report ({n})", { n: reportRows.length || 13 })}</span>
               </button>
@@ -374,7 +399,7 @@ export function LobbyPage() {
             <button
               type="button"
               onClick={openCreateTableWithDefaults}
-              className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-lg shadow-emerald-950/50 transition cursor-pointer"
+              className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-key hover:bg-key-2 text-on-key text-xs font-bold transition cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               {t("Create Table")}
@@ -385,15 +410,15 @@ export function LobbyPage() {
           {mainTab === "tables" && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {tables.length === 0 ? (
-                <div className="md:col-span-2 rounded-2xl border border-dashed border-slate-800 bg-[#121821]/50 p-10 text-center space-y-3">
-                  <p className="text-sm text-slate-300 font-medium">{t("No active tables right now")}</p>
-                  <p className="text-xs text-slate-500">
+                <div className="md:col-span-2 rounded-2xl paper p-10 text-center space-y-3">
+                  <p className="text-sm text-ink-2 font-medium">{t("No active tables right now")}</p>
+                  <p className="text-xs text-ink-3">
                     {t("Start a new table with your custom SB / BB / Ante and invite your friends!")}
                   </p>
                   <button
                     type="button"
                     onClick={openCreateTableWithDefaults}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-key hover:bg-key-2 text-xs font-semibold text-on-key cursor-pointer"
                   >
                     <Plus className="w-4 h-4" /> {t("Create First Table")}
                   </button>
@@ -404,28 +429,29 @@ export function LobbyPage() {
                   return (
                     <div
                       key={tbl.id}
-                      className="rounded-2xl border border-slate-800 bg-[#121821] p-4 flex flex-col justify-between gap-4 hover:border-slate-700 transition"
+                      className="rounded-2xl paper p-4 flex flex-col justify-between gap-4 transition"
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <h3 className="text-sm font-bold text-white">{tbl.name}</h3>
+                      <div className="flex items-start justify-between gap-3">
+                        <Cover id={tbl.id} />
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-x-2 gap-y-1 flex-wrap">
+                            <h3 className="text-xl font-normal leading-tight text-ink">{tbl.name}</h3>
                             <span
                               className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold ${badge.className}`}
                             >
                               {t(badge.label)}
                             </span>
-                            {tbl.hasPassword && <Lock className="w-3.5 h-3.5 text-amber-400" />}
+                            {tbl.hasPassword && <Lock className="w-3.5 h-3.5 text-warn" />}
                           </div>
-                          <p className="text-xs text-slate-400 mt-0.5">{t("Host: {name}", { name: tbl.hostName })}</p>
+                          <p className="text-xs text-ink-2 mt-0.5">{t("Host: {name}", { name: tbl.hostName })}</p>
                         </div>
-                        <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-xs font-mono font-semibold text-emerald-300 shrink-0">
+                        <span className="font-display text-xl leading-tight text-ink shrink-0">
                           {formatStakesLabel(tbl.smallBlind, tbl.bigBlind, tbl.ante, tbl.anteType)}
                         </span>
                       </div>
 
-                      <div className="flex items-center justify-between pt-2 border-t border-slate-800/80">
-                        <span className="flex items-center gap-1.5 text-xs text-slate-400">
+                      <div className="flex items-center justify-between pt-2 border-t border-line">
+                        <span className="flex items-center gap-1.5 text-xs text-ink-2">
                           <Users className="w-3.5 h-3.5" />
                           {t("{online} online • {seated}/{max} seated", {
                             online: tbl.connectedCount ?? 0,
@@ -443,11 +469,11 @@ export function LobbyPage() {
                             setCopiedId(tbl.id);
                             setTimeout(() => setCopiedId(null), 1500);
                           }}
-                          className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+                          className="p-2 rounded-full bg-well hover:bg-well-2 text-ink-2 cursor-pointer"
                           title={t("Copy invite link")}
                         >
                           {copiedId === tbl.id ? (
-                            <Check className="w-3.5 h-3.5 text-emerald-400" />
+                            <Check className="w-3.5 h-3.5 text-good" />
                           ) : (
                             <Copy className="w-3.5 h-3.5" />
                           )}
@@ -455,7 +481,7 @@ export function LobbyPage() {
                         <button
                           type="button"
                           onClick={() => navigate(`/table/${tbl.id}`)}
-                          className="flex items-center whitespace-nowrap gap-1 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white cursor-pointer"
+                          className="flex items-center whitespace-nowrap gap-1 px-3.5 py-1.5 rounded-full bg-key hover:bg-key-2 text-xs font-semibold text-on-key cursor-pointer"
                         >
                           {t("Join")} <ArrowRight className="w-3.5 h-3.5" />
                         </button>
@@ -472,11 +498,11 @@ export function LobbyPage() {
           {mainTab === "history" && (
             <div className="space-y-3">
               {historyTables.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-slate-800 bg-[#121821]/50 p-10 text-center space-y-2">
-                  <p className="text-sm text-slate-300 font-medium">
+                <div className="rounded-2xl paper p-10 text-center space-y-2">
+                  <p className="text-sm text-ink-2 font-medium">
                     {t("You have not joined any table yet")}
                   </p>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-ink-3">
                     {t("Tables you create or play at will show up here with their hands.")}
                   </p>
                 </div>
@@ -494,19 +520,20 @@ export function LobbyPage() {
                   return (
                     <div
                       key={item.tableId}
-                      className="rounded-2xl border border-slate-800 bg-[#121821] p-4 flex flex-col gap-3"
+                      className="rounded-2xl paper p-4 flex flex-col gap-3"
                     >
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div>
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <h3 className="text-sm font-bold text-white">{item.tableName}</h3>
+                      <div className="flex items-start justify-between gap-3">
+                        <Cover id={item.tableId} />
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-x-2 gap-y-1 flex-wrap">
+                            <h3 className="text-xl font-normal leading-tight text-ink">{item.tableName}</h3>
                             <span
                               className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold ${badge.className}`}
                             >
                               {t(badge.label)}
                             </span>
                           </div>
-                          <p className="text-xs text-slate-400 mt-0.5">
+                          <p className="text-xs text-ink-2 mt-0.5">
                             {t("Host: {name} • Last active: {time}", {
                               name: item.hostName,
                               time: new Date(item.lastActivityAt).toLocaleString(
@@ -515,7 +542,7 @@ export function LobbyPage() {
                             })}
                           </p>
                         </div>
-                        <span className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs font-mono text-emerald-300">
+                        <span className="font-display text-xl leading-tight text-ink shrink-0">
                           {formatStakesLabel(
                             item.smallBlind,
                             item.bigBlind,
@@ -525,36 +552,36 @@ export function LobbyPage() {
                         </span>
                       </div>
 
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs bg-[#0b0f14] rounded-xl p-2.5 border border-slate-800/80">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs bg-well rounded-xl p-2.5 border border-line">
                         <div>
-                          <span className="text-slate-500 block text-[10px]">Buy-In</span>
-                          <span className="font-mono font-semibold text-slate-200">
+                          <span className="text-ink-3 block text-[10px]">Buy-In</span>
+                          <span className="font-mono font-semibold text-ink">
                             {formatChips(item.totalBuyIn, item.bigBlind, false)}
                           </span>
                         </div>
                         <div>
-                          <span className="text-slate-500 block text-[10px]">{t("Net")}</span>
+                          <span className="text-ink-3 block text-[10px]">{t("Net")}</span>
                           <span
                             className={`font-mono font-bold ${
                               item.netChips > 0
-                                ? "text-emerald-400"
+                                ? "text-good"
                                 : item.netChips < 0
-                                  ? "text-rose-400"
-                                  : "text-slate-300"
+                                  ? "text-bad"
+                                  : "text-ink-2"
                             }`}
                           >
                             {formatNetChips(item.netChips, item.bigBlind, false)}
                           </span>
                         </div>
                         <div>
-                          <span className="text-slate-500 block text-[10px]">{t("Hands")}</span>
-                          <span className="font-mono font-semibold text-slate-200">
+                          <span className="text-ink-3 block text-[10px]">{t("Hands")}</span>
+                          <span className="font-mono font-semibold text-ink">
                             {item.handsPlayed}
                           </span>
                         </div>
                         <div>
-                          <span className="text-slate-500 block text-[10px]">VPIP / PFR</span>
-                          <span className="font-mono text-slate-300">
+                          <span className="text-ink-3 block text-[10px]">VPIP / PFR</span>
+                          <span className="font-mono text-ink-2">
                             {vpipPct}% / {pfrPct}%
                           </span>
                         </div>
@@ -564,18 +591,18 @@ export function LobbyPage() {
                         <button
                           type="button"
                           onClick={() => openTableHands(item)}
-                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 cursor-pointer"
+                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-well hover:bg-well-2 text-xs font-semibold text-ink cursor-pointer"
                         >
-                          <ScrollText className="w-3.5 h-3.5 text-sky-400" />
+                          <ScrollText className="w-3.5 h-3.5 text-link" />
                           {t("View hands")}
                         </button>
                         <button
                           type="button"
                           onClick={() => navigate(`/table/${item.tableId}`)}
-                          className={`flex items-center gap-1 px-3.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${
+                          className={`flex items-center gap-1 px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer ${
                             item.status === "inactive"
-                              ? "bg-slate-800 hover:bg-slate-700 text-amber-300"
-                              : "bg-emerald-600 hover:bg-emerald-500 text-white"
+                              ? "bg-well hover:bg-well-2 text-warn"
+                              : "bg-key hover:bg-key-2 text-on-key"
                           }`}
                         >
                           {item.status === "inactive" ? t("View table (read-only)") : t("Join")}
@@ -607,38 +634,38 @@ export function LobbyPage() {
       {createTableOpen && (
         <div
           onClick={() => setCreateTableOpen(false)}
-          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#061d15]/75 flex items-center justify-center p-4"
         >
           <form
             onClick={(e) => e.stopPropagation()}
             onSubmit={handleCreateTable}
-            className="w-full max-w-lg rounded-2xl border border-slate-800 bg-[#121821] p-6 space-y-4 max-h-[90vh] overflow-y-auto shadow-2xl"
+            className="w-full max-w-lg rounded-2xl paper p-6 space-y-4 max-h-[90dvh] overflow-y-auto"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-white">{t("Create Poker Table")}</h3>
+              <h3 className="text-xl font-normal leading-tight text-ink">{t("Create Poker Table")}</h3>
               <button
                 type="button"
                 onClick={() => setCreateTableOpen(false)}
-                className="w-9 h-9 flex items-center justify-center rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
+                className="w-9 h-9 flex items-center justify-center rounded-full hover:bg-well-2 text-ink-2 hover:text-ink cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
             <div>
-              <label className="block text-xs text-slate-300 mb-1">{t("Table Name")}</label>
+              <label className="block text-xs text-ink-2 mb-1">{t("Table Name")}</label>
               <input
                 type="text"
                 required
                 value={tblName}
                 onChange={(e) => setTblName(e.target.value)}
-                className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2.5 text-base sm:text-sm text-white"
+                className="w-full rounded-xl bg-well border border-line px-3 py-2.5 text-base sm:text-sm text-ink"
               />
             </div>
 
             {/* Quick Stake Presets */}
             <div>
-              <label className="block text-xs text-slate-400 mb-1.5">{t("Quick Presets (SB/BB)")}</label>
+              <label className="block text-xs text-ink-2 mb-1.5">{t("Quick Presets (SB/BB)")}</label>
               <div className="flex flex-wrap gap-1.5">
                 {STAKE_PRESETS.map((p) => (
                   <button
@@ -650,7 +677,7 @@ export function LobbyPage() {
                       setTblMinBuyIn(String(p.min));
                       setTblMaxBuyIn(String(p.max));
                     }}
-                    className="min-h-[36px] px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-mono font-semibold text-emerald-300 cursor-pointer"
+                    className="min-h-[36px] px-3 py-1 rounded-full bg-well hover:bg-well-2 active:scale-95 text-xs font-mono font-semibold text-good cursor-pointer"
                   >
                     {p.label}
                   </button>
@@ -660,7 +687,7 @@ export function LobbyPage() {
 
             <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
               <div>
-                <label className="block text-xs text-slate-300 mb-1">Small Blind</label>
+                <label className="block text-xs text-ink-2 mb-1">Small Blind</label>
                 <input
                   type="number"
                   inputMode="numeric"
@@ -668,11 +695,11 @@ export function LobbyPage() {
                   required
                   value={tblSb}
                   onChange={(e) => setTblSb(e.target.value)}
-                  className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2.5 text-base sm:text-sm text-white font-mono"
+                  className="w-full rounded-xl bg-well border border-line px-3 py-2.5 text-base sm:text-sm text-ink font-mono"
                 />
               </div>
               <div>
-                <label className="block text-xs text-slate-300 mb-1">Big Blind</label>
+                <label className="block text-xs text-ink-2 mb-1">Big Blind</label>
                 <input
                   type="number"
                   inputMode="numeric"
@@ -680,28 +707,28 @@ export function LobbyPage() {
                   required
                   value={tblBb}
                   onChange={(e) => setTblBb(e.target.value)}
-                  className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2.5 text-base sm:text-sm text-white font-mono"
+                  className="w-full rounded-xl bg-well border border-line px-3 py-2.5 text-base sm:text-sm text-ink font-mono"
                 />
               </div>
               <div>
-                <label className="block text-xs text-slate-300 mb-1">{t("Ante (0 = none)")}</label>
+                <label className="block text-xs text-ink-2 mb-1">{t("Ante (0 = none)")}</label>
                 <input
                   type="number"
                   inputMode="numeric"
                   min={0}
                   value={tblAnte}
                   onChange={(e) => setTblAnte(e.target.value)}
-                  className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2.5 text-base sm:text-sm text-white font-mono"
+                  className="w-full rounded-xl bg-well border border-line px-3 py-2.5 text-base sm:text-sm text-ink font-mono"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs text-slate-300 mb-1">{t("Ante Mode")}</label>
+              <label className="block text-xs text-ink-2 mb-1">{t("Ante Mode")}</label>
               <select
                 value={Number(tblAnte) > 0 && tblAnteType === "none" ? "classic" : tblAnteType}
                 onChange={(e) => setTblAnteType(e.target.value as AnteType)}
-                className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2.5 text-base sm:text-sm text-white"
+                className="w-full rounded-xl bg-well border border-line px-3 py-2.5 text-base sm:text-sm text-ink"
               >
                 <option value="none">{t("No Ante")}</option>
                 <option value="classic">{t("Classic Ante (each player posts)")}</option>
@@ -711,29 +738,29 @@ export function LobbyPage() {
 
             <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
               <div>
-                <label className="block text-xs text-slate-300 mb-1">{t("Min Buy-In")}</label>
+                <label className="block text-xs text-ink-2 mb-1">{t("Min Buy-In")}</label>
                 <input
                   type="number"
                   inputMode="numeric"
                   min={1}
                   value={tblMinBuyIn}
                   onChange={(e) => setTblMinBuyIn(e.target.value)}
-                  className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2.5 text-base sm:text-sm text-white font-mono"
+                  className="w-full rounded-xl bg-well border border-line px-3 py-2.5 text-base sm:text-sm text-ink font-mono"
                 />
               </div>
               <div>
-                <label className="block text-xs text-slate-300 mb-1">{t("Max Buy-In")}</label>
+                <label className="block text-xs text-ink-2 mb-1">{t("Max Buy-In")}</label>
                 <input
                   type="number"
                   inputMode="numeric"
                   min={1}
                   value={tblMaxBuyIn}
                   onChange={(e) => setTblMaxBuyIn(e.target.value)}
-                  className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2.5 text-base sm:text-sm text-white font-mono"
+                  className="w-full rounded-xl bg-well border border-line px-3 py-2.5 text-base sm:text-sm text-ink font-mono"
                 />
               </div>
               <div>
-                <label className="block text-xs text-slate-300 mb-1">{t("Seats (2–10)")}</label>
+                <label className="block text-xs text-ink-2 mb-1">{t("Seats (2–10)")}</label>
                 <input
                   type="number"
                   inputMode="numeric"
@@ -741,14 +768,14 @@ export function LobbyPage() {
                   max={10}
                   value={tblMaxSeats}
                   onChange={(e) => setTblMaxSeats(e.target.value)}
-                  className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2.5 text-base sm:text-sm text-white font-mono"
+                  className="w-full rounded-xl bg-well border border-line px-3 py-2.5 text-base sm:text-sm text-ink font-mono"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs text-slate-300 mb-1">{t("Turn Timer (s)")}</label>
+                <label className="block text-xs text-ink-2 mb-1">{t("Turn Timer (s)")}</label>
                 <input
                   type="number"
                   inputMode="numeric"
@@ -756,11 +783,11 @@ export function LobbyPage() {
                   max={120}
                   value={tblTimer}
                   onChange={(e) => setTblTimer(e.target.value)}
-                  className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2.5 text-base sm:text-sm text-white font-mono"
+                  className="w-full rounded-xl bg-well border border-line px-3 py-2.5 text-base sm:text-sm text-ink font-mono"
                 />
               </div>
               <div>
-                <label className="block text-xs text-slate-300 mb-1">{t("Time Bank (s)")}</label>
+                <label className="block text-xs text-ink-2 mb-1">{t("Time Bank (s)")}</label>
                 <input
                   type="number"
                   inputMode="numeric"
@@ -768,13 +795,13 @@ export function LobbyPage() {
                   max={300}
                   value={tblBank}
                   onChange={(e) => setTblBank(e.target.value)}
-                  className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2.5 text-base sm:text-sm text-white font-mono"
+                  className="w-full rounded-xl bg-well border border-line px-3 py-2.5 text-base sm:text-sm text-ink font-mono"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs text-slate-300 mb-1">
+              <label className="block text-xs text-ink-2 mb-1">
                 {t("Table Password (optional)")}
               </label>
               <input
@@ -782,23 +809,23 @@ export function LobbyPage() {
                 value={tblPassword}
                 onChange={(e) => setTblPassword(e.target.value)}
                 placeholder={t("Leave blank for open link")}
-                className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2.5 text-base sm:text-sm text-white"
+                className="w-full rounded-xl bg-well border border-line px-3 py-2.5 text-base sm:text-sm text-ink"
               />
             </div>
 
-            <label className="flex items-center gap-2.5 text-xs text-slate-300 cursor-pointer py-1">
+            <label className="flex items-center gap-2.5 text-xs text-ink-2 cursor-pointer py-1">
               <input
                 type="checkbox"
                 checked={tblRabbit}
                 onChange={(e) => setTblRabbit(e.target.checked)}
-                className="accent-emerald-500 w-4 h-4"
+                className="accent-key w-4 h-4"
               />
               {t("Enable Rabbit Hunting")}
             </label>
 
             <button
               type="submit"
-              className="w-full min-h-[46px] py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white text-sm font-bold cursor-pointer"
+              className="w-full min-h-[46px] py-2.5 rounded-full bg-key hover:bg-key-2 active:scale-[0.98] text-on-key text-sm font-bold cursor-pointer"
             >
               {t("Launch Table")}
             </button>
@@ -810,18 +837,18 @@ export function LobbyPage() {
       {handsModalTable && (
         <div
           onClick={() => setHandsModalTable(null)}
-          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#061d15]/75 flex items-center justify-center p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl rounded-2xl border border-slate-800 bg-[#121821] p-5 sm:p-6 space-y-4 shadow-2xl max-h-[88vh] flex flex-col"
+            className="w-full max-w-2xl rounded-2xl paper p-5 sm:p-6 space-y-4 max-h-[88dvh] flex flex-col"
           >
             <div className="flex items-start justify-between gap-2 shrink-0">
               <div>
-                <h3 className="text-base font-bold text-white">
+                <h3 className="text-xl font-normal leading-tight text-ink">
                   {t("Hand History — {name}", { name: handsModalTable.tableName })}
                 </h3>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-ink-2">
                   {t("{stakes} • last {n} hands", {
                     stakes: formatStakesLabel(
                       handsModalTable.smallBlind,
@@ -836,7 +863,7 @@ export function LobbyPage() {
               <button
                 type="button"
                 onClick={() => setHandsModalTable(null)}
-                className="w-9 h-9 flex items-center justify-center rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
+                className="w-9 h-9 flex items-center justify-center rounded-full hover:bg-well-2 text-ink-2 hover:text-ink cursor-pointer"
               >
                 ✕
               </button>
@@ -844,54 +871,54 @@ export function LobbyPage() {
 
             <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1">
               {handsLoading ? (
-                <div className="py-10 text-center text-xs text-slate-400">
+                <div className="py-10 text-center text-xs text-ink-2">
                   {t("Loading hand history...")}
                 </div>
               ) : handsError ? (
-                <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 p-3 text-xs text-rose-300">
+                <div className="rounded-xl bg-bad/15 border border-bad/35 p-3 text-xs text-bad">
                   {ts(handsError)}
                 </div>
               ) : handsList.length === 0 ? (
-                <div className="py-10 text-center text-xs text-slate-500">
+                <div className="py-10 text-center text-xs text-ink-3">
                   {t("No hands have been dealt at this table.")}
                 </div>
               ) : (
                 handsList.map((hand) => (
                   <div
                     key={hand.handNumber}
-                    className="rounded-xl border border-slate-800 bg-[#0b0f14] p-3.5 space-y-2 text-xs"
+                    className="rounded-xl border border-line bg-well p-3.5 space-y-2 text-xs"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono font-bold text-emerald-300">
+                      <span className="font-mono font-bold text-good">
                         Hand #{hand.handNumber}
                       </span>
-                      <span className="font-mono text-amber-300 font-semibold">
+                      <span className="font-mono text-warn font-semibold">
                         Pot: {hand.potTotal.toLocaleString()}
                       </span>
                     </div>
 
                     {hand.board.length > 0 && (
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-slate-500">Board:</span>
-                        <span className="font-mono text-slate-200 bg-slate-900 px-2 py-0.5 rounded">
+                        <span className="text-ink-3">Board:</span>
+                        <span className="font-mono text-ink bg-well px-2 py-0.5 rounded">
                           {hand.board.map(formatCard).join(" ")}
                         </span>
                       </div>
                     )}
 
-                    <p className="text-slate-200 font-medium">{ts(hand.summary)}</p>
+                    <p className="text-ink font-medium">{ts(hand.summary)}</p>
 
                     {hand.actions.length > 0 && (
-                      <details className="text-[11px] text-slate-400">
-                        <summary className="cursor-pointer hover:text-slate-200 select-none">
+                      <details className="text-[11px] text-ink-2">
+                        <summary className="cursor-pointer hover:text-ink select-none">
                           {t("{n} actions", { n: hand.actions.length })}
                         </summary>
-                        <div className="mt-1.5 space-y-0.5 pl-2 border-l border-slate-800 font-mono">
+                        <div className="mt-1.5 space-y-0.5 pl-2 border-l border-line font-mono">
                           {hand.actions.map((a, idx) => (
                             <div key={idx}>
-                              <span className="text-slate-500 uppercase">[{a.street}]</span>{" "}
-                              <span className="text-slate-200">{a.displayName}</span>:{" "}
-                              <span className="text-emerald-300">{a.action}</span>
+                              <span className="text-ink-3 uppercase">[{a.street}]</span>{" "}
+                              <span className="text-ink">{a.displayName}</span>:{" "}
+                              <span className="text-good">{a.action}</span>
                               {a.amount > 0 ? ` ${a.amount}` : ""}
                             </div>
                           ))}
@@ -910,18 +937,18 @@ export function LobbyPage() {
       {profileOpen && (
         <div
           onClick={() => setProfileOpen(false)}
-          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#061d15]/75 flex items-center justify-center p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-2xl border border-slate-800 bg-[#121821] p-6 space-y-5 shadow-2xl max-h-[92vh] overflow-y-auto"
+            className="w-full max-w-sm rounded-2xl paper p-6 space-y-5 max-h-[92dvh] overflow-y-auto"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-white">{t("Profile & Security")}</h3>
+              <h3 className="text-xl font-normal leading-tight text-ink">{t("Profile & Security")}</h3>
               <button
                 type="button"
                 onClick={() => setProfileOpen(false)}
-                className="w-9 h-9 flex items-center justify-center rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
+                className="w-9 h-9 flex items-center justify-center rounded-full hover:bg-well-2 text-ink-2 hover:text-ink cursor-pointer"
               >
                 ✕
               </button>
@@ -936,19 +963,19 @@ export function LobbyPage() {
               className="space-y-3"
             >
               <div>
-                <label className="block text-xs text-slate-300 mb-1">{t("Display Name")}</label>
+                <label className="block text-xs text-ink-2 mb-1">{t("Display Name")}</label>
                 <input
                   type="text"
                   required
                   maxLength={32}
                   value={profileName}
                   onChange={(e) => setProfileName(e.target.value)}
-                  className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2 text-base sm:text-sm text-white focus:outline-none focus:border-emerald-500"
+                  className="w-full rounded-xl bg-well border border-line px-3 py-2 text-base sm:text-sm text-ink focus:outline-none focus:border-ink"
                 />
               </div>
               <button
                 type="submit"
-                className="w-full min-h-[42px] py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold cursor-pointer"
+                className="w-full min-h-[42px] py-2 rounded-full bg-key hover:bg-key-2 text-on-key text-sm font-bold cursor-pointer"
               >
                 {t("Save display name")}
               </button>
@@ -981,32 +1008,32 @@ export function LobbyPage() {
                     setPwSubmitting(false);
                   }
                 }}
-                className="space-y-3 pt-4 border-t border-slate-800"
+                className="space-y-3 pt-4 border-t border-line"
               >
-                <h4 className="text-sm font-semibold text-white">{t("Change password")}</h4>
+                <h4 className="text-sm font-semibold text-ink">{t("Change password")}</h4>
                 {pwError && (
-                  <div className="rounded-lg bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-xs text-rose-300">
+                  <div className="rounded-lg bg-bad/15 border border-bad/35 px-3 py-2 text-xs text-bad">
                     {ts(pwError)}
                   </div>
                 )}
                 {pwSuccess && (
-                  <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/30 px-3 py-2 text-xs text-emerald-300">
+                  <div className="rounded-lg bg-good/15 border border-good/35 px-3 py-2 text-xs text-good">
                     {ts(pwSuccess)}
                   </div>
                 )}
                 <div>
-                  <label className="block text-xs text-slate-300 mb-1">{t("Current password")}</label>
+                  <label className="block text-xs text-ink-2 mb-1">{t("Current password")}</label>
                   <input
                     type="password"
                     required
                     value={currentPassword}
                     onChange={(e) => setCurrentPassword(e.target.value)}
                     placeholder="••••••••"
-                    className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2 text-base sm:text-sm text-white focus:outline-none focus:border-emerald-500"
+                    className="w-full rounded-xl bg-well border border-line px-3 py-2 text-base sm:text-sm text-ink focus:outline-none focus:border-ink"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-slate-300 mb-1">
+                  <label className="block text-xs text-ink-2 mb-1">
                     {t("New password (at least 6 characters)")}
                   </label>
                   <input
@@ -1016,11 +1043,11 @@ export function LobbyPage() {
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="••••••••"
-                    className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2 text-base sm:text-sm text-white focus:outline-none focus:border-emerald-500"
+                    className="w-full rounded-xl bg-well border border-line px-3 py-2 text-base sm:text-sm text-ink focus:outline-none focus:border-ink"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-slate-300 mb-1">{t("Confirm new password")}</label>
+                  <label className="block text-xs text-ink-2 mb-1">{t("Confirm new password")}</label>
                   <input
                     type="password"
                     required
@@ -1028,13 +1055,13 @@ export function LobbyPage() {
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="••••••••"
-                    className="w-full rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2 text-base sm:text-sm text-white focus:outline-none focus:border-emerald-500"
+                    className="w-full rounded-xl bg-well border border-line px-3 py-2 text-base sm:text-sm text-ink focus:outline-none focus:border-ink"
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={pwSubmitting}
-                  className="w-full min-h-[42px] py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 border border-slate-700 text-white text-sm font-semibold cursor-pointer"
+                  className="w-full min-h-[42px] py-2 rounded-full bg-well hover:bg-well-2 disabled:opacity-50 border border-line text-ink text-sm font-semibold cursor-pointer"
                 >
                   {pwSubmitting ? t("Updating...") : t("Change password")}
                 </button>
@@ -1042,23 +1069,23 @@ export function LobbyPage() {
             )}
 
             {user.isAdmin && !user.isDev && (
-              <div className="space-y-3 pt-4 border-t border-slate-800">
+              <div className="space-y-3 pt-4 border-t border-line">
                 <div className="flex items-center gap-2">
-                  <RotateCcw className="w-4 h-4 text-amber-400 shrink-0" />
-                  <h4 className="text-sm font-semibold text-white">{t("Admin: reset password")}</h4>
+                  <RotateCcw className="w-4 h-4 text-warn shrink-0" />
+                  <h4 className="text-sm font-semibold text-ink">{t("Admin: reset password")}</h4>
                 </div>
-                <p className="text-[11px] text-slate-400">
+                <p className="text-[11px] text-ink-2">
                   {t("Set a member's password back to {password} when they forget it.", {
                     password: "123456",
                   })}
                 </p>
                 {resetError && (
-                  <div className="rounded-lg bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-xs text-rose-300">
+                  <div className="rounded-lg bg-bad/15 border border-bad/35 px-3 py-2 text-xs text-bad">
                     {ts(resetError)}
                   </div>
                 )}
                 {resetSuccess && (
-                  <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/30 px-3 py-2 text-xs text-emerald-300">
+                  <div className="rounded-lg bg-good/15 border border-good/35 px-3 py-2 text-xs text-good">
                     {t("Password of {name} was reset to {password}", {
                       name: resetSuccess,
                       password: "123456",
@@ -1070,7 +1097,7 @@ export function LobbyPage() {
                     value={resetTarget}
                     onChange={(e) => setResetTarget(e.target.value)}
                     aria-label={t("Choose the account to reset")}
-                    className="flex-1 rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2 text-base sm:text-xs font-mono text-white focus:outline-none focus:border-emerald-500"
+                    className="flex-1 rounded-xl bg-well border border-line px-3 py-2 text-base sm:text-xs font-mono text-ink focus:outline-none focus:border-ink"
                   >
                     {PROVISIONED_REPORT_USERNAMES.map((uname) => (
                       <option key={uname} value={uname}>
@@ -1099,7 +1126,7 @@ export function LobbyPage() {
                         setResetSubmitting(false);
                       }
                     }}
-                    className="px-3 py-2 min-h-[38px] rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white text-xs font-bold shrink-0 cursor-pointer"
+                    className="px-3 py-2 min-h-[38px] rounded-full bg-chip hover:bg-chip-2 disabled:opacity-50 text-chip-ink text-xs font-bold shrink-0 cursor-pointer"
                   >
                     {resetSubmitting ? t("Resetting...") : t("Reset to {password}", { password: "123456" })}
                   </button>

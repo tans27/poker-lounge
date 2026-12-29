@@ -9,7 +9,8 @@ import {
 
 export type ThemeMode = "dark" | "light";
 
-const THEME_STORAGE_KEY = "poker_lounge_theme";
+// v2: the old themes looked different, so everyone starts from the new default (white paper)
+const THEME_STORAGE_KEY = "poker_lounge_theme_v2";
 
 interface ThemeContextValue {
   theme: ThemeMode;
@@ -20,18 +21,14 @@ interface ThemeContextValue {
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 function readInitialTheme(): ThemeMode {
-  if (typeof window === "undefined") return "dark";
+  if (typeof window === "undefined") return "light";
   const stored = localStorage.getItem(THEME_STORAGE_KEY);
-  return stored === "light" ? "light" : "dark";
+  return stored === "dark" ? "dark" : "light";
 }
 
 function applyThemeToDocument(theme: ThemeMode): void {
   if (typeof document === "undefined") return;
   document.documentElement.dataset.theme = theme;
-  const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) {
-    metaTheme.setAttribute("content", theme === "light" ? "#f1f5f9" : "#0b0f14");
-  }
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {

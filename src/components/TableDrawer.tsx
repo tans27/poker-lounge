@@ -197,9 +197,9 @@ export function TableDrawer({
   ];
 
   return (
-    <div className="flex flex-col h-full bg-[#121821] border-l border-slate-800">
+    <div className="flex flex-col h-full paper border-l border-line">
       {/* Tab Bar */}
-      <div className="flex border-b border-slate-800 p-1.5 gap-1">
+      <div className="flex border-b border-line p-1.5 gap-1">
         {tabs.map((t) => {
           const Icon = t.icon;
           const active = activeTab === t.id;
@@ -208,16 +208,16 @@ export function TableDrawer({
               key={t.id}
               type="button"
               onClick={() => onChangeTab(t.id)}
-              className={`relative flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
+              className={`relative flex-1 flex items-center justify-center gap-1.5 py-2 rounded-full text-xs font-semibold transition cursor-pointer ${
                 active
-                  ? "bg-slate-800 text-white"
-                  : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/40"
+                  ? "bg-well text-ink"
+                  : "text-ink-2 hover:text-ink hover:bg-well-2"
               }`}
             >
               <Icon className="w-3.5 h-3.5" />
               <span>{t.label}</span>
               {t.badge ? (
-                <span className="px-1.5 py-0.2 rounded-full bg-amber-500 text-slate-950 text-[10px] font-bold">
+                <span className="px-1.5 py-0.2 rounded-full bg-chip text-chip-ink text-[10px] font-bold">
                   {t.badge}
                 </span>
               ) : null}
@@ -231,13 +231,13 @@ export function TableDrawer({
         {activeTab === "chat" && (
           <div className="flex flex-col h-full">
             {/* Quick Emoji Reactions */}
-            <div className="flex gap-1.5 pb-2.5 mb-2.5 border-b border-slate-800">
+            <div className="flex gap-1.5 pb-2.5 mb-2.5 border-b border-line">
               {EMOJI_CHOICES.map((emoji) => (
                 <button
                   key={emoji}
                   type="button"
                   onClick={() => onSendReaction(emoji)}
-                  className="flex-1 min-w-0 py-1 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-sm transition cursor-pointer"
+                  className="flex-1 min-w-0 py-1 rounded-full bg-well hover:bg-well-2 text-sm transition cursor-pointer"
                   title={t("Send seat reaction")}
                 >
                   {emoji}
@@ -247,14 +247,14 @@ export function TableDrawer({
 
             <div className="flex-1 space-y-2 overflow-y-auto pr-1">
               {chatMessages.length === 0 ? (
-                <p className="text-xs text-slate-500 text-center py-6">
+                <p className="text-xs text-ink-3 text-center py-6">
                   {t("No messages yet. Say hello to the table!")}
                 </p>
               ) : (
                 chatMessages.map((m) => (
                   <div key={m.id} className="text-xs">
-                    <span className="font-semibold text-emerald-400">{m.displayName}: </span>
-                    <span className="text-slate-200 break-words">{m.text}</span>
+                    <span className="font-semibold text-good">{m.displayName}: </span>
+                    <span className="text-ink break-words">{m.text}</span>
                   </div>
                 ))
               )}
@@ -262,7 +262,7 @@ export function TableDrawer({
 
             <form
               onSubmit={handleChatSubmit}
-              className="mt-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] border-t border-slate-800 flex gap-2"
+              className="mt-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] border-t border-line flex gap-2"
             >
               <input
                 type="text"
@@ -270,12 +270,12 @@ export function TableDrawer({
                 onChange={(e) => setChatText(e.target.value)}
                 placeholder={t("Type a message...")}
                 maxLength={300}
-                className="flex-1 rounded-xl bg-[#0b0f14] border border-slate-700 px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-emerald-500"
+                className="flex-1 rounded-xl bg-well border border-line px-3 py-2 text-base sm:text-xs text-ink focus:outline-none focus:border-ink"
               />
               <button
                 type="submit"
                 aria-label={t("Send message")}
-                className="min-w-[42px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer flex items-center justify-center"
+                className="min-w-[42px] px-3 rounded-full bg-key hover:bg-key-2 text-on-key cursor-pointer flex items-center justify-center"
               >
                 <Send className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
               </button>
@@ -286,12 +286,12 @@ export function TableDrawer({
         {activeTab === "log" && (
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex rounded-lg bg-[#0b0f14] p-0.5 border border-slate-800">
+              <div className="flex rounded-lg bg-well p-0.5 border border-line">
                 <button
                   type="button"
                   onClick={() => setLogSubTab("live")}
                   className={`px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer ${
-                    logSubTab === "live" ? "bg-slate-800 text-white" : "text-slate-400"
+                    logSubTab === "live" ? "bg-well text-ink" : "text-ink-2"
                   }`}
                 >
                   {t("Live Log")}
@@ -300,7 +300,7 @@ export function TableDrawer({
                   type="button"
                   onClick={() => setLogSubTab("hands")}
                   className={`px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer ${
-                    logSubTab === "hands" ? "bg-slate-800 text-white" : "text-slate-400"
+                    logSubTab === "hands" ? "bg-well text-ink" : "text-ink-2"
                   }`}
                 >
                   {t("Hands ({n})", { n: handHistories.length })}
@@ -310,7 +310,7 @@ export function TableDrawer({
                 <button
                   type="button"
                   onClick={handleExportHands}
-                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 cursor-pointer"
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-well hover:bg-well-2 text-xs text-ink cursor-pointer"
                 >
                   <Download className="w-3 h-3" /> {t("Export")}
                 </button>
@@ -324,12 +324,12 @@ export function TableDrawer({
                     key={entry.id}
                     className={`px-2 py-1 rounded ${
                       entry.type === "pot"
-                        ? "bg-amber-500/10 text-amber-200"
+                        ? "bg-warn/12 text-warn"
                         : entry.type === "deal"
-                          ? "bg-emerald-500/10 text-emerald-300"
+                          ? "bg-good/15 text-good"
                           : entry.type === "show"
-                            ? "bg-sky-500/10 text-sky-300"
-                            : "text-slate-300"
+                            ? "bg-link/12 text-link"
+                            : "text-ink-2"
                     }`}
                   >
                     {ts(entry.text)}
@@ -339,29 +339,29 @@ export function TableDrawer({
             ) : (
               <div className="space-y-2.5">
                 {handHistories.length === 0 ? (
-                  <p className="text-xs text-slate-500 text-center py-6">
+                  <p className="text-xs text-ink-3 text-center py-6">
                     {t("Completed hands will appear here.")}
                   </p>
                 ) : (
                   handHistories.map((h) => (
                     <details
                       key={h.handNumber}
-                      className="rounded-xl border border-slate-800 bg-[#0b0f14] p-2.5 text-xs"
+                      className="rounded-xl border border-line bg-well p-2.5 text-xs"
                     >
-                      <summary className="cursor-pointer font-semibold text-slate-200 flex items-center justify-between">
+                      <summary className="cursor-pointer font-semibold text-ink flex items-center justify-between">
                         <span>
                           Hand #{h.handNumber} • Pot {formatChips(h.potTotal, bb, showBB)}
                         </span>
-                        <span className="text-[11px] font-mono text-emerald-400">
+                        <span className="text-[11px] font-mono text-good">
                           {h.board.map(formatCard).join(" ")}
                         </span>
                       </summary>
-                      <div className="mt-2 pt-2 border-t border-slate-800 space-y-1 text-[11px] text-slate-300">
+                      <div className="mt-2 pt-2 border-t border-line space-y-1 text-[11px] text-ink-2">
                         {canReplay(h) && (
                           <button
                             type="button"
                             onClick={() => onReplayHand(h)}
-                            className="w-full min-h-[40px] mb-1 flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
+                            className="w-full min-h-[40px] mb-1 flex items-center justify-center gap-1.5 rounded-full bg-key hover:bg-key-2 text-on-key text-xs font-semibold cursor-pointer"
                           >
                             <Play className="w-3.5 h-3.5" /> {t("Replay hand")}
                           </button>
@@ -372,7 +372,7 @@ export function TableDrawer({
                             {a.amount > 0 ? ` ${formatChips(a.amount, bb, showBB)}` : ""}
                           </div>
                         ))}
-                        <div className="pt-1 text-amber-300 font-medium">{ts(h.summary)}</div>
+                        <div className="pt-1 text-warn font-medium">{ts(h.summary)}</div>
                       </div>
                     </details>
                   ))
@@ -387,7 +387,7 @@ export function TableDrawer({
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
-                  <tr className="text-left text-slate-400 border-b border-slate-800">
+                  <tr className="text-left text-ink-2 border-b border-line">
                     <th className="py-1.5">{t("Player")}</th>
                     <th className="py-1.5 text-right">{t("In")}</th>
                     <th className="py-1.5 text-right">Stack</th>
@@ -396,10 +396,10 @@ export function TableDrawer({
                 </thead>
                 <tbody>
                   {table.ledger.map((row) => (
-                    <tr key={row.userId} className="border-b border-slate-800/60">
-                      <td className="py-2 font-medium text-slate-200">
+                    <tr key={row.userId} className="border-b border-line">
+                      <td className="py-2 font-medium text-ink">
                         <div>{row.displayName}</div>
-                        <div className="text-[10px] text-slate-500">
+                        <div className="text-[10px] text-ink-3">
                           {row.handsPlayed}h • VPIP{" "}
                           {row.handsPlayed
                             ? Math.round((row.vpipHands / row.handsPlayed) * 100)
@@ -411,19 +411,19 @@ export function TableDrawer({
                           %
                         </div>
                       </td>
-                      <td className="py-2 text-right font-mono text-slate-300">
+                      <td className="py-2 text-right font-mono text-ink-2">
                         {formatChips(row.totalBuyIn, bb, showBB)}
                       </td>
-                      <td className="py-2 text-right font-mono text-slate-300">
+                      <td className="py-2 text-right font-mono text-ink-2">
                         {formatChips(row.currentStack + row.totalBuyOut, bb, showBB)}
                       </td>
                       <td
                         className={`py-2 text-right font-mono font-bold ${
                           row.netChips > 0
-                            ? "text-emerald-400"
+                            ? "text-good"
                             : row.netChips < 0
-                              ? "text-rose-400"
-                              : "text-slate-400"
+                              ? "text-bad"
+                              : "text-ink-2"
                         }`}
                       >
                         {formatNetChips(row.netChips, bb, showBB)}
@@ -435,15 +435,15 @@ export function TableDrawer({
             </div>
 
             {transfers.length > 0 && (
-              <div className="rounded-xl border border-slate-800 bg-[#0b0f14] p-3 space-y-2">
-                <h4 className="text-xs font-semibold text-slate-300">{t("Settle-Up Preview")}</h4>
+              <div className="rounded-xl border border-line bg-well p-3 space-y-2">
+                <h4 className="text-xs font-semibold text-ink-2">{t("Settle-Up Preview")}</h4>
                 {transfers.map((t, idx) => (
                   <div key={idx} className="flex items-center justify-between text-xs">
-                    <span className="text-slate-300">
-                      <span className="text-rose-300 font-medium">{t.fromDisplayName}</span> →{" "}
-                      <span className="text-emerald-300 font-medium">{t.toDisplayName}</span>
+                    <span className="text-ink-2">
+                      <span className="text-bad font-medium">{t.fromDisplayName}</span> →{" "}
+                      <span className="text-good font-medium">{t.toDisplayName}</span>
                     </span>
-                    <span className="font-mono font-bold text-amber-300">
+                    <span className="font-mono font-bold text-warn">
                       {formatChips(t.amount, bb, showBB)}
                     </span>
                   </div>
@@ -464,7 +464,7 @@ export function TableDrawer({
                     table.seats.filter((s) => s !== null && !s.sittingOut && s.stack > 0).length < 2
                   }
                   onClick={onStartHand}
-                  className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold cursor-pointer transition"
+                  className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-full bg-key hover:bg-key-2 disabled:opacity-40 disabled:cursor-not-allowed text-on-key text-xs font-bold cursor-pointer transition"
                 >
                   <Play className="w-3.5 h-3.5" />
                   {t("Start Game")}
@@ -474,10 +474,10 @@ export function TableDrawer({
                   <button
                     type="button"
                     onClick={() => onPauseToggle(!table.paused)}
-                    className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-semibold cursor-pointer transition ${
+                    className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-full text-xs font-semibold cursor-pointer transition ${
                       table.paused
-                        ? "bg-emerald-600 hover:bg-emerald-500 text-white"
-                        : "bg-amber-600/80 hover:bg-amber-500 text-white"
+                        ? "bg-key hover:bg-key-2 text-on-key"
+                        : "bg-chip hover:bg-chip-2 text-chip-ink"
                     }`}
                   >
                     {table.paused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
@@ -487,7 +487,7 @@ export function TableDrawer({
                     <button
                       type="button"
                       onClick={onStartHand}
-                      className="px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold cursor-pointer"
+                      className="px-3 py-2 rounded-full bg-key hover:bg-key-2 text-on-key text-xs font-semibold cursor-pointer"
                     >
                       {t("Deal Now")}
                     </button>
@@ -499,30 +499,30 @@ export function TableDrawer({
             {/* Pending Seat / Rebuy Requests */}
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-ink-2">
                   {t("Pending Requests ({n})", { n: table.pendingRequests.length })}
                 </h4>
                 {table.pendingRequests.length > 1 && (
                   <button
                     type="button"
                     onClick={onApproveAllRequests}
-                    className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold cursor-pointer"
+                    className="px-2.5 py-1 rounded-full bg-key hover:bg-key-2 text-on-key text-[11px] font-semibold cursor-pointer"
                   >
                     {t("Approve All")}
                   </button>
                 )}
               </div>
               {table.pendingRequests.length === 0 ? (
-                <p className="text-xs text-slate-500">{t("No pending seat or rebuy requests.")}</p>
+                <p className="text-xs text-ink-3">{t("No pending seat or rebuy requests.")}</p>
               ) : (
                 table.pendingRequests.map((req) => (
                   <div
                     key={req.id}
-                    className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-2.5 flex items-center justify-between gap-2"
+                    className="rounded-xl border border-warn/35 bg-warn/12 p-2.5 flex items-center justify-between gap-2"
                   >
                     <div className="text-xs min-w-0">
-                      <p className="font-semibold text-white truncate">{req.displayName}</p>
-                      <p className="text-slate-400">
+                      <p className="font-semibold text-ink truncate">{req.displayName}</p>
+                      <p className="text-ink-2">
                         {req.type === "seat"
                           ? t("Seat {seat} • {amount} chips", {
                               seat: req.seatIndex + 1,
@@ -535,7 +535,7 @@ export function TableDrawer({
                       <button
                         type="button"
                         onClick={() => onApproveRequest(req.id)}
-                        className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white cursor-pointer"
+                        className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-full bg-key hover:bg-key-2 active:scale-95 text-on-key cursor-pointer"
                         title={t("Approve")}
                       >
                         <Check className="w-4 h-4" />
@@ -543,7 +543,7 @@ export function TableDrawer({
                       <button
                         type="button"
                         onClick={() => onRejectRequest(req.id)}
-                        className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-95 text-white cursor-pointer"
+                        className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-full bg-danger hover:bg-danger-2 active:scale-95 text-white cursor-pointer"
                         title={t("Reject")}
                       >
                         <X className="w-4 h-4" />
@@ -556,7 +556,7 @@ export function TableDrawer({
 
             {/* Seated Players Management */}
             <div className="space-y-2">
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-ink-2">
                 {t("Players & Stacks")}
               </h4>
               {table.seats
@@ -564,13 +564,13 @@ export function TableDrawer({
                 .map((seat) => (
                   <div
                     key={`${seat.seatIndex}-${seat.userId}`}
-                    className="rounded-xl border border-slate-800 bg-[#0b0f14] p-2.5 space-y-2"
+                    className="rounded-xl border border-line p-2.5 space-y-2"
                   >
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-white">
+                      <span className="text-xs font-semibold text-ink">
                         S{seat.seatIndex + 1}: {seat.displayName}
                       </span>
-                      <span className="text-xs font-mono text-emerald-400">
+                      <span className="text-xs font-mono text-good">
                         {seat.stack.toLocaleString()}
                       </span>
                     </div>
@@ -582,7 +582,7 @@ export function TableDrawer({
                           inputMode="numeric"
                           value={editStackVal}
                           onChange={(e) => setEditStackVal(e.target.value)}
-                          className="flex-1 rounded-lg bg-slate-900 border border-slate-700 px-2 py-1 text-base sm:text-xs text-white"
+                          className="flex-1 rounded-lg bg-well border border-line px-2 py-1 text-base sm:text-xs text-ink"
                         />
                         <button
                           type="button"
@@ -590,14 +590,14 @@ export function TableDrawer({
                             onEditStack(seat.seatIndex, Number(editStackVal));
                             setEditingSeat(null);
                           }}
-                          className="min-h-[34px] px-3 py-1 rounded-lg bg-emerald-600 text-xs text-white cursor-pointer"
+                          className="min-h-[34px] px-3 py-1 rounded-full bg-key text-xs text-on-key cursor-pointer"
                         >
                           {t("Save")}
                         </button>
                         <button
                           type="button"
                           onClick={() => setEditingSeat(null)}
-                          className="min-h-[34px] px-2.5 py-1 rounded-lg bg-slate-800 text-xs text-slate-300 cursor-pointer"
+                          className="min-h-[34px] px-2.5 py-1 rounded-full bg-well text-xs text-ink-2 cursor-pointer"
                         >
                           {t("Cancel")}
                         </button>
@@ -610,7 +610,7 @@ export function TableDrawer({
                             setEditingSeat(seat.seatIndex);
                             setEditStackVal(String(seat.stack));
                           }}
-                          className="min-h-[34px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200 cursor-pointer"
+                          className="min-h-[34px] px-2.5 py-1 rounded-full bg-well hover:bg-well-2 text-[11px] text-ink cursor-pointer"
                         >
                           {t("Edit Stack")}
                         </button>
@@ -618,19 +618,19 @@ export function TableDrawer({
                           <>
                             <ConfirmButton
                               onConfirm={() => onStandUpSeat(seat.seatIndex)}
-                              className="min-h-[34px] flex items-center gap-1 px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200 cursor-pointer"
+                              className="min-h-[34px] flex items-center gap-1 px-2.5 py-1 rounded-full bg-well hover:bg-well-2 text-[11px] text-ink cursor-pointer"
                             >
                               <ArrowUpFromLine className="w-3 h-3" /> {t("Stand")}
                             </ConfirmButton>
                             <ConfirmButton
                               onConfirm={() => onTransferHost(seat.userId)}
-                              className="min-h-[34px] flex items-center gap-1 px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-amber-300 cursor-pointer"
+                              className="min-h-[34px] flex items-center gap-1 px-2.5 py-1 rounded-full bg-well hover:bg-well-2 text-[11px] text-warn cursor-pointer"
                             >
                               <Crown className="w-3 h-3" /> {t("Make host")}
                             </ConfirmButton>
                             <ConfirmButton
                               onConfirm={() => onKickSeat(seat.seatIndex)}
-                              className="min-h-[34px] flex items-center gap-1 px-2.5 py-1 rounded bg-rose-950/60 hover:bg-rose-900 text-[11px] text-rose-300 cursor-pointer"
+                              className="min-h-[34px] flex items-center gap-1 px-2.5 py-1 rounded-full bg-bad/15 hover:bg-bad/15 text-[11px] text-bad cursor-pointer"
                             >
                               <UserX className="w-3 h-3" /> {t("Kick")}
                             </ConfirmButton>
@@ -645,59 +645,59 @@ export function TableDrawer({
             {/* Edit Stakes & Rules (SB / BB / Ante) */}
             <form
               onSubmit={handleSettingsSubmit}
-              className="rounded-xl border border-slate-800 bg-[#0b0f14] p-3 space-y-2.5"
+              className="rounded-xl border border-line bg-well p-3 space-y-2.5"
             >
               <div className="flex items-center justify-between">
-                <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-ink-2">
                   {t("Stakes & Rules")}
                 </h4>
                 {table.pendingConfig && (
-                  <span className="text-[10px] text-amber-300">{t("Queued for next hand")}</span>
+                  <span className="text-[10px] text-warn">{t("Queued for next hand")}</span>
                 )}
               </div>
 
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="block text-[10px] text-slate-400 mb-1">SB</label>
+                  <label className="block text-[10px] text-ink-2 mb-1">SB</label>
                   <input
                     type="number"
                     inputMode="numeric"
                     min={1}
                     value={sbInput}
                     onChange={(e) => setSbInput(e.target.value)}
-                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-2 py-1.5 text-base sm:text-xs text-white"
+                    className="w-full rounded-lg bg-well border border-line px-2 py-1.5 text-base sm:text-xs text-ink"
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] text-slate-400 mb-1">BB</label>
+                  <label className="block text-[10px] text-ink-2 mb-1">BB</label>
                   <input
                     type="number"
                     inputMode="numeric"
                     min={1}
                     value={bbInput}
                     onChange={(e) => setBbInput(e.target.value)}
-                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-2 py-1.5 text-base sm:text-xs text-white"
+                    className="w-full rounded-lg bg-well border border-line px-2 py-1.5 text-base sm:text-xs text-ink"
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] text-slate-400 mb-1">Ante</label>
+                  <label className="block text-[10px] text-ink-2 mb-1">Ante</label>
                   <input
                     type="number"
                     inputMode="numeric"
                     min={0}
                     value={anteInput}
                     onChange={(e) => setAnteInput(e.target.value)}
-                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-2 py-1.5 text-base sm:text-xs text-white"
+                    className="w-full rounded-lg bg-well border border-line px-2 py-1.5 text-base sm:text-xs text-ink"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-[10px] text-slate-400 mb-1">{t("Ante Type")}</label>
+                <label className="block text-[10px] text-ink-2 mb-1">{t("Ante Type")}</label>
                 <select
                   value={Number(anteInput) > 0 && anteType === "none" ? "classic" : anteType}
                   onChange={(e) => setAnteType(e.target.value as AnteType)}
-                  className="w-full rounded-lg bg-slate-900 border border-slate-700 px-2 py-2 text-base sm:text-xs text-white"
+                  className="w-full rounded-lg bg-well border border-line px-2 py-2 text-base sm:text-xs text-ink"
                 >
                   <option value="none">{t("No Ante")}</option>
                   <option value="classic">{t("Classic Ante (each player)")}</option>
@@ -708,7 +708,7 @@ export function TableDrawer({
               <div>
                 <label
                   htmlFor="table-game-speed"
-                  className="block text-[10px] text-slate-400 mb-1"
+                  className="block text-[10px] text-ink-2 mb-1"
                 >
                   {t("Game Speed (whole table, from next hand)")}
                 </label>
@@ -716,7 +716,7 @@ export function TableDrawer({
                   id="table-game-speed"
                   value={gameSpeed}
                   onChange={(e) => setGameSpeed(normalizeGameSpeed(e.target.value))}
-                  className="w-full rounded-lg bg-slate-900 border border-slate-700 px-2 py-2 text-base sm:text-xs text-white"
+                  className="w-full rounded-lg bg-well border border-line px-2 py-2 text-base sm:text-xs text-ink"
                 >
                   {GAME_SPEEDS.map((s) => (
                     <option key={s} value={s}>
@@ -728,7 +728,7 @@ export function TableDrawer({
 
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="block text-[10px] text-slate-400 mb-1">{t("Turn (s)")}</label>
+                  <label className="block text-[10px] text-ink-2 mb-1">{t("Turn (s)")}</label>
                   <input
                     type="number"
                     inputMode="numeric"
@@ -736,11 +736,11 @@ export function TableDrawer({
                     max={120}
                     value={timerInput}
                     onChange={(e) => setTimerInput(e.target.value)}
-                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-2 py-1.5 text-base sm:text-xs text-white"
+                    className="w-full rounded-lg bg-well border border-line px-2 py-1.5 text-base sm:text-xs text-ink"
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] text-slate-400 mb-1">{t("Bank (s)")}</label>
+                  <label className="block text-[10px] text-ink-2 mb-1">{t("Bank (s)")}</label>
                   <input
                     type="number"
                     inputMode="numeric"
@@ -748,11 +748,11 @@ export function TableDrawer({
                     max={300}
                     value={bankInput}
                     onChange={(e) => setBankInput(e.target.value)}
-                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-2 py-1.5 text-base sm:text-xs text-white"
+                    className="w-full rounded-lg bg-well border border-line px-2 py-1.5 text-base sm:text-xs text-ink"
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] text-slate-400 mb-1">{t("Next Hand (s)")}</label>
+                  <label className="block text-[10px] text-ink-2 mb-1">{t("Next Hand (s)")}</label>
                   <input
                     type="number"
                     inputMode="numeric"
@@ -760,24 +760,24 @@ export function TableDrawer({
                     max={15}
                     value={nextDelayInput}
                     onChange={(e) => setNextDelayInput(e.target.value)}
-                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-2 py-1.5 text-base sm:text-xs text-white"
+                    className="w-full rounded-lg bg-well border border-line px-2 py-1.5 text-base sm:text-xs text-ink"
                   />
                 </div>
               </div>
 
-              <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer py-1">
+              <label className="flex items-center gap-2 text-xs text-ink-2 cursor-pointer py-1">
                 <input
                   type="checkbox"
                   checked={rabbitEnabled}
                   onChange={(e) => setRabbitEnabled(e.target.checked)}
-                  className="accent-emerald-500 w-4 h-4"
+                  className="accent-key w-4 h-4"
                 />
                 {t("Allow Rabbit Hunting")}
               </label>
 
               <button
                 type="submit"
-                className="w-full min-h-[42px] py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
+                className="w-full min-h-[42px] py-2 rounded-full bg-key hover:bg-key-2 text-on-key text-xs font-semibold cursor-pointer"
               >
                 {t("Update Table Settings")}
               </button>
