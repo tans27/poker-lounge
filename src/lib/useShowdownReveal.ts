@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import type { Card, PublicTableState } from "../../shared/types.ts";
+import type { PublicTableState } from "../../shared/types.ts";
 import { getShowdownProgress } from "../../shared/showdown.ts";
+import { hideUnrevealed } from "./hideUnrevealed.ts";
 import { speedFactor } from "../../shared/pacing.ts";
 
 export interface ShowdownRevealSession {
@@ -79,35 +80,10 @@ export function useShowdownReveal(
       return { displayTable: table, revealing: false, done: true };
     }
 
-    const revealed = new Set(
-      slots.slice(0, progress.revealedSlots).map((s) => `${s.seatIndex}:${s.cardIdx}`)
+    const hiddenCards = new Set(
+      slots.slice(progress.revealedSlots).map((s) => `${s.seatIndex}:${s.cardIdx}`)
     );
-    const hiddenKeys = new Set(slots.map((s) => `${s.seatIndex}:${s.cardIdx}`));
-
-    const seats = table.seats.map((seat) => {
-      if (!seat) return seat;
-      // The server has already paid the winners: hide that until the reveal ends
-      const won = table.winners
-        .filter((w) => w.seatIndex === seat.seatIndex)
-        .reduce((sum, w) => sum + w.amount, 0);
-      const stack = seat.stack - won;
-      if (!seat.visibleCards) return { ...seat, stack };
-      const visibleCards = seat.visibleCards.map((card: Card | null, cardIdx: number) => {
-        const key = `${seat.seatIndex}:${cardIdx}`;
-        if (hiddenKeys.has(key) && !revealed.has(key)) return null;
-        return card;
-      });
-      return { ...seat, stack, visibleCards };
-    });
-
-    const displayTable: PublicTableState = {
-      ...table,
-      seats,
-      board: table.board.slice(0, progress.boardCount),
-      winners: [],
-      burnCards: [],
-      showWindowDeadline: null,
-    };
+    const displayTable = hideUnrevealed(table, hiddenCards, progress.boardCount);
 
     return { displayTable, revealing: true, done: false };
   }, [table, session, active, now, viewerUserId, factor]);

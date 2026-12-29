@@ -248,7 +248,7 @@ export function TablePage() {
     };
   }, [tableId, user, pushSnapshot, resetSnapshots]);
 
-  const { displayTable } = useShowdownReveal(table, revealSession, user?.userId ?? "");
+  const { displayTable, revealing } = useShowdownReveal(table, revealSession, user?.userId ?? "");
   const myHoleCards =
     myCards && table && myCards.handNumber === table.handNumber ? myCards.cards : null;
 
@@ -344,6 +344,10 @@ export function TablePage() {
     );
   }
 
+  // The finished hand is saved before its showdown has been played out on screen
+  const visibleHistories = revealing
+    ? handHistories.filter((h) => h.handNumber !== table.handNumber)
+    : handHistories;
   const isInactive = table.tableStatus === "inactive";
   const handInProgress = table.street !== "idle" && table.street !== "showdown";
   const viewerInActiveHand =
@@ -355,6 +359,7 @@ export function TablePage() {
     !isInactive &&
     viewerSeat !== null &&
     viewerSeat.stack === 0 &&
+    !revealing &&
     !(handInProgress && viewerInActiveHand);
   const defaultRebuyAmount = Math.min(
     table.config.maxBuyIn,
@@ -645,11 +650,11 @@ export function TablePage() {
         {/* Desktop Side Drawer */}
         <aside className="hidden lg:block w-88 shrink-0 h-full">
           <TableDrawer
-            table={table}
+            table={displayTable ?? table}
             currentUserId={user.userId}
             showBB={showBB}
             chatMessages={chatMessages}
-            handHistories={handHistories}
+            handHistories={visibleHistories}
             activeTab={drawerTab}
             onChangeTab={setDrawerTab}
             onSendChat={(text) => sendMessage({ type: "chat", text })}
@@ -701,11 +706,11 @@ export function TablePage() {
               </div>
               <div className="flex-1 min-h-0">
                 <TableDrawer
-                  table={table}
+                  table={displayTable ?? table}
                   currentUserId={user.userId}
                   showBB={showBB}
                   chatMessages={chatMessages}
-                  handHistories={handHistories}
+                  handHistories={visibleHistories}
                   activeTab={drawerTab}
                   onChangeTab={setDrawerTab}
                   onSendChat={(text) => sendMessage({ type: "chat", text })}

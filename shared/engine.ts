@@ -63,6 +63,8 @@ export interface TableEngineState {
   minReopenSeatTracker: number; // tracks last full-raise bet level
   actedSeatsInRound: number[]; // seats that have had a chance to act since last full raise
   deadAntePot: number;
+  /** Chips bet this hand by players who have since left the table (they stay in the pot). */
+  departedBets?: number[];
   pots: PotSlice[];
   seats: (SeatState | null)[];
   pendingRequests: PendingRequest[];
@@ -119,6 +121,7 @@ export function createInitialTableState(
     minReopenSeatTracker: 0,
     actedSeatsInRound: [],
     deadAntePot: 0,
+    departedBets: [],
     pots: [],
     seats,
     pendingRequests: [],
@@ -345,12 +348,13 @@ export function standUpSeat(
   const seat = state.seats[seatIndex];
   if (!seat) return;
 
+  const inHand = () => state.street !== "idle" && state.street !== "showdown";
+  if (inHand() && seat.status === "all_in") {
+    throw new Error("An all-in player can only leave once the hand is over");
+  }
+
   // If currently in an active hand and still active, fold them first
-  if (
-    state.street !== "idle" &&
-    state.street !== "showdown" &&
-    seat.status === "active"
-  ) {
+  if (inHand() && seat.status === "active") {
     if (state.actingSeat === seatIndex) {
       applyAction(state, seatIndex, "fold", undefined, stepCallbacks);
       runPendingStep(state, stepCallbacks);
@@ -359,6 +363,10 @@ export function standUpSeat(
       seat.foldedCards = seat.holeCards;
       seat.holeCards = null;
       appendLog(state, `${seat.displayName} folded (${reason})`, "action", timestamp);
+      const contenders = state.seats.filter(
+        (s) => s && (s.status === "active" || s.status === "all_in")
+      );
+      if (contenders.length === 1) awardFoldWin(state, timestamp, stepCallbacks);
     }
   }
 
@@ -368,11 +376,18 @@ export function standUpSeat(
   const entry = ensureLedgerEntry(state, latestSeat.userId, latestSeat.displayName);
   entry.totalBuyOut += latestSeat.stack;
   state.seats[seatIndex] = null;
+  if (inHand()) {
+    if (latestSeat.totalCommittedThisHand > 0) {
+      (state.departedBets ??= []).push(latestSeat.totalCommittedThisHand);
+    }
+    rebuildPots(state);
+  }
   state.pendingRequests = state.pendingRequests.filter(
     (r) => !(r.userId === latestSeat.userId && r.type === "rebuy")
   );
   syncLedgerStacks(state);
   syncAutoStartEligibility(state);
+  if (state.paused) freezeClock(state, timestamp);
   appendLog(
     state,
     `${latestSeat.displayName} ${reason} with ${latestSeat.stack} chips`,
@@ -445,6 +460,12 @@ function rebuildPots(state: TableEngineState): void {
       }
     }
   }
+
+  // Negative keys: these bets belong to no seat, so they can never be won back
+  (state.departedBets ?? []).forEach((amount, i) => {
+    contributions.set(-1 - i, amount);
+    liveTotal += amount;
+  });
 
   const dead = state.deadAntePot ?? 0;
 
@@ -546,6 +567,7 @@ export function startHand(state: TableEngineState, callbacks: EngineCallbacks = 
   state.uncontestedWinnerSeat = null;
   state.winners = [];
   state.deadAntePot = 0;
+  state.departedBets = [];
   state.pots = [];
   state.handActions = [];
   state.handVpipUsers = [];
