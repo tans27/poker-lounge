@@ -1,4 +1,5 @@
 import { PROVISIONED_REPORT_USERNAMES, type AnteType, type TableConfig } from "../shared/types.ts";
+import { DEFAULT_NEXT_HAND_DELAY_SECONDS } from "../shared/pacing.ts";
 import {
   adminResetUserPassword,
   authenticateRequest,
@@ -318,7 +319,7 @@ export default {
           timeBankSeconds: Math.min(300, Math.max(0, Math.floor(body.timeBankSeconds ?? 60))),
           nextHandDelaySeconds: Math.min(
             15,
-            Math.max(3, Math.floor(body.nextHandDelaySeconds ?? 6))
+            Math.max(3, Math.floor(body.nextHandDelaySeconds ?? DEFAULT_NEXT_HAND_DELAY_SECONDS))
           ),
           rabbitHuntEnabled: body.rabbitHuntEnabled ?? true,
           hasPassword: Boolean(body.password && body.password.trim().length > 0),

@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Rabbit, Eye, Play, Pause } from "lucide-react";
 import type {
+  Card,
   EmojiReaction,
   PublicSeatState,
   PublicTableState,
@@ -8,6 +9,10 @@ import type {
 import { evaluateLiveHand, type LiveHandStrength } from "../../shared/evaluator.ts";
 import { formatChips, HAND_TIER_BADGE_CLASSES } from "../lib/format.ts";
 import { PlayingCard } from "./PlayingCard.tsx";
+import { nextHandDelaySeconds, pacing } from "../../shared/pacing.ts";
+
+const BOARD_SLOT_CLASS =
+  "w-[clamp(44px,12.5vw,72px)] h-[calc(clamp(44px,12.5vw,72px)*1.4)] rounded-lg";
 
 interface PokerTableProps {
   table: PublicTableState;
@@ -19,6 +24,8 @@ interface PokerTableProps {
   onRabbitHunt: () => void;
   onStartGame: () => void;
   onTogglePause: (paused: boolean) => void;
+  /** Local copy of the viewer's own hole cards (kept after folding). */
+  myHoleCards?: Card[] | null;
 }
 
 type BetSide = "top" | "bottom" | "left" | "right";
@@ -61,29 +68,29 @@ function getDesktopSeatPositions(maxSeats: number): SeatAnchor[] {
 
 const PORTRAIT_PRESETS: Record<number, SeatAnchor[]> = {
   2: [
-    { left: 50, top: 86, betSide: "top" },
+    { left: 50, top: 79, betSide: "top" },
     { left: 50, top: 13, betSide: "bottom" },
   ],
   3: [
-    { left: 50, top: 86, betSide: "top" },
+    { left: 50, top: 79, betSide: "top" },
     { left: 16, top: 27, betSide: "right" },
     { left: 84, top: 27, betSide: "left" },
   ],
   4: [
-    { left: 50, top: 86, betSide: "top" },
+    { left: 50, top: 79, betSide: "top" },
     { left: 15, top: 50, betSide: "right" },
     { left: 50, top: 13, betSide: "bottom" },
     { left: 85, top: 50, betSide: "left" },
   ],
   5: [
-    { left: 50, top: 86, betSide: "top" },
+    { left: 50, top: 79, betSide: "top" },
     { left: 15, top: 61, betSide: "right" },
     { left: 24, top: 15, betSide: "bottom" },
     { left: 76, top: 15, betSide: "bottom" },
     { left: 85, top: 61, betSide: "left" },
   ],
   6: [
-    { left: 50, top: 86, betSide: "top" },
+    { left: 50, top: 79, betSide: "top" },
     { left: 15, top: 64, betSide: "right" },
     { left: 15, top: 29, betSide: "right" },
     { left: 50, top: 13, betSide: "bottom" },
@@ -91,7 +98,7 @@ const PORTRAIT_PRESETS: Record<number, SeatAnchor[]> = {
     { left: 85, top: 64, betSide: "left" },
   ],
   7: [
-    { left: 50, top: 86, betSide: "top" },
+    { left: 50, top: 79, betSide: "top" },
     { left: 15, top: 65, betSide: "right" },
     { left: 15, top: 34, betSide: "right" },
     { left: 32, top: 13, betSide: "bottom" },
@@ -100,7 +107,7 @@ const PORTRAIT_PRESETS: Record<number, SeatAnchor[]> = {
     { left: 85, top: 65, betSide: "left" },
   ],
   8: [
-    { left: 50, top: 86, betSide: "top" },
+    { left: 50, top: 79, betSide: "top" },
     { left: 15, top: 68, betSide: "right" },
     { left: 14, top: 43, betSide: "right" },
     { left: 22, top: 17, betSide: "bottom" },
@@ -110,7 +117,7 @@ const PORTRAIT_PRESETS: Record<number, SeatAnchor[]> = {
     { left: 85, top: 68, betSide: "left" },
   ],
   9: [
-    { left: 50, top: 86, betSide: "top" },
+    { left: 50, top: 79, betSide: "top" },
     { left: 15, top: 69, betSide: "right" },
     { left: 14, top: 46, betSide: "right" },
     { left: 16, top: 23, betSide: "right" },
@@ -121,7 +128,7 @@ const PORTRAIT_PRESETS: Record<number, SeatAnchor[]> = {
     { left: 85, top: 69, betSide: "left" },
   ],
   10: [
-    { left: 50, top: 86, betSide: "top" },
+    { left: 50, top: 79, betSide: "top" },
     { left: 15, top: 69, betSide: "right" },
     { left: 14, top: 48, betSide: "right" },
     { left: 15, top: 26, betSide: "right" },
@@ -161,6 +168,10 @@ function SeatCard({
   reaction,
   canClickEmpty,
   onClickEmpty,
+  heroCards,
+  actionBubble,
+  dealStepMs,
+  dealSeatCount,
 }: {
   seat: PublicSeatState | null;
   seatIndex: number;
@@ -184,6 +195,10 @@ function SeatCard({
   reaction?: EmojiReaction;
   canClickEmpty: boolean;
   onClickEmpty: () => void;
+  heroCards: Card[] | null;
+  actionBubble: string | null;
+  dealStepMs: number;
+  dealSeatCount: number;
 }) {
   if (!seat) {
     return (
@@ -214,6 +229,12 @@ function SeatCard({
   const dashOffset =
     turnProgress !== null ? circumference * (1 - Math.max(0, Math.min(1, turnProgress))) : 0;
   const compactMobile = isMobile && !isViewer;
+  const ownFoldedCards = isViewer && isFolded ? heroCards : null;
+  const anyShown = Boolean(seat.visibleCards?.some(Boolean));
+  const shownFolded = isFolded && !isViewer && anyShown;
+  const showHoleCards =
+    (seat.holeCardsCount > 0 && !isFolded) || ownFoldedCards !== null || shownFolded;
+  const holeCount = ownFoldedCards ? 2 : shownFolded ? (seat.visibleCards?.length ?? 2) : seat.holeCardsCount;
 
   return (
     <div className="relative flex flex-col items-center select-none">
@@ -234,28 +255,44 @@ function SeatCard({
         </div>
       )}
 
+      {/* Transient action bubble ("Call 200", "Fold"...) */}
+      {actionBubble && (
+        <div
+          key={actionBubble}
+          className="absolute -top-5 z-40 px-2 py-0.5 rounded-full bg-sky-500 text-white text-[10px] sm:text-[11px] font-bold shadow-lg animate-badge-pop pointer-events-none whitespace-nowrap"
+        >
+          {actionBubble}
+        </div>
+      )}
+
       {/* Hole Cards (stable keys so faceDown -> faceUp triggers smooth 3D flip) */}
-      {seat.holeCardsCount > 0 && !isFolded && (
-        <div className="flex -space-x-2 mb-0.5 sm:mb-1 z-10">
-          {Array.from({ length: seat.holeCardsCount }).map((_, idx) => {
-            const card = seat.visibleCards?.[idx] ?? null;
+      {showHoleCards && (
+        <div className="flex -space-x-2 sm:-space-x-3 mb-0.5 sm:mb-1 z-10">
+          {Array.from({ length: holeCount }).map((_, idx) => {
+            const serverCard = seat.visibleCards?.[idx] ?? null;
+            const card = ownFoldedCards ? (ownFoldedCards[idx] ?? null) : serverCard;
             const isFaceDown = !card;
+            const dimmed = ownFoldedCards !== null && !serverCard;
             return (
-              <PlayingCard
+              <div
                 key={`${handNumber}-${seatIndex}-${idx}`}
-                card={card}
-                faceDown={isFaceDown}
-                fourColor={fourColorDeck}
-                size={isViewer ? "sm" : "xs"}
-                dealOffset={{
-                  x: dealOffset?.x ?? 0,
-                  y: dealOffset?.y ?? -24,
-                  rotate: idx === 0 ? -8 : 8,
-                }}
-                delayMs={dealSeatOrder * 55 + idx * 110}
-                flipOnMount={isViewer && !isFaceDown}
-                highlight={isWinner && !isFaceDown}
-              />
+                className={dimmed ? "opacity-55 grayscale-[35%]" : undefined}
+              >
+                <PlayingCard
+                  card={card}
+                  faceDown={isFaceDown}
+                  fourColor={fourColorDeck}
+                  size={isViewer ? "hero" : "xs"}
+                  dealOffset={{
+                    x: dealOffset?.x ?? 0,
+                    y: dealOffset?.y ?? -24,
+                    rotate: idx === 0 ? -8 : 8,
+                  }}
+                  delayMs={(idx * dealSeatCount + dealSeatOrder) * dealStepMs}
+                  flipOnMount={(isViewer && !isFaceDown) || shownFolded || (isViewer && isFolded && Boolean(serverCard))}
+                  highlight={isWinner && !isFaceDown}
+                />
+              </div>
             );
           })}
         </div>
@@ -273,7 +310,7 @@ function SeatCard({
           isWinner
             ? "bg-amber-950/90 border-amber-400 animate-winner-pulse"
             : isActing
-              ? "bg-slate-900/95 border-emerald-400 animate-turn-glow"
+              ? "bg-slate-900/95 border-emerald-300 ring-2 ring-emerald-400/60 animate-turn-glow"
               : isViewer
                 ? "bg-slate-900/95 border-sky-500/60"
                 : "bg-slate-900/90 border-slate-700/80"
@@ -367,10 +404,14 @@ function SeatCard({
         </div>
 
         {/* Status / Action Badge */}
-        {(seat.sittingOut || seat.status === "all_in" || seat.lastActionLabel) && (
+        {(seat.sittingOut || seat.status === "all_in" || seat.lastActionLabel || isFolded) && (
           <div className="mt-0.5 flex items-center justify-between gap-1 text-[9px] sm:text-[10px] leading-tight">
             {seat.sittingOut ? (
               <span className="px-1 rounded bg-slate-800 text-slate-300">Away</span>
+            ) : isFolded ? (
+              <span className="px-1 rounded bg-slate-700/80 text-slate-200 font-semibold">
+                {anyShown ? "Folded - Shown" : "Folded"}
+              </span>
             ) : seat.status === "all_in" ? (
               <span className="px-1 rounded bg-rose-500/20 text-rose-300 font-bold animate-badge-pop">
                 ALL-IN
@@ -435,9 +476,42 @@ export function PokerTable({
   onRabbitHunt,
   onStartGame,
   onTogglePause,
+  myHoleCards = null,
 }: PokerTableProps) {
   const [now, setNow] = useState(() => Date.now());
+  const speed = table.config.gameSpeed;
+  const dealStepMs = pacing("dealCardMs", speed);
+  const flopStaggerMs = pacing("flopCardStaggerMs", speed);
+  const potFlyMs = pacing("potDistributionMs", speed);
+  const [bubbles, setBubbles] = useState<Record<number, string>>({});
+  const prevLabelsRef = useRef<{ hand: number; labels: Record<number, string> }>({
+    hand: -1,
+    labels: {},
+  });
   const isMobile = useIsMobile();
+
+  // Show each newly displayed player action as a bubble for a while
+  useEffect(() => {
+    const prev = prevLabelsRef.current;
+    const sameHand = prev.hand === table.handNumber;
+    const nextLabels: Record<number, string> = {};
+    const duration = pacing("actionBubbleMs", speed);
+    table.seats.forEach((seat, idx) => {
+      const label = seat?.lastActionLabel ?? "";
+      if (label) nextLabels[idx] = label;
+      if (sameHand && label && prev.labels[idx] !== label) {
+        setBubbles((b) => ({ ...b, [idx]: label }));
+        window.setTimeout(() => {
+            setBubbles((b) => {
+              if (b[idx] !== label) return b;
+              const { [idx]: _removed, ...rest } = b;
+              return rest;
+            });
+          }, duration);
+      }
+    });
+    prevLabelsRef.current = { hand: table.handNumber, labels: nextLabels };
+  }, [table.seats, table.handNumber, speed]);
 
   useEffect(() => {
     if (table.turnDeadline === null && table.showWindowDeadline === null) return;
@@ -490,7 +564,7 @@ export function PokerTable({
       return null;
     }
     const remainingMs = Math.max(0, table.showWindowDeadline - now);
-    const totalMs = Math.max(3, Math.min(15, table.config.nextHandDelaySeconds ?? 6)) * 1000;
+    const totalMs = nextHandDelaySeconds(table.config, table.showdownRevealMs === 0) * 1000;
     return {
       seconds: Math.max(1, Math.ceil(remainingMs / 1000)),
       progress: Math.max(0, Math.min(1, remainingMs / totalMs)),
@@ -559,16 +633,16 @@ export function PokerTable({
           )}
 
           {/* Community Board + Rabbit Hunt */}
-          <div className="flex items-center gap-1 sm:gap-2.5 z-10 min-h-[46px] sm:min-h-[80px]">
+          <div className="flex items-center gap-1 sm:gap-2.5 z-10 min-h-[calc(clamp(44px,12.5vw,72px)*1.4)]">
             {table.board.map((card, idx) => (
               <PlayingCard
                 key={`${table.handNumber}-board-${idx}`}
                 card={card}
                 fourColor={fourColorDeck}
-                size={isMobile ? "sm" : "md"}
+                size="md"
                 flipOnMount
                 dealOffset={{ x: -24, y: -32, rotate: -6 }}
-                delayMs={idx < 3 ? idx * 120 : 0}
+                delayMs={idx < 3 ? idx * flopStaggerMs : 0}
               />
             ))}
             {table.rabbitHuntCards.map((card, idx) => (
@@ -576,7 +650,7 @@ export function PokerTable({
                 key={`${table.handNumber}-rabbit-${idx}`}
                 card={card}
                 fourColor={fourColorDeck}
-                size={isMobile ? "sm" : "md"}
+                size="md"
                 ghost
                 flipOnMount
                 dealOffset={{ x: -20, y: -28, rotate: -5 }}
@@ -591,9 +665,7 @@ export function PokerTable({
             }).map((_, idx) => (
               <div
                 key={`empty-${idx}`}
-                className={`${
-                  isMobile ? "w-8 h-[46px] rounded-md" : "w-14 h-20 rounded-lg"
-                } border border-emerald-400/15 bg-black/15`}
+                className={`${BOARD_SLOT_CLASS} border border-emerald-400/15 bg-black/15`}
               />
             ))}
           </div>
@@ -720,6 +792,32 @@ export function PokerTable({
         </div>
       </div>
 
+      {/* Pot chips flying to the winner(s) */}
+      {table.winners.map((w) => {
+          const dIdx = (w.seatIndex - rotationOffset + table.config.maxSeats) % table.config.maxSeats;
+          const wp = positions[dIdx];
+          if (!wp) return null;
+          return (
+            <div
+              key={`fly-${table.handNumber}-${w.seatIndex}`}
+              className="absolute z-30 pointer-events-none animate-chip-fly"
+              style={
+                {
+                  "--to-left": `${wp.left}%`,
+                  "--to-top": `${wp.top}%`,
+                  animationDuration: `${potFlyMs}ms`,
+                } as React.CSSProperties
+              }
+            >
+              <div className="flex -space-x-1.5">
+                <span className="w-4 h-4 rounded-full bg-amber-400 border-2 border-amber-200 shadow" />
+                <span className="w-4 h-4 rounded-full bg-rose-500 border-2 border-rose-200 shadow" />
+                <span className="w-4 h-4 rounded-full bg-sky-400 border-2 border-sky-200 shadow" />
+              </div>
+            </div>
+          );
+        })}
+
       {/* Seats Positioned Around the Table */}
       {table.seats.map((seat, seatIdx) => {
         const displayPosIdx =
@@ -806,6 +904,10 @@ export function PokerTable({
                 table.tableStatus !== "inactive" && viewerSeatIdx === -1 && seat === null
               }
               onClickEmpty={() => onClickEmptySeat(seatIdx)}
+              heroCards={seat?.userId === currentUserId ? myHoleCards : null}
+              actionBubble={bubbles[seatIdx] ?? null}
+              dealStepMs={dealStepMs}
+              dealSeatCount={Math.max(1, table.seats.filter((x) => x !== null).length)}
             />
           </div>
         );

@@ -18,11 +18,18 @@ import type {
   AnteType,
   ChatMessage,
   EditableTableSettings,
+  GameSpeed,
   HandHistoryRecord,
   PublicTableState,
 } from "../../shared/types.ts";
 import { computeMinimalTransfers } from "../../shared/settlement.ts";
 import { formatCard } from "../../shared/cards.ts";
+import {
+  DEFAULT_NEXT_HAND_DELAY_SECONDS,
+  GAME_SPEEDS,
+  GAME_SPEED_LABELS,
+  normalizeGameSpeed,
+} from "../../shared/pacing.ts";
 import { formatChips, formatNetChips } from "../lib/format.ts";
 
 export type DrawerTab = "chat" | "log" | "ledger" | "host";
@@ -88,21 +95,28 @@ export function TableDrawer({
   const [timerInput, setTimerInput] = useState(String(currentSettings.turnTimerSeconds));
   const [bankInput, setBankInput] = useState(String(currentSettings.timeBankSeconds));
   const [nextDelayInput, setNextDelayInput] = useState(
-    String(currentSettings.nextHandDelaySeconds ?? 6)
+    String(currentSettings.nextHandDelaySeconds ?? DEFAULT_NEXT_HAND_DELAY_SECONDS)
+  );
+  const [gameSpeed, setGameSpeed] = useState<GameSpeed>(
+    normalizeGameSpeed(currentSettings.gameSpeed)
   );
   const [rabbitEnabled, setRabbitEnabled] = useState(currentSettings.rabbitHuntEnabled);
 
+  // Every server update carries new config objects: only reset the form when the
+  // values really changed, or the host would lose what they are typing.
+  const settingsKey = JSON.stringify(currentSettings);
   useEffect(() => {
-    const src = table.pendingConfig ?? table.config;
+    const src = JSON.parse(settingsKey) as EditableTableSettings;
     setSbInput(String(src.smallBlind));
     setBbInput(String(src.bigBlind));
     setAnteInput(String(src.ante));
     setAnteType(src.anteType);
     setTimerInput(String(src.turnTimerSeconds));
     setBankInput(String(src.timeBankSeconds));
-    setNextDelayInput(String(src.nextHandDelaySeconds ?? 6));
+    setNextDelayInput(String(src.nextHandDelaySeconds ?? DEFAULT_NEXT_HAND_DELAY_SECONDS));
+    setGameSpeed(normalizeGameSpeed(src.gameSpeed));
     setRabbitEnabled(src.rabbitHuntEnabled);
-  }, [table.config, table.pendingConfig]);
+  }, [settingsKey]);
 
   const handleChatSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -142,7 +156,11 @@ export function TableDrawer({
       anteType: ante === 0 ? "none" : anteType === "none" ? "classic" : anteType,
       turnTimerSeconds: Math.max(10, Math.min(120, Number(timerInput) || 30)),
       timeBankSeconds: Math.max(0, Math.min(300, Number(bankInput) || 60)),
-      nextHandDelaySeconds: Math.max(3, Math.min(15, Number(nextDelayInput) || 6)),
+      nextHandDelaySeconds: Math.max(
+        3,
+        Math.min(15, Number(nextDelayInput) || DEFAULT_NEXT_HAND_DELAY_SECONDS)
+      ),
+      gameSpeed,
       rabbitHuntEnabled: rabbitEnabled,
     });
   };
@@ -667,6 +685,27 @@ export function TableDrawer({
                   <option value="none">No Ante</option>
                   <option value="classic">Classic Ante (each player)</option>
                   <option value="bb_ante">Big Blind Ante</option>
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="table-game-speed"
+                  className="block text-[10px] text-slate-400 mb-1"
+                >
+                  Game Speed (whole table, from next hand)
+                </label>
+                <select
+                  id="table-game-speed"
+                  value={gameSpeed}
+                  onChange={(e) => setGameSpeed(normalizeGameSpeed(e.target.value))}
+                  className="w-full rounded-lg bg-slate-900 border border-slate-700 px-2 py-2 text-base sm:text-xs text-white"
+                >
+                  {GAME_SPEEDS.map((s) => (
+                    <option key={s} value={s}>
+                      {GAME_SPEED_LABELS[s]}
+                    </option>
+                  ))}
                 </select>
               </div>
 

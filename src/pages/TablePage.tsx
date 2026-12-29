@@ -5,13 +5,9 @@ import {
   Check,
   Copy,
   Layers,
-  Menu,
-  MessageSquare,
   Pause,
   Play,
   PlusCircle,
-  Receipt,
-  ScrollText,
   UserMinus,
   Volume2,
   VolumeX,
@@ -19,6 +15,7 @@ import {
 } from "lucide-react";
 import type {
   ActionType,
+  Card,
   ChatMessage,
   ClientMessage,
   EditableTableSettings,
@@ -33,6 +30,8 @@ import { apiFetch } from "../lib/api.ts";
 import { formatStakesLabel } from "../lib/format.ts";
 import { soundManager } from "../lib/sounds.ts";
 import { useShowdownReveal, type ShowdownRevealSession } from "../lib/useShowdownReveal.ts";
+import { useSnapshotQueue } from "../lib/useSnapshotQueue.ts";
+import { BubbleMenu } from "../components/BubbleMenu.tsx";
 import { PokerTable } from "../components/PokerTable.tsx";
 import { ThemeToggleButton } from "../components/ThemeToggleButton.tsx";
 import { ActionBar, type PreAction } from "../components/ActionBar.tsx";
@@ -56,6 +55,9 @@ export function TablePage() {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [preAction, setPreAction] = useState<PreAction>("none");
   const [revealSession, setRevealSession] = useState<ShowdownRevealSession | null>(null);
+  const [unreadChat, setUnreadChat] = useState(0);
+  const [myCards, setMyCards] = useState<{ handNumber: number; cards: Card[] } | null>(null);
+  const drawerViewRef = useRef({ open: false, tab: "chat" as DrawerTab });
 
   // Seat / Rebuy modals
   const [seatModalIdx, setSeatModalIdx] = useState<number | null>(null);
@@ -94,7 +96,7 @@ export function TablePage() {
     if (!viewer || table.actingSeat !== viewer.seatIndex || table.turnDeadline === null) {
       return;
     }
-    const turnKey = `${table.handNumber}-${table.street}-${table.actingSeat}-${table.turnDeadline}`;
+    const turnKey = `${table.handNumber}-${table.street}-${table.actingSeat}-${table.currentBet}-${table.usingTimeBank}`;
     if (lowTimerWarnedKeyRef.current === turnKey) return;
 
     const msUntilWarning = table.turnDeadline - Date.now() - 5000;
@@ -112,6 +114,70 @@ export function TablePage() {
 
     return () => window.clearTimeout(timer);
   }, [table, user]);
+
+  // Applies one server snapshot
+  const applySnapshot = useCallback(
+    (incoming: PublicTableState, prev: PublicTableState | null, receivedAt: number) => {
+      if (!user) return;
+      // Deadlines use the server clock: convert them to this device's clock
+      const skewMs = incoming.serverNow !== undefined ? receivedAt - incoming.serverNow : 0;
+      const toLocal = (t: number | null) => (t !== null ? t + skewMs : null);
+      const next: PublicTableState = {
+        ...incoming,
+        turnDeadline: toLocal(incoming.turnDeadline),
+        showWindowDeadline: toLocal(incoming.showWindowDeadline),
+      };
+
+      // Remember the viewer's own hole cards locally (survives folding)
+      const mine = next.seats.find((s) => s?.userId === user.userId);
+      const c0 = mine?.visibleCards?.[0];
+      const c1 = mine?.visibleCards?.[1];
+      if (mine && c0 && c1 && mine.status !== "folded") {
+        setMyCards({ handNumber: next.handNumber, cards: [c0, c1] });
+      } else {
+        setMyCards((old) => (old && old.handNumber === next.handNumber ? old : null));
+      }
+
+      if (prev) {
+        if (
+          next.handNumber > prev.handNumber ||
+          (next.board.length > prev.board.length && next.showdownRevealMs === 0)
+        ) {
+          soundManager.play("deal");
+        }
+        if (
+          prev.street !== "showdown" &&
+          next.street === "showdown" &&
+          prev.handNumber === next.handNumber &&
+          next.showdownRevealMs > 0
+        ) {
+          setRevealSession({
+            handNumber: next.handNumber,
+            startedAt: Date.now(),
+            baseBoard: prev.board.length,
+          });
+        }
+        const viewerSeat = next.seats.find((s) => s?.userId === user.userId);
+        if (
+          viewerSeat &&
+          next.actingSeat === viewerSeat.seatIndex &&
+          prev.actingSeat !== viewerSeat.seatIndex
+        ) {
+          soundManager.play("yourTurn");
+        }
+        if (next.usingTimeBank && !prev.usingTimeBank) {
+          soundManager.play("timerWarning");
+        }
+      }
+
+      prevStateRef.current = next;
+      setTable(next);
+    },
+    [user]
+  );
+  const snapshotQueue = useSnapshotQueue(applySnapshot);
+  const pushSnapshot = snapshotQueue.push;
+  const resetSnapshots = snapshotQueue.reset;
 
   // Fetch initial hand histories
   useEffect(() => {
@@ -136,54 +202,22 @@ export function TablePage() {
       wsRef.current = ws;
 
       ws.onopen = () => {
+        resetSnapshots();
         setConnected(true);
       };
 
       ws.onmessage = (event) => {
         const msg = JSON.parse(event.data as string) as ServerMessage;
         if (msg.type === "state") {
-          const prev = prevStateRef.current;
-          const next = msg.state;
-
-          // Sound cues
-          if (prev) {
-            if (
-              next.handNumber > prev.handNumber ||
-              (next.board.length > prev.board.length && next.showdownRevealMs === 0)
-            ) {
-              soundManager.play("deal");
-            }
-            if (
-              prev.street !== "showdown" &&
-              next.street === "showdown" &&
-              prev.handNumber === next.handNumber &&
-              next.showdownRevealMs > 0
-            ) {
-              setRevealSession({
-                handNumber: next.handNumber,
-                startedAt: Date.now(),
-                baseBoard: prev.board.length,
-              });
-            }
-            const viewerSeat = next.seats.find((s) => s?.userId === user!.userId);
-            if (
-              viewerSeat &&
-              next.actingSeat === viewerSeat.seatIndex &&
-              prev.actingSeat !== viewerSeat.seatIndex
-            ) {
-              soundManager.play("yourTurn");
-            }
-            if (next.usingTimeBank && !prev.usingTimeBank) {
-              soundManager.play("timerWarning");
-            }
-          }
-
-          prevStateRef.current = next;
-          setTable(next);
+          pushSnapshot(msg.state);
         } else if (msg.type === "chat_history") {
           setChatMessages(msg.messages);
         } else if (msg.type === "chat") {
           setChatMessages((prev) => [...prev.slice(-99), msg.message]);
+          const view = drawerViewRef.current;
+          if (msg.message.userId !== user!.userId && !(view.open && view.tab === "chat")) {
+            setUnreadChat((n) => n + 1);
+          }
         } else if (msg.type === "emoji_reaction") {
           soundManager.play("reaction");
           setReactions((prev) => [...prev.slice(-15), msg.reaction]);
@@ -212,9 +246,17 @@ export function TablePage() {
       if (reconnectTimer) clearTimeout(reconnectTimer);
       wsRef.current?.close();
     };
-  }, [tableId, user]);
+  }, [tableId, user, pushSnapshot, resetSnapshots]);
 
   const { displayTable } = useShowdownReveal(table, revealSession, user?.userId ?? "");
+  const myHoleCards =
+    myCards && table && myCards.handNumber === table.handNumber ? myCards.cards : null;
+
+  // Track whether chat is visible so unread badges clear correctly
+  useEffect(() => {
+    drawerViewRef.current = { open: mobileDrawerOpen, tab: drawerTab };
+    if (mobileDrawerOpen && drawerTab === "chat") setUnreadChat(0);
+  }, [mobileDrawerOpen, drawerTab]);
 
   // Sound cues driven by what is actually displayed (so reveals feel in sync)
   const displayedCardCountRef = useRef(0);
@@ -238,6 +280,16 @@ export function TablePage() {
     }
     displayedWinnersRef.current = winnerCount;
   }, [displayTable]);
+
+  const handleAction = useCallback(
+    (action: ActionType, amount?: number) => {
+      if (action === "check") soundManager.play("check");
+      else if (action === "fold") soundManager.play("fold");
+      else soundManager.play("chip");
+      sendMessage({ type: "player_action", action, amount });
+    },
+    [sendMessage]
+  );
 
   if (!user) return null;
 
@@ -278,15 +330,11 @@ export function TablePage() {
     setRebuyModalOpen(false);
   };
 
-  const handleAction = useCallback(
-    (action: ActionType, amount?: number) => {
-      if (action === "check") soundManager.play("check");
-      else if (action === "fold") soundManager.play("fold");
-      else soundManager.play("chip");
-      sendMessage({ type: "player_action", action, amount });
-    },
-    [sendMessage]
-  );
+  const openDrawerTab = (tab: DrawerTab) => {
+    setDrawerTab(tab);
+    setMobileDrawerOpen(true);
+    if (tab === "chat") setUnreadChat(0);
+  };
 
   if (!table) {
     return (
@@ -357,28 +405,13 @@ export function TablePage() {
           </div>
         </div>
 
-        {/* Utility Controls */}
-        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-          {!isInactive && isHost && !table.gameStarted && (
-            <button
-              type="button"
-              disabled={
-                table.seats.filter((s) => s !== null && !s.sittingOut && s.stack > 0).length < 2
-              }
-              onClick={() => sendMessage({ type: "host_start_hand" })}
-              title="Start the game (requires at least 2 seated players)"
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-[11px] sm:text-xs font-bold text-white cursor-pointer transition"
-            >
-              <Play className="w-3.5 h-3.5" />
-              <span>Start</span>
-            </button>
-          )}
-
+        {/* Utility Controls: desktop only. Mobile/tablet use the bubble menu. */}
+        <div className="hidden lg:flex items-center gap-2 shrink-0">
           {!isInactive && isHost && table.gameStarted && (
             <button
               type="button"
               onClick={() => sendMessage({ type: "host_pause", paused: !table.paused })}
-              className={`flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold border transition cursor-pointer ${
+              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
                 table.paused
                   ? "bg-emerald-600 hover:bg-emerald-500 border-emerald-500 text-white"
                   : "bg-amber-600/20 hover:bg-amber-600/30 border-amber-500/40 text-amber-300"
@@ -386,14 +419,14 @@ export function TablePage() {
               title={table.paused ? "Resume game" : "Pause game"}
             >
               {table.paused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
-              <span className="hidden sm:inline">{table.paused ? "Resume" : "Pause"}</span>
+              <span>{table.paused ? "Resume" : "Pause"}</span>
             </button>
           )}
 
           <button
             type="button"
             onClick={() => setShowBB((v) => !v)}
-            className={`px-2 sm:px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold border transition cursor-pointer ${
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
               showBB
                 ? "bg-amber-500/20 border-amber-500/50 text-amber-300"
                 : "bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700"
@@ -406,7 +439,7 @@ export function TablePage() {
           <button
             type="button"
             onClick={() => setFourColorDeck((v) => !v)}
-            className={`hidden md:flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
               fourColorDeck
                 ? "bg-sky-500/20 border-sky-500/50 text-sky-300"
                 : "bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700"
@@ -417,12 +450,12 @@ export function TablePage() {
             4C
           </button>
 
-          <ThemeToggleButton className="hidden md:flex" />
+          <ThemeToggleButton />
 
           <button
             type="button"
             onClick={handleToggleMute}
-            className="hidden md:flex p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+            className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
             title={muted ? "Unmute sounds" : "Mute sounds"}
           >
             {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
@@ -431,7 +464,7 @@ export function TablePage() {
           <button
             type="button"
             onClick={handleCopyInvite}
-            className="flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 cursor-pointer"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 cursor-pointer"
             title="Copy invite link"
           >
             {copiedLink ? (
@@ -439,11 +472,11 @@ export function TablePage() {
             ) : (
               <Copy className="w-3.5 h-3.5" />
             )}
-            <span className="hidden md:inline">{copiedLink ? "Copied" : "Invite"}</span>
+            <span>{copiedLink ? "Copied" : "Invite"}</span>
           </button>
 
           {!isInactive && viewerSeat && (
-            <div className="hidden md:flex items-center gap-2">
+            <div className="flex items-center gap-2">
               {canRebuy && (
                 <button
                   type="button"
@@ -478,26 +511,6 @@ export function TablePage() {
               </button>
             </div>
           )}
-
-          <button
-            type="button"
-            onClick={() => setMobileDrawerOpen(true)}
-            className="lg:hidden relative p-1.5 sm:p-2 rounded-lg bg-slate-800 text-slate-200 cursor-pointer"
-            title="Open Table Menu"
-          >
-            <Menu className="w-4 h-4" />
-            {isInactive && (
-            <div className="max-w-2xl mx-auto w-full rounded-xl bg-amber-500/15 border border-amber-500/40 px-3 py-1.5 text-center text-[11px] sm:text-xs text-amber-200 shrink-0">
-              Bàn này đã ngừng hoạt động (quá 24h không có thao tác) — chỉ có thể xem lại lịch sử.
-            </div>
-          )}
-
-          {!isInactive && isHost && table.pendingRequests.length > 0 && (
-              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-amber-500 text-slate-950 text-[10px] font-bold flex items-center justify-center">
-                {table.pendingRequests.length}
-              </span>
-            )}
-          </button>
         </div>
       </header>
 
@@ -561,106 +574,11 @@ export function TablePage() {
               onRabbitHunt={() => sendMessage({ type: "rabbit_hunt" })}
               onStartGame={() => sendMessage({ type: "host_start_hand" })}
               onTogglePause={(paused) => sendMessage({ type: "host_pause", paused })}
+              myHoleCards={myHoleCards}
             />
           </div>
 
-          <div className="shrink-0 pt-1 space-y-1.5">
-            {/* Compact Mobile Utility Strip (hidden during active turn to maximize table height) */}
-            {table.legalActions === null && (
-            <div className="md:hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar px-0.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setDrawerTab("chat");
-                  setMobileDrawerOpen(true);
-                }}
-                className="shrink-0 min-h-[30px] flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-900 border border-slate-700/80 text-[11px] text-slate-200 active:scale-95 transition"
-              >
-                <MessageSquare className="w-3 h-3 text-emerald-400" />
-                Chat
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setDrawerTab("log");
-                  setMobileDrawerOpen(true);
-                }}
-                className="shrink-0 min-h-[30px] flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-900 border border-slate-700/80 text-[11px] text-slate-200 active:scale-95 transition"
-              >
-                <ScrollText className="w-3 h-3 text-sky-400" />
-                Log
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setDrawerTab("ledger");
-                  setMobileDrawerOpen(true);
-                }}
-                className="shrink-0 min-h-[30px] flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-900 border border-slate-700/80 text-[11px] text-slate-200 active:scale-95 transition"
-              >
-                <Receipt className="w-3 h-3 text-amber-400" />
-                Ledger
-              </button>
-              {!isInactive && viewerSeat && canRebuy && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRebuyAmount(String(defaultRebuyAmount));
-                    setRebuyModalOpen(true);
-                  }}
-                  className="shrink-0 min-h-[30px] flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-600/20 border border-emerald-500/40 text-[11px] font-semibold text-emerald-300 active:scale-95 transition"
-                >
-                  <PlusCircle className="w-3 h-3" />
-                  Rebuy
-                </button>
-              )}
-              {!isInactive && viewerSeat && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => sendMessage({ type: "toggle_sit_out" })}
-                    className={`shrink-0 min-h-[30px] px-2.5 py-0.5 rounded-full border text-[11px] font-medium active:scale-95 transition ${
-                      viewerSeat.sittingOut
-                        ? "bg-amber-500/20 border-amber-500/50 text-amber-300"
-                        : "bg-slate-900 border-slate-700/80 text-slate-300"
-                    }`}
-                  >
-                    {viewerSeat.sittingOut ? "I'm Back" : "Sit Out"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => sendMessage({ type: "stand_up" })}
-                    className="shrink-0 min-h-[30px] flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-900 border border-slate-700/80 text-[11px] text-rose-300 active:scale-95 transition"
-                  >
-                    <UserMinus className="w-3 h-3" />
-                    Stand
-                  </button>
-                </>
-              )}
-              <button
-                type="button"
-                onClick={() => setFourColorDeck((v) => !v)}
-                className={`shrink-0 min-h-[30px] flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[11px] font-semibold active:scale-95 transition ${
-                  fourColorDeck
-                    ? "bg-sky-500/20 border-sky-500/50 text-sky-300"
-                    : "bg-slate-900 border-slate-700/80 text-slate-300"
-                }`}
-              >
-                <Layers className="w-3 h-3" />
-                4C
-              </button>
-              <button
-                type="button"
-                onClick={handleToggleMute}
-                className="shrink-0 min-h-[30px] flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-900 border border-slate-700/80 text-[11px] text-slate-300 active:scale-95 transition"
-              >
-                {muted ? <VolumeX className="w-3 h-3" /> : <Volume2 className="w-3 h-3" />}
-                {muted ? "Muted" : "Sound"}
-              </button>
-              <ThemeToggleButton compact />
-            </div>
-            )}
-
+          <div className="shrink-0 pt-1 relative pr-[60px] lg:pr-0 min-h-[128px] lg:min-h-0 flex flex-col justify-end">
             {isInactive ? (
               <div className="w-full max-w-3xl mx-auto rounded-2xl border border-amber-500/30 bg-[#121821]/95 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
                 <span>Chế độ chỉ xem lịch sử — không thể đặt cược hoặc ngồi vào bàn.</span>
@@ -677,7 +595,7 @@ export function TablePage() {
               </div>
             ) : (
               <ActionBar
-                table={table}
+                table={displayTable ?? table}
                 currentUserId={user.userId}
                 showBB={showBB}
                 preAction={preAction}
@@ -686,8 +604,41 @@ export function TablePage() {
                 onSetShowOption={(option: ShowOption) =>
                   sendMessage({ type: "set_show_option", option })
                 }
+                myHoleCards={myHoleCards}
+                onShowCards={(cardIndexes) => sendMessage({ type: "show_cards", cardIndexes })}
               />
             )}
+
+            {/* Single floating bubble menu (bottom-right, own column so it never covers actions) */}
+            <div className="lg:hidden absolute right-0 bottom-0 pb-[max(0px,env(safe-area-inset-bottom))]">
+              <BubbleMenu
+                unreadChat={unreadChat}
+                hostPendingCount={table.pendingRequests.length}
+                isHost={isHost}
+                isInactive={isInactive}
+                gameStarted={table.gameStarted}
+                paused={table.paused}
+                seated={viewerSeat !== null}
+                sittingOut={viewerSeat?.sittingOut ?? false}
+                canRebuy={canRebuy}
+                showBB={showBB}
+                fourColorDeck={fourColorDeck}
+                muted={muted}
+                copiedLink={copiedLink}
+                onOpenTab={openDrawerTab}
+                onRebuy={() => {
+                  setRebuyAmount(String(defaultRebuyAmount));
+                  setRebuyModalOpen(true);
+                }}
+                onToggleSitOut={() => sendMessage({ type: "toggle_sit_out" })}
+                onStandUp={() => sendMessage({ type: "stand_up" })}
+                onTogglePause={() => sendMessage({ type: "host_pause", paused: !table.paused })}
+                onToggleBB={() => setShowBB((v) => !v)}
+                onToggleFourColor={() => setFourColorDeck((v) => !v)}
+                onToggleMute={handleToggleMute}
+                onCopyInvite={handleCopyInvite}
+              />
+            </div>
           </div>
         </main>
 

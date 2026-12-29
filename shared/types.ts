@@ -8,6 +8,9 @@ export interface Card {
 
 export type AnteType = "none" | "classic" | "bb_ante";
 
+/** Pace of the whole table, chosen by the host. */
+export type GameSpeed = "relaxed" | "normal" | "fast";
+
 export interface TableConfig {
   name: string;
   smallBlind: number;
@@ -20,6 +23,8 @@ export interface TableConfig {
   turnTimerSeconds: number;
   timeBankSeconds: number;
   nextHandDelaySeconds?: number;
+  /** Missing on tables created before this setting existed (treated as "normal"). */
+  gameSpeed?: GameSpeed;
   rabbitHuntEnabled: boolean;
   hasPassword: boolean;
   clubId?: string | null;
@@ -33,6 +38,7 @@ export interface EditableTableSettings {
   turnTimerSeconds: number;
   timeBankSeconds: number;
   nextHandDelaySeconds?: number;
+  gameSpeed?: GameSpeed;
   rabbitHuntEnabled: boolean;
 }
 
@@ -51,6 +57,8 @@ export interface SeatState {
   totalCommittedThisHand: number;
   holeCards: Card[] | null;
   revealedCards: (Card | null)[] | null;
+  /** Server-only copy of hole cards after folding (only used to let the owner show them after the hand). */
+  foldedCards?: Card[] | null;
   status: "active" | "folded" | "all_in" | "sitting_out" | "waiting_next_hand";
   sittingOut: boolean;
   timeBankRemaining: number;
@@ -218,6 +226,8 @@ export interface PublicTableState {
   winners: HandWinnerInfo[];
   legalActions: LegalActions | null;
   spectatorCount: number;
+  /** Server clock when this snapshot was sent; lets clients correct for clock skew. */
+  serverNow?: number;
   tableStatus?: TableLifecycleStatus;
 }
 
@@ -344,6 +354,7 @@ export type ClientMessage =
   | { type: "toggle_sit_out" }
   | { type: "stand_up" }
   | { type: "set_show_option"; option: ShowOption }
+  | { type: "show_cards"; cardIndexes: number[] }
   | { type: "rabbit_hunt" }
   | { type: "host_pause"; paused: boolean }
   | { type: "host_edit_stack"; seatIndex: number; stack: number }

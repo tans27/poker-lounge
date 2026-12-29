@@ -1,21 +1,38 @@
 import { describe, expect, it } from "vitest";
 import {
-  applyAction,
+  applyAction as applyActionPaced,
   applyBustedRebuy,
-  applyTimeout,
+  applyTimeout as applyTimeoutPaced,
   canStartHand,
   createInitialTableState,
   getLegalActions,
   getRebuyEligibility,
   revealRabbitHunt,
+  runPendingStep,
   sanitizeStateForViewer,
   seatPlayer,
   setShowOption,
+  showFoldedCards,
   standUpSeat,
-  startHand,
+  startHand as startHandPaced,
 } from "../engine.ts";
-import { createDeck } from "../cards.ts";
+import { cardCode, createDeck, formatCard, formatRank } from "../cards.ts";
 import type { Card, TableConfig } from "../types.ts";
+
+/** These suites test the rules, not the pacing: skip straight past every pause. */
+const applyAction: typeof applyActionPaced = (state, seat, action, amount, callbacks) => {
+  applyActionPaced(state, seat, action, amount, callbacks);
+  runPendingStep(state, callbacks);
+};
+const applyTimeout: typeof applyTimeoutPaced = (state, callbacks) => {
+  applyTimeoutPaced(state, callbacks);
+  runPendingStep(state, callbacks);
+};
+const startHand: typeof startHandPaced = (state, callbacks) => {
+  const started = startHandPaced(state, callbacks);
+  runPendingStep(state, callbacks);
+  return started;
+};
 
 function makeConfig(overrides: Partial<TableConfig> = {}): TableConfig {
   return {
@@ -445,7 +462,72 @@ describe("Showdown reveal & burn cards", () => {
 
     expect(state.street).toBe("showdown");
     // flop + turn + river = 3 stages
-    expect(state.showdownRevealMs).toBe(300 + 4 * 450 + 3 * 1100 + 600);
+    expect(state.showdownRevealMs).toBe(300 + 4 * 450 + 3 * 2000 + 600);
     expect(state.burnCards).toHaveLength(3);
+  });
+});
+
+describe("Rank labels", () => {
+  it("displays ten as 10 while keeping the internal code", () => {
+    expect(formatRank(10)).toBe("10");
+    expect(formatCard(c(10, "s"))).toBe("10♠");
+    expect(formatCard(c(14, "d"))).toBe("A♦");
+    expect(cardCode(c(10, "s"))).toBe("Ts");
+  });
+});
+
+describe("Folded players showing cards", () => {
+  function setupFolded() {
+    const state = createInitialTableState("t-show", makeConfig(), "u1");
+    seatPlayer(state, 0, "u1", "Alice", null, 1000, 1000);
+    seatPlayer(state, 1, "u2", "Bob", null, 1000, 1000);
+    const deck = buildDeterministicDeck([
+      c(10, "s"), c(13, "d"), // seat 0 (dealer/SB)
+      c(7, "c"), c(2, "d"), // seat 1
+      c(3, "s"), c(13, "s"), c(12, "s"), c(11, "s"),
+      c(4, "h"), c(10, "h"),
+      c(5, "d"), c(9, "s"),
+    ]);
+    startHand(state, { now: () => 1000, shuffle: () => deck });
+    return state;
+  }
+
+  it("lets only the folded owner show their own cards after the hand ends", () => {
+    const state = setupFolded();
+
+    // Alice (SB, acts first) folds -> Bob wins uncontested, hand ends
+    expect(() => showFoldedCards(state, "u1", [0], 1100)).toThrow(); // hand still running
+    applyAction(state, 0, "fold", undefined, { now: () => 1200 });
+    expect(state.street).toBe("showdown");
+
+    // Folded cards are not exposed to others before they are shown
+    expect(sanitizeStateForViewer(state, "u2").seats[0]?.visibleCards).toBeNull();
+
+    // Not owner / not folded / bad index are rejected
+    expect(() => showFoldedCards(state, "u2", [0], 1300)).toThrow(); // winner did not fold
+    expect(() => showFoldedCards(state, "ghost", [0], 1300)).toThrow();
+    expect(() => showFoldedCards(state, "u1", [2], 1300)).toThrow();
+    expect(() => showFoldedCards(state, "u1", [], 1300)).toThrow();
+
+    // Show only the first card
+    showFoldedCards(state, "u1", [0], 1400);
+    const bobView = sanitizeStateForViewer(state, "u2");
+    expect(bobView.seats[0]?.visibleCards).toEqual([c(10, "s"), null]);
+    expect(state.recentLog.at(-1)?.text).toBe("Alice showed 10♠");
+
+    // Same card cannot be shown twice; the other card still can
+    expect(() => showFoldedCards(state, "u1", [0], 1500)).toThrow();
+    showFoldedCards(state, "u1", [1], 1600);
+    expect(sanitizeStateForViewer(state, "u2").seats[0]?.visibleCards).toEqual([
+      c(10, "s"),
+      c(13, "d"),
+    ]);
+
+    // New hand wipes the shown state
+    state.street = "idle";
+    state.gameStarted = true;
+    startHand(state, { now: () => 5000, shuffle: () => buildDeterministicDeck([]) });
+    expect(state.seats[0]?.foldedCards ?? null).toBeNull();
+    expect(state.seats[0]?.revealedCards ?? null).toBeNull();
   });
 });

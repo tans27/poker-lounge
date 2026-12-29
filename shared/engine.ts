@@ -20,7 +20,18 @@ import type {
 import { formatCard, shuffleDeck } from "./cards.ts";
 import { evaluateHand, type EvaluatedHand } from "./evaluator.ts";
 import { calculateSidePots, distributePots } from "./pots.ts";
+import { dealDurationMs, nextHandDelaySeconds, pacing, speedFactor } from "./pacing.ts";
 import { computeShowdownRevealMs, countRunoutStages } from "./showdown.ts";
+
+/**
+ * What happens once the current pause ends. While a step is pending nobody is
+ * acting and no turn clock runs.
+ */
+export type PendingStep =
+  | { type: "turn"; seatIndex: number }
+  | { type: "street" }
+  | { type: "runout" }
+  | { type: "fold_win" };
 
 export interface TableEngineState {
   tableId: string;
@@ -38,6 +49,8 @@ export interface TableEngineState {
   actingSeat: number | null;
   turnDeadline: number | null;
   usingTimeBank: boolean;
+  pendingStep?: PendingStep | null;
+  stepDeadline?: number | null;
   showWindowDeadline: number | null;
   deck: Card[];
   board: Card[];
@@ -92,6 +105,8 @@ export function createInitialTableState(
     actingSeat: null,
     turnDeadline: null,
     usingTimeBank: false,
+    pendingStep: null,
+    stepDeadline: null,
     showWindowDeadline: null,
     deck: [],
     board: [],
@@ -318,8 +333,15 @@ export function standUpSeat(
   state: TableEngineState,
   seatIndex: number,
   timestamp: number,
-  reason = "stood up"
+  reason = "stood up",
+  callbacks: EngineCallbacks = {}
 ): void {
+  if (!state.seats[seatIndex]) return;
+  const stepCallbacks: EngineCallbacks = { ...callbacks, now: () => timestamp };
+
+  // Resolve any pause first: the pending step may depend on the leaving player
+  runPendingStep(state, stepCallbacks);
+
   const seat = state.seats[seatIndex];
   if (!seat) return;
 
@@ -330,9 +352,11 @@ export function standUpSeat(
     seat.status === "active"
   ) {
     if (state.actingSeat === seatIndex) {
-      applyAction(state, seatIndex, "fold", undefined, { now: () => timestamp });
+      applyAction(state, seatIndex, "fold", undefined, stepCallbacks);
+      runPendingStep(state, stepCallbacks);
     } else {
       seat.status = "folded";
+      seat.foldedCards = seat.holeCards;
       seat.holeCards = null;
       appendLog(state, `${seat.displayName} folded (${reason})`, "action", timestamp);
     }
@@ -462,6 +486,9 @@ export function applyPendingConfigIfIdle(state: TableEngineState, timestamp: num
   if (state.pendingConfig.nextHandDelaySeconds !== undefined) {
     state.config.nextHandDelaySeconds = state.pendingConfig.nextHandDelaySeconds;
   }
+  if (state.pendingConfig.gameSpeed !== undefined) {
+    state.config.gameSpeed = state.pendingConfig.gameSpeed;
+  }
   state.config.rabbitHuntEnabled = state.pendingConfig.rabbitHuntEnabled;
   state.pendingConfig = null;
   appendLog(
@@ -484,6 +511,8 @@ export function startHand(state: TableEngineState, callbacks: EngineCallbacks = 
   const now = callbacks.now ? callbacks.now() : Date.now();
   if (state.paused) return false;
   state.gameStarted = true;
+  state.pendingStep = null;
+  state.stepDeadline = null;
 
   applyQueuedRebuys(state, now);
 
@@ -550,6 +579,7 @@ export function startHand(state: TableEngineState, callbacks: EngineCallbacks = 
     seat.totalCommittedThisHand = 0;
     seat.hasActedThisStreet = false;
     seat.revealedCards = null;
+    seat.foldedCards = null;
     seat.showOption = "muck";
     seat.lastActionLabel = undefined;
 
@@ -659,22 +689,29 @@ export function startHand(state: TableEngineState, callbacks: EngineCallbacks = 
 
   rebuildPots(state);
 
+  const dealMs = dealDurationMs(eligible.length, state.config.gameSpeed);
+
   // Check if everyone (or all but one) is already all-in from blinds/antes
   const activeWithChips = state.seats.filter((s) => s && s.status === "active" && s.stack > 0);
   if (activeWithChips.length <= 1) {
     // Check if the 1 active player still faces a higher bet
     const loneActive = activeWithChips[0];
     if (!loneActive || loneActive.betThisStreet >= state.currentBet) {
-      runoutToShowdown(state, now, callbacks);
+      state.actingSeat = null;
+      state.turnDeadline = null;
+      scheduleStep(state, { type: "runout" }, dealMs, now);
+      syncLedgerStacks(state);
       return true;
     }
   }
 
   // First to act preflop: left of BB (in heads-up, that's SB = dealer)
   const firstToAct = nextActingSeat(state, bbSeat);
-  state.actingSeat = firstToAct;
-  state.turnDeadline =
-    firstToAct !== null ? now + state.config.turnTimerSeconds * 1000 : null;
+  state.actingSeat = null;
+  state.turnDeadline = null;
+  if (firstToAct !== null) {
+    scheduleStep(state, { type: "turn", seatIndex: firstToAct }, dealMs, now);
+  }
   syncLedgerStacks(state);
   return true;
 }
@@ -744,6 +781,7 @@ export function applyAction(
 
   if (action === "fold") {
     seat.status = "folded";
+    seat.foldedCards = seat.holeCards;
     seat.holeCards = null;
     seat.lastActionLabel = "Fold";
     state.handActions.push({
@@ -933,8 +971,81 @@ export function applyAction(
   }
 
   rebuildPots(state);
-  advanceAfterAction(state, seatIndex, now, callbacks);
+  advanceAfterAction(state, seatIndex, now);
   syncLedgerStacks(state);
+  if (state.paused) freezeClock(state, now);
+}
+
+function scheduleStep(
+  state: TableEngineState,
+  step: PendingStep,
+  delayMs: number,
+  now: number
+): void {
+  state.actingSeat = null;
+  state.turnDeadline = null;
+  state.usingTimeBank = false;
+  state.pendingStep = step;
+  state.stepDeadline = now + delayMs;
+}
+
+function startTurn(state: TableEngineState, seatIndex: number | null, now: number): void {
+  state.actingSeat = seatIndex;
+  state.usingTimeBank = false;
+  state.turnDeadline =
+    seatIndex !== null ? now + state.config.turnTimerSeconds * 1000 : null;
+}
+
+/** Ends the current pause and performs whatever was waiting. Returns false if nothing was. */
+export function runPendingStep(
+  state: TableEngineState,
+  callbacks: EngineCallbacks = {}
+): boolean {
+  const step = state.pendingStep;
+  if (!step) return false;
+  const now = callbacks.now ? callbacks.now() : Date.now();
+  state.pendingStep = null;
+  state.stepDeadline = null;
+
+  switch (step.type) {
+    case "turn":
+      startTurn(state, step.seatIndex, now);
+      break;
+    case "street":
+      advanceStreet(state, now, callbacks);
+      break;
+    case "runout":
+      runoutToShowdown(state, now, callbacks);
+      break;
+    case "fold_win":
+      awardFoldWin(state, now, callbacks);
+      break;
+  }
+  syncLedgerStacks(state);
+  if (state.paused) freezeClock(state, now);
+  return true;
+}
+
+/** Stops whichever clock is running and remembers how much time was left. */
+export function freezeClock(state: TableEngineState, now: number): void {
+  const deadline = state.stepDeadline ?? state.turnDeadline ?? state.showWindowDeadline;
+  if (deadline === null) return;
+  state.pausedRemainingMs = Math.max(1000, deadline - now);
+  state.stepDeadline = null;
+  state.turnDeadline = null;
+  state.showWindowDeadline = null;
+}
+
+/** Restarts the clock stopped by freezeClock. Returns false if there was none. */
+export function resumeClock(state: TableEngineState, now: number): boolean {
+  if (state.pausedRemainingMs === null) return false;
+  const deadline = now + state.pausedRemainingMs;
+  if (state.pendingStep) state.stepDeadline = deadline;
+  else if (state.actingSeat !== null) state.turnDeadline = deadline;
+  else if (state.street === "showdown") state.showWindowDeadline = deadline;
+  else return false;
+  state.pausedRemainingMs = null;
+  return true;
 }
 
 function getNextHandDeadline(state: TableEngineState, now: number): number | null {
@@ -942,52 +1053,23 @@ function getNextHandDeadline(state: TableEngineState, now: number): number | nul
     (s) => s !== null && !s.sittingOut && s.stack > 0
   ).length;
   if (readyCount < 2) return null;
-  const delaySec = Math.max(3, Math.min(15, state.config.nextHandDelaySeconds ?? 6));
+  const delaySec = nextHandDelaySeconds(state.config, state.uncontestedWinnerSeat !== null);
   return now + (state.showdownRevealMs ?? 0) + delaySec * 1000;
 }
 
 function advanceAfterAction(
   state: TableEngineState,
   lastActedSeat: number,
-  now: number,
-  callbacks: EngineCallbacks
+  now: number
 ): void {
+  const speed = state.config.gameSpeed;
   const remainingContenders = state.seats.filter(
     (s) => s && (s.status === "active" || s.status === "all_in")
   );
 
   // Everyone else folded -> uncontested win!
   if (remainingContenders.length === 1) {
-    const winner = remainingContenders[0]!;
-    const potTotal = state.pots.reduce((sum, p) => sum + p.amount, 0);
-    winner.stack += potTotal;
-
-    state.street = "showdown";
-    state.actingSeat = null;
-    state.turnDeadline = null;
-    state.usingTimeBank = false;
-    state.uncontestedWinnerSeat = winner.seatIndex;
-    state.showdownRevealMs = 0;
-    applyQueuedRebuys(state, now);
-    state.showWindowDeadline = getNextHandDeadline(state, now);
-    syncAutoStartEligibility(state);
-    state.winners = [
-      {
-        seatIndex: winner.seatIndex,
-        userId: winner.userId,
-        displayName: winner.displayName,
-        amount: potTotal,
-      },
-    ];
-
-    appendLog(
-      state,
-      `${winner.displayName} won ${potTotal} (uncontested)`,
-      "pot",
-      now
-    );
-
-    finalizeHandStatsAndHistory(state, potTotal, now, callbacks);
+    scheduleStep(state, { type: "fold_win" }, pacing("actionPauseMs", speed), now);
     return;
   }
 
@@ -1006,21 +1088,64 @@ function advanceAfterAction(
     // Move to next active player who still needs to act or match
     const nextSeat = findNextPendingSeat(state, lastActedSeat);
     if (nextSeat !== null) {
-      state.actingSeat = nextSeat;
-      state.usingTimeBank = false;
-      state.turnDeadline = now + state.config.turnTimerSeconds * 1000;
+      scheduleStep(
+        state,
+        { type: "turn", seatIndex: nextSeat },
+        pacing("actionPauseMs", speed),
+        now
+      );
       return;
     }
   }
 
   // Betting round finished. If <= 1 active player can still bet, runout remaining streets
   if (activePlayers.length <= 1) {
-    runoutToShowdown(state, now, callbacks);
+    scheduleStep(state, { type: "runout" }, pacing("streetPauseMs", speed), now);
     return;
   }
 
-  // Advance to next street
-  advanceStreet(state, now, callbacks);
+  // Leave the final bets visible for a moment, then deal the next street
+  scheduleStep(state, { type: "street" }, pacing("streetPauseMs", speed), now);
+}
+
+function awardFoldWin(
+  state: TableEngineState,
+  now: number,
+  callbacks: EngineCallbacks
+): void {
+  const winner = state.seats.find(
+    (s) => s && (s.status === "active" || s.status === "all_in")
+  );
+  if (!winner) return;
+  const potTotal = state.pots.reduce((sum, p) => sum + p.amount, 0);
+  winner.stack += potTotal;
+
+  state.street = "showdown";
+  state.actingSeat = null;
+  state.turnDeadline = null;
+  state.usingTimeBank = false;
+  state.uncontestedWinnerSeat = winner.seatIndex;
+  state.showdownRevealMs = 0;
+  applyQueuedRebuys(state, now);
+  state.showWindowDeadline = getNextHandDeadline(state, now);
+  syncAutoStartEligibility(state);
+  state.winners = [
+    {
+      seatIndex: winner.seatIndex,
+      userId: winner.userId,
+      displayName: winner.displayName,
+      amount: potTotal,
+    },
+  ];
+
+  appendLog(
+    state,
+    `${winner.displayName} won ${potTotal} (uncontested)`,
+    "pot",
+    now
+  );
+
+  finalizeHandStatsAndHistory(state, potTotal, now, callbacks);
 }
 
 function findNextPendingSeat(state: TableEngineState, fromSeat: number): number | null {
@@ -1092,11 +1217,7 @@ function advanceStreet(
   }
 
   // First to act postflop: left of dealer button
-  const firstToAct = nextActingSeat(state, state.dealerSeat ?? 0);
-  state.actingSeat = firstToAct;
-  state.usingTimeBank = false;
-  state.turnDeadline =
-    firstToAct !== null ? now + state.config.turnTimerSeconds * 1000 : null;
+  startTurn(state, nextActingSeat(state, state.dealerSeat ?? 0), now);
 }
 
 function runoutToShowdown(
@@ -1153,7 +1274,10 @@ function resolveShowdown(
 
   state.showdownRevealMs =
     evaluations.size >= 2
-      ? computeShowdownRevealMs(evaluations.size * 2, runoutStages)
+      ? Math.round(
+          computeShowdownRevealMs(evaluations.size * 2, runoutStages) *
+            speedFactor(state.config.gameSpeed)
+        )
       : 0;
 
   const payouts = distributePots(
@@ -1275,6 +1399,46 @@ export function setShowOption(
       timestamp
     );
   }
+}
+
+/**
+ * Lets a folded player show their own (previously dealt) hole cards once the
+ * hand has ended. Only the owner can show, each card can be shown once, and
+ * unshown cards are never exposed to anyone else.
+ */
+export function showFoldedCards(
+  state: TableEngineState,
+  userId: string,
+  cardIndexes: number[],
+  timestamp: number
+): void {
+  if (state.street !== "showdown") {
+    throw new Error("You can only show cards after the hand has ended");
+  }
+  const seat = state.seats.find((s) => s?.userId === userId) ?? null;
+  if (!seat) throw new Error("You are not seated at this table");
+  if (seat.status !== "folded" || !seat.foldedCards || seat.foldedCards.length !== 2) {
+    throw new Error("Only a player who folded this hand can show cards");
+  }
+  const indexes = Array.from(new Set(cardIndexes));
+  if (indexes.length === 0 || indexes.some((i) => i !== 0 && i !== 1)) {
+    throw new Error("Invalid card selection");
+  }
+  const revealed: (Card | null)[] = seat.revealedCards ? [...seat.revealedCards] : [null, null];
+  if (indexes.some((i) => revealed[i])) {
+    throw new Error("That card has already been shown");
+  }
+  for (const i of indexes) {
+    revealed[i] = seat.foldedCards[i];
+  }
+  seat.revealedCards = revealed;
+  const shown = indexes.sort().map((i) => seat.foldedCards![i]);
+  appendLog(
+    state,
+    `${seat.displayName} showed ${shown.map(formatCard).join(" ")}`,
+    "show",
+    timestamp
+  );
 }
 
 export function revealRabbitHunt(

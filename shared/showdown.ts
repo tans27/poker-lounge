@@ -6,7 +6,7 @@
  */
 export const SHOWDOWN_INTRO_MS = 300;
 export const SHOWDOWN_CARD_STEP_MS = 450;
-export const SHOWDOWN_STREET_STEP_MS = 1100;
+export const SHOWDOWN_STREET_STEP_MS = 2000;
 export const SHOWDOWN_WINNER_PAUSE_MS = 600;
 
 /** Board sizes reached by flop / turn / river. */

@@ -1,12 +1,12 @@
 import type { CSSProperties } from "react";
 import type { Card } from "../../shared/types.ts";
-import { rankToChar, suitToSymbol } from "../../shared/cards.ts";
+import { formatRank, suitToSymbol } from "../../shared/cards.ts";
 
 interface PlayingCardProps {
   card?: Card | null;
   faceDown?: boolean;
   fourColor?: boolean;
-  size?: "xs" | "sm" | "md" | "lg";
+  size?: "xs" | "sm" | "md" | "lg" | "hero";
   ghost?: boolean;
   animate?: boolean;
   delayMs?: number;
@@ -15,11 +15,13 @@ interface PlayingCardProps {
   highlight?: boolean;
 }
 
+// 5:7 ratio everywhere; widths scale with the viewport (clamp + vw).
 const SIZE_CLASSES: Record<NonNullable<PlayingCardProps["size"]>, string> = {
-  xs: "w-6 h-8 sm:w-7 sm:h-10 text-[9px] sm:text-[10px] rounded",
-  sm: "w-8 h-[46px] sm:w-9 sm:h-[52px] text-[11px] sm:text-xs rounded-md",
-  md: "w-11 h-16 sm:w-14 sm:h-20 text-sm sm:text-base rounded-lg",
+  xs: "w-[clamp(28px,7.4vw,36px)] h-[calc(clamp(28px,7.4vw,36px)*1.4)] text-[clamp(11px,3vw,14px)] rounded",
+  sm: "w-[clamp(34px,9vw,44px)] h-[calc(clamp(34px,9vw,44px)*1.4)] text-[clamp(13px,3.6vw,17px)] rounded-md",
+  md: "w-[clamp(44px,12.5vw,72px)] h-[calc(clamp(44px,12.5vw,72px)*1.4)] text-[clamp(16px,4.6vw,24px)] rounded-lg",
   lg: "w-14 h-20 sm:w-16 sm:h-[90px] text-base sm:text-lg rounded-lg",
+  hero: "w-[clamp(60px,16vw,84px)] h-[calc(clamp(60px,16vw,84px)*1.4)] text-[clamp(20px,5.8vw,30px)] rounded-lg",
 };
 
 const RADIUS_CLASSES: Record<NonNullable<PlayingCardProps["size"]>, string> = {
@@ -27,6 +29,7 @@ const RADIUS_CLASSES: Record<NonNullable<PlayingCardProps["size"]>, string> = {
   sm: "rounded-md",
   md: "rounded-lg",
   lg: "rounded-lg",
+  hero: "rounded-lg",
 };
 
 export function PlayingCard({
@@ -54,7 +57,8 @@ export function PlayingCard({
     return "text-slate-900";
   })();
 
-  const rankStr = card ? rankToChar(card.rank) : "";
+  const rankStr = card ? formatRank(card.rank) : "";
+  const isTen = card?.rank === 10;
   const suitStr = card ? suitToSymbol(card.suit) : "";
 
   const sceneStyle = animate
@@ -86,20 +90,20 @@ export function PlayingCard({
       >
         {/* Front Face */}
         <div
-          className={`card-3d-face ${radiusClass} bg-slate-50 border border-slate-300 shadow-lg flex flex-col justify-between ${
+          className={`card-3d-face overflow-hidden ${radiusClass} bg-slate-50 border border-slate-300 shadow-lg flex flex-col justify-between ${
             isCompact ? "p-0.5 sm:p-1" : "p-1 sm:p-1.5"
           } font-bold ${colorClass} ${
             ghost ? "opacity-70 ring-2 ring-amber-400/60 border-dashed" : ""
           } ${highlight ? "card-winner-glow" : ""}`}
         >
           <div className="leading-none flex flex-col items-center w-fit">
-            <span>{rankStr}</span>
+            <span className={isTen ? "tracking-tighter text-[0.86em]" : undefined}>{rankStr}</span>
             {!isCompact && <span className="text-[0.8em] leading-none">{suitStr}</span>}
           </div>
           <div className="self-center text-[1.3em] leading-none">{suitStr}</div>
           {!isCompact && (
             <div className="leading-none flex flex-col items-center w-fit self-end rotate-180">
-              <span>{rankStr}</span>
+              <span className={isTen ? "tracking-tighter text-[0.86em]" : undefined}>{rankStr}</span>
             </div>
           )}
         </div>

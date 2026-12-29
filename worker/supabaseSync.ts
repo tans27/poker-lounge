@@ -144,7 +144,7 @@ export async function listActiveTablesFromSupabase(
     maxSeats: r.config.maxSeats,
     seatedCount: 0,
     hasPassword: r.has_password,
-    status: r.status,
+    status: r.status === "closed" ? "inactive" : "active",
     createdAt: r.created_at,
   }));
 }

@@ -18,16 +18,25 @@ import {
   canStartHand,
   createInitialTableState,
   getRebuyEligibility,
+  freezeClock,
+  resumeClock,
   revealRabbitHunt,
+  runPendingStep,
   sanitizeStateForViewer,
   seatPlayer,
   setShowOption,
+  showFoldedCards,
   standUpSeat,
   startHand,
   syncAutoStartEligibility,
   syncLedgerStacks,
   type TableEngineState,
 } from "../shared/engine.ts";
+import {
+  DEFAULT_NEXT_HAND_DELAY_SECONDS,
+  nextHandDelaySeconds,
+  normalizeGameSpeed,
+} from "../shared/pacing.ts";
 import { authenticateRequest, isSupabaseConfigured, type AuthUser } from "./auth.ts";
 import {
   syncHandHistoryToSupabase,
@@ -329,6 +338,7 @@ export class PokerTableDO extends DurableObject<Env> {
       const sanitized = {
         ...sanitizeStateForViewer(this.state, att.userId),
         tableStatus,
+        serverNow: Date.now(),
       };
       this.sendToSocket(ws, { type: "state", state: sanitized });
     }
@@ -349,6 +359,10 @@ export class PokerTableDO extends DurableObject<Env> {
     if (!this.state) return;
     if (this.state.paused || !this.state.gameStarted) {
       await this.ctx.storage.deleteAlarm();
+      return;
+    }
+    if (this.state.pendingStep && this.state.stepDeadline) {
+      await this.ctx.storage.setAlarm(this.state.stepDeadline);
       return;
     }
     if (this.state.turnDeadline !== null) {
@@ -461,14 +475,26 @@ export class PokerTableDO extends DurableObject<Env> {
       this.state.showWindowDeadline === null &&
       canStartHand(this.state)
     ) {
-      const delaySec = Math.max(3, Math.min(15, this.state.config.nextHandDelaySeconds ?? 6));
-      this.state.showWindowDeadline = now + delaySec * 1000;
+      const uncontested = this.state.uncontestedWinnerSeat !== null;
+      this.state.showWindowDeadline =
+        now + nextHandDelaySeconds(this.state.config, uncontested) * 1000;
     }
   }
 
   async alarm(): Promise<void> {
     if (!this.state) return;
     const now = Date.now();
+
+    if (this.state.pendingStep && this.state.stepDeadline && now >= this.state.stepDeadline) {
+      runPendingStep(this.state, {
+        now: () => now,
+        onHandComplete: this.handleCompletedHand,
+      });
+      this.saveEngineState();
+      this.broadcastState();
+      await this.scheduleNextAlarm();
+      return;
+    }
 
     if (
       this.state.street !== "idle" &&
@@ -503,8 +529,10 @@ export class PokerTableDO extends DurableObject<Env> {
       }
       this.saveEngineState();
       this.broadcastState();
-      await this.scheduleNextAlarm();
     }
+
+    // Also re-arms the alarm if it fired before its deadline
+    await this.scheduleNextAlarm();
   }
 
   async webSocketMessage(ws: WebSocket, rawMessage: string | ArrayBuffer): Promise<void> {
@@ -833,11 +861,21 @@ export class PokerTableDO extends DurableObject<Env> {
       case "stand_up": {
         const seat = state.seats.find((s) => s?.userId === user.userId);
         if (!seat) return;
-        standUpSeat(state, seat.seatIndex, now, "stood up");
+        standUpSeat(state, seat.seatIndex, now, "stood up", {
+          onHandComplete: this.handleCompletedHand,
+        });
         this.saveEngineState();
         this.broadcastState();
         await this.scheduleNextAlarm();
         this.syncExternalStores();
+        return;
+      }
+
+      case "show_cards": {
+        const indexes = Array.isArray(msg.cardIndexes) ? msg.cardIndexes : [];
+        showFoldedCards(state, user.userId, indexes, now);
+        this.saveEngineState();
+        this.broadcastState();
         return;
       }
 
@@ -859,21 +897,11 @@ export class PokerTableDO extends DurableObject<Env> {
         if (!isHost) throw new Error("Only the host can pause or resume");
         state.paused = msg.paused;
         if (state.paused) {
-          if (state.turnDeadline !== null) {
-            state.pausedRemainingMs = Math.max(1000, state.turnDeadline - now);
-            state.turnDeadline = null;
-          } else if (state.street === "showdown" && state.showWindowDeadline !== null) {
-            state.pausedRemainingMs = Math.max(1000, state.showWindowDeadline - now);
-            state.showWindowDeadline = null;
-          }
+          freezeClock(state, now);
         } else {
-          if (state.pausedRemainingMs !== null && state.actingSeat !== null) {
-            state.turnDeadline = now + state.pausedRemainingMs;
-            state.pausedRemainingMs = null;
-          } else if (state.street === "showdown" && state.pausedRemainingMs !== null) {
-            state.showWindowDeadline = now + state.pausedRemainingMs;
-            state.pausedRemainingMs = null;
-          } else if (
+          const resumed = resumeClock(state, now);
+          if (
+            !resumed &&
             state.gameStarted &&
             (state.street === "idle" || state.street === "showdown")
           ) {
@@ -897,8 +925,14 @@ export class PokerTableDO extends DurableObject<Env> {
         if (!isHost) throw new Error("Only the host can start the game");
         state.gameStarted = true;
         state.paused = false;
-        state.pausedRemainingMs = null;
-        if (state.street === "idle" || state.street === "showdown") {
+        if (state.street !== "idle" && state.street !== "showdown") {
+          // Hand already running: "start" only un-pauses it
+          resumeClock(state, now);
+          this.saveEngineState();
+          this.broadcastState();
+          await this.scheduleNextAlarm();
+        } else {
+          state.pausedRemainingMs = null;
           const started = startHand(state, {
             now: () => now,
             onHandComplete: this.handleCompletedHand,
@@ -939,7 +973,9 @@ export class PokerTableDO extends DurableObject<Env> {
 
       case "host_stand_up_seat": {
         if (!isHost) throw new Error("Only the host can stand up a player");
-        standUpSeat(state, msg.seatIndex, now, "was stood up by host");
+        standUpSeat(state, msg.seatIndex, now, "was stood up by host", {
+          onHandComplete: this.handleCompletedHand,
+        });
         this.saveEngineState();
         this.broadcastState();
         await this.scheduleNextAlarm();
@@ -949,7 +985,9 @@ export class PokerTableDO extends DurableObject<Env> {
 
       case "host_kick_seat": {
         if (!isHost) throw new Error("Only the host can kick a player");
-        standUpSeat(state, msg.seatIndex, now, "was removed by host");
+        standUpSeat(state, msg.seatIndex, now, "was removed by host", {
+          onHandComplete: this.handleCompletedHand,
+        });
         this.saveEngineState();
         this.broadcastState();
         await this.scheduleNextAlarm();
@@ -985,8 +1023,16 @@ export class PokerTableDO extends DurableObject<Env> {
           timeBankSeconds: Math.max(0, Math.min(300, Math.floor(s.timeBankSeconds))),
           nextHandDelaySeconds: Math.max(
             3,
-            Math.min(15, Math.floor(s.nextHandDelaySeconds ?? state.config.nextHandDelaySeconds ?? 6))
+            Math.min(
+              15,
+              Math.floor(
+                s.nextHandDelaySeconds ??
+                  state.config.nextHandDelaySeconds ??
+                  DEFAULT_NEXT_HAND_DELAY_SECONDS
+              )
+            )
           ),
+          gameSpeed: normalizeGameSpeed(s.gameSpeed ?? state.config.gameSpeed),
           rabbitHuntEnabled: Boolean(s.rabbitHuntEnabled),
         };
         if (state.street === "idle") {
@@ -998,6 +1044,7 @@ export class PokerTableDO extends DurableObject<Env> {
           state.config.turnTimerSeconds = state.pendingConfig.turnTimerSeconds;
           state.config.timeBankSeconds = state.pendingConfig.timeBankSeconds;
           state.config.nextHandDelaySeconds = state.pendingConfig.nextHandDelaySeconds;
+          state.config.gameSpeed = state.pendingConfig.gameSpeed;
           state.config.rabbitHuntEnabled = state.pendingConfig.rabbitHuntEnabled;
           state.pendingConfig = null;
         }
