@@ -100,6 +100,7 @@ export function HandReplay({
           showBB={showBB}
           fourColorDeck={fourColorDeck}
           reactions={[]}
+          oddsEveryStreet
           onClickEmptySeat={noop}
           onRabbitHunt={noop}
           onStartGame={noop}

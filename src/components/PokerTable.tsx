@@ -24,6 +24,8 @@ import { useLang } from "../contexts/LanguageContext.tsx";
 const BOARD_SLOT_CLASS = "w-[var(--card-md)] h-[calc(var(--card-md)*1.4)] rounded-lg";
 
 interface PokerTableProps {
+  /** Replays: chances to win after every deal, not only during an all-in. */
+  oddsEveryStreet?: boolean;
   table: PublicTableState;
   currentUserId: string;
   showBB: boolean;
@@ -418,6 +420,7 @@ export function PokerTable({
   onStartGame,
   onTogglePause,
   myHoleCards = null,
+  oddsEveryStreet = false,
 }: PokerTableProps) {
   const { t, ts } = useLang();
   const [now, setNow] = useState(() => Date.now());
@@ -509,7 +512,7 @@ export function PokerTable({
     return handName ? [first, ts(handName)] : [first];
   })();
 
-  const allIn = getAllInHands(table);
+  const allIn = getAllInHands(table, oddsEveryStreet);
   const allInKey = allIn && JSON.stringify([allIn.hands, table.board]);
   const equities = useMemo(
     () => (allIn ? computeEquity(allIn.hands, table.board) : null),

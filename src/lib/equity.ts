@@ -151,11 +151,15 @@ export interface AllInHands {
   hands: Card[][];
 }
 
-/** The hands to compare while an all-in is run out: betting is over and every card is face up. */
-export function getAllInHands(table: PublicTableState): AllInHands | null {
+/**
+ * The hands to compare while an all-in is run out: betting is over and every card is face up.
+ * A replay (`everyStreet`) also compares them after each deal, when more betting follows.
+ */
+export function getAllInHands(table: PublicTableState, everyStreet = false): AllInHands | null {
   if (table.actingSeat !== null || table.board.length >= 5 || table.winners.length > 0) return null;
   const live = table.seats.filter((s) => s?.status === "active" || s?.status === "all_in");
-  if (live.length < 2 || live.filter((s) => s!.status === "active").length > 1) return null;
+  if (live.length < 2) return null;
+  if (!everyStreet && live.filter((s) => s!.status === "active").length > 1) return null;
   const hands: Card[][] = [];
   for (const seat of live) {
     const cards = seat!.visibleCards?.filter((c) => c !== null) ?? [];
