@@ -317,6 +317,7 @@ export function applyBustedRebuy(
   } else {
     check.seat.status = "active";
   }
+  resumeGameIfReady(state);
 }
 
 export function applyQueuedRebuys(state: TableEngineState, timestamp: number): void {
@@ -407,6 +408,17 @@ export function syncAutoStartEligibility(state: TableEngineState): void {
     state.gameStarted = false;
     state.showWindowDeadline = null;
     state.pausedRemainingMs = null;
+  }
+}
+
+/**
+ * The game stops by itself when fewer than two players can play. When a player
+ * comes back (rebuy, sitting back in), a game that was already running goes on
+ * without the host having to start it again.
+ */
+export function resumeGameIfReady(state: TableEngineState): void {
+  if (state.handNumber > 0 && getOccupiedEligibleIndices(state).length >= 2) {
+    state.gameStarted = true;
   }
 }
 

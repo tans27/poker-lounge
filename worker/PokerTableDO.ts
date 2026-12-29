@@ -26,6 +26,7 @@ import {
   seatPlayer,
   setShowOption,
   showFoldedCards,
+  resumeGameIfReady,
   standUpSeat,
   startHand,
   syncAutoStartEligibility,
@@ -850,6 +851,7 @@ export class PokerTableDO extends DurableObject<Env> {
           if (state.street === "idle") {
             seat.status = "active";
           }
+          resumeGameIfReady(state);
           this.maybeStartNextHand(now);
         }
         this.saveEngineState();
@@ -938,6 +940,8 @@ export class PokerTableDO extends DurableObject<Env> {
             onHandComplete: this.handleCompletedHand,
           });
           if (!started) {
+            this.saveEngineState();
+            this.broadcastState();
             throw new Error("Need at least 2 active players with chips to start");
           }
           this.saveEngineState();

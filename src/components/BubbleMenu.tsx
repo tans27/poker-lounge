@@ -108,6 +108,7 @@ export function BubbleMenu(props: BubbleMenuProps) {
                 icon={<UserMinus className={ICON} />}
                 label={t("Stand Up")}
                 danger
+                confirm
                 onClick={run(props.onStandUp)}
               />
             </>

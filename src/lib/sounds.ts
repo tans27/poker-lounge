@@ -75,6 +75,11 @@ class SoundManager {
     osc.stop(start + duration + 0.02);
   }
 
+  /** Also with the sound off: it is silent, and a missed turn costs the hand. */
+  private vibrate(pattern: number[]): void {
+    if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate(pattern);
+  }
+
   play(effect: SoundEffect): void {
     switch (effect) {
       case "deal":
@@ -95,15 +100,11 @@ class SoundManager {
       case "yourTurn":
         this.tone(523.25, 0.11, "sine", 0.08);
         this.tone(659.25, 0.14, "sine", 0.08, 0.09);
-        if (!this.muted && typeof navigator !== "undefined" && "vibrate" in navigator) {
-          navigator.vibrate?.([60, 40, 60]);
-        }
+        this.vibrate([60, 40, 60]);
         break;
       case "timerWarning":
         this.tone(880, 0.08, "square", 0.04);
-        if (!this.muted && typeof navigator !== "undefined" && "vibrate" in navigator) {
-          navigator.vibrate?.([120]);
-        }
+        this.vibrate([120]);
         break;
       case "win":
         this.tone(523.25, 0.12, "triangle", 0.08);

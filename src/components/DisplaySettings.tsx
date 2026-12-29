@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Coins, Languages, Layers, Moon, Settings, Sun, Volume2, VolumeX } from "lucide-react";
 import { useTheme } from "../contexts/ThemeContext.tsx";
+import { useConfirmTap } from "../lib/useConfirmTap.ts";
 import { usePopover } from "../lib/usePopover.ts";
 import { useLang } from "../contexts/LanguageContext.tsx";
 
@@ -13,6 +14,7 @@ export function MenuItem({
   badge = 0,
   pressed,
   danger = false,
+  confirm = false,
 }: {
   icon: ReactNode;
   label: string;
@@ -21,14 +23,20 @@ export function MenuItem({
   /** Set for on/off settings. */
   pressed?: boolean;
   danger?: boolean;
+  /** Ask for a second tap first. */
+  confirm?: boolean;
 }) {
+  const { t } = useLang();
+  const { asking, press } = useConfirmTap(onClick);
   return (
     <button
       type="button"
-      onClick={onClick}
+      onClick={confirm ? press : onClick}
       aria-pressed={pressed}
       className={`w-full min-h-[44px] flex items-center gap-2 px-2.5 rounded-lg border text-left text-xs font-semibold cursor-pointer active:scale-[0.98] transition ${
-        pressed
+        asking
+          ? "bg-rose-600 border-rose-500 text-white"
+          : pressed
           ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300"
           : danger
             ? "bg-slate-800 border-slate-700 text-rose-300"
@@ -36,7 +44,7 @@ export function MenuItem({
       }`}
     >
       <span className="shrink-0">{icon}</span>
-      <span className="flex-1 min-w-0">{label}</span>
+      <span className="flex-1 min-w-0">{asking ? t("Sure?") : label}</span>
       {badge > 0 && (
         <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-slate-950 text-[10px] font-bold flex items-center justify-center">
           {badge}

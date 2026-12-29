@@ -29,6 +29,7 @@ import {
   GAME_SPEEDS,
   normalizeGameSpeed,
 } from "../../shared/pacing.ts";
+import { ConfirmButton } from "./ConfirmButton.tsx";
 import { formatChips, formatNetChips } from "../lib/format.ts";
 import { canReplay } from "../lib/handReplay.ts";
 import { useLang } from "../contexts/LanguageContext.tsx";
@@ -562,7 +563,7 @@ export function TableDrawer({
                 .filter((s): s is NonNullable<typeof s> => s !== null)
                 .map((seat) => (
                   <div
-                    key={seat.seatIndex}
+                    key={`${seat.seatIndex}-${seat.userId}`}
                     className="rounded-xl border border-slate-800 bg-[#0b0f14] p-2.5 space-y-2"
                   >
                     <div className="flex items-center justify-between">
@@ -615,27 +616,24 @@ export function TableDrawer({
                         </button>
                         {seat.userId !== currentUserId && (
                           <>
-                            <button
-                              type="button"
-                              onClick={() => onStandUpSeat(seat.seatIndex)}
+                            <ConfirmButton
+                              onConfirm={() => onStandUpSeat(seat.seatIndex)}
                               className="min-h-[34px] flex items-center gap-1 px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200 cursor-pointer"
                             >
                               <ArrowUpFromLine className="w-3 h-3" /> {t("Stand")}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onTransferHost(seat.userId)}
+                            </ConfirmButton>
+                            <ConfirmButton
+                              onConfirm={() => onTransferHost(seat.userId)}
                               className="min-h-[34px] flex items-center gap-1 px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-amber-300 cursor-pointer"
                             >
                               <Crown className="w-3 h-3" /> {t("Make host")}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onKickSeat(seat.seatIndex)}
+                            </ConfirmButton>
+                            <ConfirmButton
+                              onConfirm={() => onKickSeat(seat.seatIndex)}
                               className="min-h-[34px] flex items-center gap-1 px-2.5 py-1 rounded bg-rose-950/60 hover:bg-rose-900 text-[11px] text-rose-300 cursor-pointer"
                             >
                               <UserX className="w-3 h-3" /> {t("Kick")}
-                            </button>
+                            </ConfirmButton>
                           </>
                         )}
                       </div>

@@ -34,6 +34,8 @@ import { HandReplay } from "../components/HandReplay.tsx";
 import { ActionBar } from "../components/ActionBar.tsx";
 import type { PreAction } from "../lib/preAction.ts";
 import { usePersistedFlag } from "../lib/usePersistedFlag.ts";
+import { ConfirmButton } from "../components/ConfirmButton.tsx";
+import { useWakeLock } from "../lib/useWakeLock.ts";
 import { SettingsMenu } from "../components/DisplaySettings.tsx";
 import { TableDrawer, type DrawerTab } from "../components/TableDrawer.tsx";
 import { useLang } from "../contexts/LanguageContext.tsx";
@@ -294,6 +296,20 @@ export function TablePage() {
     [sendMessage]
   );
 
+  // The tab title calls players back from another tab
+  const isMyTurn = table !== null && table.legalActions !== null && !table.paused;
+  useEffect(() => {
+    if (!isMyTurn) return;
+    const original = document.title;
+    document.title = `🟢 ${t("Your turn!")} — PokerLounge`;
+    return () => {
+      document.title = original;
+    };
+  }, [isMyTurn, t]);
+
+  const isSeated = Boolean(user && table?.seats.some((s) => s?.userId === user.userId));
+  useWakeLock(isSeated && table?.tableStatus !== "inactive");
+
   if (!user) return null;
 
   const viewerSeat = table?.seats.find((s) => s?.userId === user.userId) ?? null;
@@ -368,6 +384,10 @@ export function TablePage() {
     table.config.maxBuyIn,
     Math.max(table.config.minBuyIn, table.config.bigBlind * 50)
   );
+  const openRebuy = () => {
+    setRebuyAmount(String(defaultRebuyAmount));
+    setRebuyModalOpen(true);
+  };
 
   return (
     <div className="h-[100dvh] bg-[#0b0f14] flex flex-col overflow-hidden overscroll-none-table pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
@@ -451,10 +471,7 @@ export function TablePage() {
               {canRebuy && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setRebuyAmount(String(defaultRebuyAmount));
-                    setRebuyModalOpen(true);
-                  }}
+                  onClick={openRebuy}
                   className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-xs font-semibold text-emerald-300 cursor-pointer"
                 >
                   <PlusCircle className="w-3.5 h-3.5" />
@@ -472,14 +489,13 @@ export function TablePage() {
               >
                 {viewerSeat.sittingOut ? t("I'm Back") : t("Sit Out")}
               </button>
-              <button
-                type="button"
-                onClick={() => sendMessage({ type: "stand_up" })}
+              <ConfirmButton
+                onConfirm={() => sendMessage({ type: "stand_up" })}
                 className="p-2 rounded-lg bg-slate-800 hover:bg-rose-950/60 text-slate-300 hover:text-rose-300 cursor-pointer"
                 title={t("Stand Up")}
               >
                 <UserMinus className="w-4 h-4" />
-              </button>
+              </ConfirmButton>
             </div>
           )}
 
@@ -586,6 +602,8 @@ export function TablePage() {
                 }
                 myHoleCards={myHoleCards}
                 onShowCards={(cardIndexes) => sendMessage({ type: "show_cards", cardIndexes })}
+                onSitBackIn={() => sendMessage({ type: "toggle_sit_out" })}
+                onRebuy={canRebuy ? openRebuy : undefined}
               />
             )}
 
@@ -606,10 +624,7 @@ export function TablePage() {
                 muted={muted}
                 copiedLink={copiedLink}
                 onOpenTab={openDrawerTab}
-                onRebuy={() => {
-                  setRebuyAmount(String(defaultRebuyAmount));
-                  setRebuyModalOpen(true);
-                }}
+                onRebuy={openRebuy}
                 onToggleSitOut={() => sendMessage({ type: "toggle_sit_out" })}
                 onStandUp={() => sendMessage({ type: "stand_up" })}
                 onTogglePause={() => sendMessage({ type: "host_pause", paused: !table.paused })}

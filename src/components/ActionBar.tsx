@@ -8,6 +8,7 @@ import type {
   ShowOption,
 } from "../../shared/types.ts";
 import { formatCard } from "../../shared/cards.ts";
+import { useSecondsLeft } from "../lib/useSecondsLeft.ts";
 import { formatChips } from "../lib/format.ts";
 import {
   getAmountToCall,
@@ -28,6 +29,9 @@ interface ActionBarProps {
   /** Viewer's local copy of hole cards (kept after folding). */
   myHoleCards?: Card[] | null;
   onShowCards?: (cardIndexes: number[]) => void;
+  onSitBackIn?: () => void;
+  /** Set only when the viewer may rebuy now. */
+  onRebuy?: () => void;
 }
 
 const BUTTON =
@@ -63,6 +67,21 @@ function BarButton({
   );
 }
 
+/** Time left to act; turns red for the last seconds. */
+function TurnSeconds({ deadline }: { deadline: number | null }) {
+  const seconds = useSecondsLeft(deadline);
+  if (seconds === null) return null;
+  return (
+    <span
+      className={`font-mono font-bold tabular-nums ${
+        seconds <= 5 ? "text-rose-400" : "text-slate-100"
+      }`}
+    >
+      {seconds}s
+    </span>
+  );
+}
+
 /**
  * Same two rows in every state, so the table above never changes size.
  * On a phone held sideways it is a column beside the table instead.
@@ -86,7 +105,7 @@ function Bar({
           ? "relative z-10 -mr-[60px] lg:mx-auto lg:w-full lg:max-w-2xl short:mr-0"
           : "w-full max-w-2xl mx-auto"
       } ${
-        active ? "border-emerald-500" : "border-slate-800"
+        active ? "border-emerald-500 turn-glow" : "border-slate-800"
       }`}
     >
       <div className="flex-1 min-h-0 short:min-h-fit flex short:flex-wrap items-center justify-center gap-2 short:gap-y-0 text-[13px] sm:text-sm text-slate-300 text-center">
@@ -164,9 +183,10 @@ function RaiseControls({
           type="button"
           onClick={onCancel}
           aria-label={t("Back")}
-          className={`shrink-0 w-11 h-14 short:h-11 rounded-xl flex items-center justify-center cursor-pointer ${TONES.neutral}`}
+          className={`shrink-0 w-11 h-14 short:h-11 rounded-xl flex flex-col items-center justify-center text-xs leading-4 cursor-pointer ${TONES.neutral}`}
         >
           <ArrowLeft className="w-5 h-5" />
+          <TurnSeconds deadline={table.turnDeadline} />
         </button>
         <input
           type="range"
@@ -220,6 +240,8 @@ export function ActionBar({
   onSetShowOption,
   myHoleCards = null,
   onShowCards,
+  onSitBackIn,
+  onRebuy,
 }: ActionBarProps) {
   const { t } = useLang();
   const viewerSeat = table.seats.find((s) => s?.userId === currentUserId);
@@ -321,6 +343,7 @@ export function ActionBar({
         info={
           <>
             <span className="font-bold text-emerald-300">{t("Your turn")}</span>
+            <TurnSeconds deadline={table.turnDeadline} />
             {legal.canCall && <span>{t("{amount} to call", { amount: chips(legal.callAmount) })}</span>}
             <span className="hidden pointer-fine:md:inline text-slate-500">
               {t("Keys: F fold, C check/call, R raise")}
@@ -362,7 +385,35 @@ export function ActionBar({
     );
   }
 
+  const handRunning = table.street !== "idle" && table.street !== "showdown";
   const handOver = table.street === "showdown" && table.winners.length > 0;
+
+  // One tap back into the game, not hidden in the menu
+  const inHand =
+    handRunning && (viewerSeat.status === "active" || viewerSeat.status === "all_in");
+  if (!inHand && viewerSeat.stack === 0) {
+    if (table.pendingRequests.some((r) => r.userId === currentUserId && r.type === "rebuy")) {
+      return <Bar info={t("Rebuy requested. Waiting for the host to approve.")} />;
+    }
+    if (onRebuy) {
+      return (
+        <Bar info={t("You are out of chips")}>
+          <BarButton tone="raise" onClick={onRebuy}>
+            {t("Rebuy")}
+          </BarButton>
+        </Bar>
+      );
+    }
+  }
+  if (!inHand && viewerSeat.stack > 0 && viewerSeat.sittingOut && onSitBackIn) {
+    return (
+      <Bar info={t("You are sitting out")}>
+        <BarButton tone="raise" onClick={onSitBackIn}>
+          {t("I'm Back")}
+        </BarButton>
+      </Bar>
+    );
+  }
 
   const wonByFold =
     handOver &&
@@ -413,7 +464,6 @@ export function ActionBar({
     }
   }
 
-  const handRunning = table.street !== "idle" && table.street !== "showdown";
   const actingName =
     table.actingSeat !== null ? table.seats[table.actingSeat]?.displayName : undefined;
   const status = table.paused

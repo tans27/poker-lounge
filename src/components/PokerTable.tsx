@@ -292,7 +292,7 @@ function SeatCard({
           isWinner
             ? "bg-slate-900 border-amber-300"
             : isActing
-              ? "bg-slate-900 border-emerald-400"
+              ? `bg-slate-900 border-emerald-400 ${isViewer ? "turn-glow" : ""}`
               : "bg-slate-900 border-slate-700"
         } ${!isWinner && (isFolded || seat.sittingOut) ? "opacity-50" : ""}`}
       >
@@ -445,7 +445,11 @@ export function PokerTable({
     winnerPayouts.set(w.seatIndex, (winnerPayouts.get(w.seatIndex) ?? 0) + w.amount);
   }
 
-  const showLobby = !table.gameStarted && table.winners.length === 0;
+  // Also after a game that stopped, e.g. when a player lost everything. While a
+  // showdown is still being revealed there are no winners yet: show nothing.
+  const showLobby =
+    !table.gameStarted &&
+    (table.street === "idle" || (table.street === "showdown" && table.winners.length > 0));
 
   return (
     <div ref={areaRef} className="relative w-full h-full">

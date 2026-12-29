@@ -10,6 +10,7 @@ export const VI = {
   "Loading PokerLounge...": "Đang tải PokerLounge...",
   Cancel: "Hủy",
   Save: "Lưu",
+  "Sure?": "Chắc chưa?",
   Copied: "Đã sao chép",
   Copy: "Sao chép",
   You: "Bạn",
@@ -228,6 +229,10 @@ export const VI = {
     "Đã xin ghế {seat} với {amount} chip. Đang chờ chủ bàn duyệt.",
   "You are watching. Tap an empty seat to join.": "Bạn đang xem. Chạm vào ghế trống để chơi.",
   "Your turn": "Đến lượt bạn",
+  "You are out of chips": "Bạn đã hết chip",
+  "Rebuy requested. Waiting for the host to approve.":
+    "Đã xin mua thêm chip. Đang chờ chủ bàn duyệt.",
+  "Your turn!": "Đến lượt bạn!",
   "{amount} to call": "cần {amount} để Call",
   "Keys: F fold, C check/call, R raise": "Phím: F fold, C check/call, R raise",
   "Raise to": "Raise lên",

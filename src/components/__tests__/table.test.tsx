@@ -47,6 +47,8 @@ function bar(state: TableEngineState, userId: string): string {
       onSetShowOption={noop}
       myHoleCards={[{ rank: 14, suit: "s" }, { rank: 10, suit: "h" }]}
       onShowCards={noop}
+      onSitBackIn={noop}
+      onRebuy={noop}
     />
   );
 }
@@ -106,7 +108,35 @@ describe("ActionBar", () => {
   });
 });
 
+describe("ActionBar: staying in the game", () => {
+  it("counts down your own turn only", () => {
+    const s = newTable(2);
+    start(s);
+    const [me, other] = s.actingSeat === 0 ? ["u0", "u1"] : ["u1", "u0"];
+    expect(bar(s, me)).toMatch(/>(29|30)s</);
+    expect(bar(s, other)).not.toMatch(/>\d+s</);
+  });
+
+  it("offers the way back after sitting out or losing everything", () => {
+    const s = newTable(3);
+    s.seats[0]!.sittingOut = true;
+    expect(buttons(bar(s, "u0"))).toEqual(["I&#x27;m Back"]);
+    expect(buttons(bar(s, "u1"))).toEqual([]);
+    s.seats[0]!.stack = 0;
+    expect(buttons(bar(s, "u0"))).toEqual(["Rebuy"]);
+  });
+});
+
 describe("PokerTable", () => {
+  it("lets the host start again after a game has stopped", () => {
+    const s = newTable(2);
+    start(s);
+    act(s, "fold");
+    expect(felt(s, "u0")).not.toContain("Start Game");
+    s.gameStarted = false;
+    expect(felt(s, "u0")).toContain("Start Game");
+  });
+
   it("shows seats, bets, one action label each and the result", () => {
     const s = newTable(3);
     expect(felt(s, "u0")).toContain("Start Game");
