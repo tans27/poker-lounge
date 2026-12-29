@@ -367,7 +367,8 @@ export type ClientMessage =
   | { type: "approve_all_requests" }
   | { type: "reject_request"; requestId: string }
   | { type: "player_action"; action: ActionType; amount?: number }
-  | { type: "toggle_sit_out" }
+  /** The wanted state, so sending it twice is harmless. Left out by old clients: flips. */
+  | { type: "toggle_sit_out"; sittingOut?: boolean }
   | { type: "stand_up" }
   | { type: "set_show_option"; option: ShowOption }
   | { type: "show_cards"; cardIndexes: number[] }

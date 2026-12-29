@@ -88,6 +88,32 @@ export function TablePage() {
     }
   }, []);
 
+  // Sitting out or coming back is kept until the server confirms it. Phones drop the
+  // connection while locked, which is just when players get sat out.
+  const wantedSitOutRef = useRef<boolean | null>(null);
+  const sitOutTimerRef = useRef<number | undefined>(undefined);
+  const reconnectRef = useRef<() => void>(() => {});
+
+  const clearWantedSitOut = useCallback(() => {
+    wantedSitOutRef.current = null;
+    window.clearTimeout(sitOutTimerRef.current);
+  }, []);
+
+  const setSitOut = useCallback(
+    (sittingOut: boolean) => {
+      wantedSitOutRef.current = sittingOut;
+      window.clearTimeout(sitOutTimerRef.current);
+      if (wsRef.current?.readyState === WebSocket.OPEN) {
+        sendMessage({ type: "toggle_sit_out", sittingOut });
+        // No answer: the connection only looks open. A new one sends it again.
+        sitOutTimerRef.current = window.setTimeout(() => reconnectRef.current(), 3000);
+      } else {
+        reconnectRef.current();
+      }
+    },
+    [sendMessage]
+  );
+
   // Unlock Web Audio on first user interaction for mobile/iOS browsers
   useEffect(() => {
     const handleUnlock = () => {
@@ -206,6 +232,7 @@ export function TablePage() {
     let reconnectTimer: number | undefined;
 
     function connect() {
+      window.clearTimeout(reconnectTimer);
       const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
       const wsUrl = `${proto}//${window.location.host}/api/tables/${tableId}/ws?token=${encodeURIComponent(
         user!.token
@@ -216,11 +243,17 @@ export function TablePage() {
       ws.onopen = () => {
         resetSnapshots();
         setConnected(true);
+        const sittingOut = wantedSitOutRef.current;
+        if (sittingOut !== null) {
+          ws.send(JSON.stringify({ type: "toggle_sit_out", sittingOut } satisfies ClientMessage));
+        }
       };
 
       ws.onmessage = (event) => {
         const msg = JSON.parse(event.data as string) as ServerMessage;
         if (msg.type === "state") {
+          const seat = msg.state.seats.find((s) => s?.userId === user!.userId);
+          if (!seat || seat.sittingOut === wantedSitOutRef.current) clearWantedSitOut();
           pushSnapshot(msg.state);
         } else if (msg.type === "chat_history") {
           setChatMessages(msg.messages);
@@ -239,6 +272,7 @@ export function TablePage() {
         } else if (msg.type === "hand_history") {
           setHandHistories((prev) => [msg.hand, ...prev.slice(0, 99)]);
         } else if (msg.type === "error") {
+          clearWantedSitOut();
           setErrorToast(msg.message);
           window.setTimeout(() => setErrorToast(null), 4000);
         }
@@ -252,13 +286,35 @@ export function TablePage() {
       };
     }
 
+    function reconnectNow() {
+      const old = wsRef.current;
+      if (old?.readyState === WebSocket.CONNECTING) return;
+      if (old) {
+        old.onmessage = null;
+        old.onclose = null;
+        old.close();
+      }
+      setConnected(false);
+      connect();
+    }
+    reconnectRef.current = reconnectNow;
+
+    // Browsers slow timers down in the background: do not wait for the retry
+    function onVisible() {
+      if (!document.hidden && wsRef.current?.readyState !== WebSocket.OPEN) reconnectNow();
+    }
+    document.addEventListener("visibilitychange", onVisible);
+
     connect();
     return () => {
       closedByUser = true;
+      reconnectRef.current = () => {};
+      document.removeEventListener("visibilitychange", onVisible);
+      clearWantedSitOut();
       if (reconnectTimer) clearTimeout(reconnectTimer);
       wsRef.current?.close();
     };
-  }, [tableId, user, pushSnapshot, resetSnapshots]);
+  }, [tableId, user, pushSnapshot, resetSnapshots, clearWantedSitOut]);
 
   const { displayTable, revealing } = useShowdownReveal(table, revealSession, user?.userId ?? "");
   const myHoleCards =
@@ -321,6 +377,11 @@ export function TablePage() {
 
   const viewerSeat = table?.seats.find((s) => s?.userId === user.userId) ?? null;
   const isHost = table?.hostId === user.userId;
+  const toggleSitOut = () => {
+    if (viewerSeat) setSitOut(!viewerSeat.sittingOut);
+  };
+  // Without chips only a rebuy brings a player back
+  const canToggleSitOut = viewerSeat !== null && !(viewerSeat.sittingOut && viewerSeat.stack === 0);
 
   const handleCopyInvite = () => {
     navigator.clipboard.writeText(window.location.href);
@@ -490,17 +551,19 @@ export function TablePage() {
                   <span>{t("Rebuy")}</span>
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => sendMessage({ type: "toggle_sit_out" })}
-                className={`px-2.5 py-1.5 rounded-full text-xs font-medium border cursor-pointer ${
-                  viewerSeat.sittingOut
-                    ? "bg-warn/12 border-warn/35 text-warn"
-                    : "bg-well border-line text-ink-2 hover:bg-well-2"
-                }`}
-              >
-                {viewerSeat.sittingOut ? t("I'm Back") : t("Sit Out")}
-              </button>
+              {canToggleSitOut && (
+                <button
+                  type="button"
+                  onClick={toggleSitOut}
+                  className={`px-2.5 py-1.5 rounded-full text-xs font-medium border cursor-pointer ${
+                    viewerSeat.sittingOut
+                      ? "bg-warn/12 border-warn/35 text-warn"
+                      : "bg-well border-line text-ink-2 hover:bg-well-2"
+                  }`}
+                >
+                  {viewerSeat.sittingOut ? t("I'm Back") : t("Sit Out")}
+                </button>
+              )}
               <ConfirmButton
                 onConfirm={() => sendMessage({ type: "stand_up" })}
                 className="inline-flex items-center justify-center p-2 rounded-full bg-well hover:bg-bad/15 text-ink-2 hover:text-bad cursor-pointer"
@@ -621,7 +684,7 @@ export function TablePage() {
                 }
                 myHoleCards={myHoleCards}
                 onShowCards={(cardIndexes) => sendMessage({ type: "show_cards", cardIndexes })}
-                onSitBackIn={() => sendMessage({ type: "toggle_sit_out" })}
+                onSitBackIn={() => setSitOut(false)}
                 onRebuy={canRebuy ? openRebuy : undefined}
               />
             )}
@@ -646,7 +709,8 @@ export function TablePage() {
                 onOpenTab={openDrawerTab}
                 onOpenSummary={openSummary}
                 onRebuy={openRebuy}
-                onToggleSitOut={() => sendMessage({ type: "toggle_sit_out" })}
+                canToggleSitOut={canToggleSitOut}
+                onToggleSitOut={toggleSitOut}
                 onStandUp={() => sendMessage({ type: "stand_up" })}
                 onTogglePause={() => sendMessage({ type: "host_pause", paused: !table.paused })}
                 onToggleBB={toggleBB}

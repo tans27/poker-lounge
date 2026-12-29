@@ -848,7 +848,12 @@ export class PokerTableDO extends DurableObject<Env> {
       case "toggle_sit_out": {
         const seat = state.seats.find((s) => s?.userId === user.userId);
         if (!seat) throw new Error("You are not seated");
-        seat.sittingOut = !seat.sittingOut;
+        const sittingOut =
+          typeof msg.sittingOut === "boolean" ? msg.sittingOut : !seat.sittingOut;
+        if (!sittingOut && seat.sittingOut && seat.stack <= 0) {
+          throw new Error("You are out of chips");
+        }
+        seat.sittingOut = sittingOut;
         if (seat.sittingOut) {
           if (state.street === "idle") {
             seat.status = "sitting_out";

@@ -28,6 +28,8 @@ interface BubbleMenuProps extends DisplaySettingsProps {
   paused: boolean;
   seated: boolean;
   sittingOut: boolean;
+  /** False when out of chips: only a rebuy brings the player back. */
+  canToggleSitOut: boolean;
   canRebuy: boolean;
   copiedLink: boolean;
   onOpenTab: (tab: DrawerTab) => void;
@@ -106,11 +108,13 @@ export function BubbleMenu(props: BubbleMenuProps) {
           )}
           {canPlay && (
             <>
-              <MenuItem
-                icon={<DoorOpen className={ICON} />}
-                label={props.sittingOut ? t("I'm Back") : t("Sit Out")}
-                onClick={run(props.onToggleSitOut)}
-              />
+              {props.canToggleSitOut && (
+                <MenuItem
+                  icon={<DoorOpen className={ICON} />}
+                  label={props.sittingOut ? t("I'm Back") : t("Sit Out")}
+                  onClick={run(props.onToggleSitOut)}
+                />
+              )}
               <MenuItem
                 icon={<UserMinus className={ICON} />}
                 label={t("Stand Up")}
