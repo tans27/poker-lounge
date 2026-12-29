@@ -1,29 +1,23 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Check,
-  Coins,
   Copy,
   DoorOpen,
-  Layers,
   Menu,
   MessageSquare,
-  Moon,
   Pause,
   Play,
   PlusCircle,
   Receipt,
   ScrollText,
   Shield,
-  Sun,
   UserMinus,
-  Volume2,
-  VolumeX,
   X,
 } from "lucide-react";
-import { useTheme } from "../contexts/ThemeContext.tsx";
+import { usePopover } from "../lib/usePopover.ts";
+import { DisplaySettings, MenuItem, type DisplaySettingsProps } from "./DisplaySettings.tsx";
 import type { DrawerTab } from "./TableDrawer.tsx";
 
-interface BubbleMenuProps {
+interface BubbleMenuProps extends DisplaySettingsProps {
   unreadChat: number;
   hostPendingCount: number;
   isHost: boolean;
@@ -33,86 +27,22 @@ interface BubbleMenuProps {
   seated: boolean;
   sittingOut: boolean;
   canRebuy: boolean;
-  showBB: boolean;
-  fourColorDeck: boolean;
-  muted: boolean;
   copiedLink: boolean;
   onOpenTab: (tab: DrawerTab) => void;
   onRebuy: () => void;
   onToggleSitOut: () => void;
   onStandUp: () => void;
   onTogglePause: () => void;
-  onToggleBB: () => void;
-  onToggleFourColor: () => void;
-  onToggleMute: () => void;
   onCopyInvite: () => void;
-}
-
-function MenuItem({
-  icon,
-  label,
-  onClick,
-  badge = 0,
-  pressed,
-  danger = false,
-}: {
-  icon: ReactNode;
-  label: string;
-  onClick: () => void;
-  badge?: number;
-  /** Set for on/off settings. */
-  pressed?: boolean;
-  danger?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={pressed}
-      className={`w-full min-h-[44px] flex items-center gap-2 px-2.5 rounded-lg border text-left text-xs font-semibold cursor-pointer active:scale-[0.98] transition ${
-        pressed
-          ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300"
-          : danger
-            ? "bg-slate-800 border-slate-700 text-rose-300"
-            : "bg-slate-800 border-slate-700 text-slate-200"
-      }`}
-    >
-      <span className="shrink-0">{icon}</span>
-      <span className="flex-1 min-w-0">{label}</span>
-      {badge > 0 && (
-        <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-slate-950 text-[10px] font-bold flex items-center justify-center">
-          {badge}
-        </span>
-      )}
-    </button>
-  );
 }
 
 const ICON = "w-4 h-4";
 
 /** Mobile / tablet menu: one floating button holding every table control. */
 export function BubbleMenu(props: BubbleMenuProps) {
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const { theme, toggleTheme } = useTheme();
+  const { open, setOpen, rootRef } = usePopover<HTMLDivElement>();
   const attention = props.unreadChat + (props.isHost ? props.hostPendingCount : 0);
   const canPlay = !props.isInactive && props.seated;
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (e: PointerEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
 
   /** Actions close the menu; display settings leave it open. */
   const run = (action: () => void) => () => {
@@ -183,29 +113,7 @@ export function BubbleMenu(props: BubbleMenuProps) {
 
           <div className="col-span-2 h-px my-0.5 bg-slate-700/70" />
 
-          <MenuItem
-            icon={<Coins className={ICON} />}
-            label="Show in BB"
-            pressed={props.showBB}
-            onClick={props.onToggleBB}
-          />
-          <MenuItem
-            icon={<Layers className={ICON} />}
-            label="4-Color"
-            pressed={props.fourColorDeck}
-            onClick={props.onToggleFourColor}
-          />
-          <MenuItem
-            icon={props.muted ? <VolumeX className={ICON} /> : <Volume2 className={ICON} />}
-            label="Sound"
-            pressed={!props.muted}
-            onClick={props.onToggleMute}
-          />
-          <MenuItem
-            icon={theme === "light" ? <Moon className={ICON} /> : <Sun className={ICON} />}
-            label={theme === "light" ? "Dark Mode" : "Light Mode"}
-            onClick={toggleTheme}
-          />
+          <DisplaySettings {...props} />
           <div className="col-span-2">
             <MenuItem
               icon={props.copiedLink ? <Check className={ICON} /> : <Copy className={ICON} />}

@@ -1,0 +1,127 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import {
+  applyAction,
+  createInitialTableState,
+  runPendingStep,
+  sanitizeStateForViewer,
+  seatPlayer,
+  startHand,
+  type TableEngineState,
+} from "../../../shared/engine.ts";
+import type { ActionType } from "../../../shared/types.ts";
+import { ActionBar } from "../ActionBar.tsx";
+import { PokerTable } from "../PokerTable.tsx";
+
+const noop = () => {};
+const cb = { now: () => Date.now() };
+
+function newTable(players: number): TableEngineState {
+  const state = createInitialTableState(
+    "t",
+    {
+      name: "T", smallBlind: 10, bigBlind: 20, ante: 0, anteType: "none",
+      minBuyIn: 400, maxBuyIn: 2000, maxSeats: 6, turnTimerSeconds: 30,
+      timeBankSeconds: 0, rabbitHuntEnabled: true, hasPassword: false,
+    },
+    "u0"
+  );
+  for (let i = 0; i < players; i++) seatPlayer(state, i, `u${i}`, `Player${i}`, null, 1000, 0);
+  return state;
+}
+const start = (s: TableEngineState) => (startHand(s, cb), runPendingStep(s, cb));
+const act = (s: TableEngineState, a: ActionType, n?: number) => {
+  applyAction(s, s.actingSeat!, a, n, cb);
+  runPendingStep(s, cb);
+};
+
+function bar(state: TableEngineState, userId: string): string {
+  return renderToStaticMarkup(
+    <ActionBar
+      table={sanitizeStateForViewer(state, userId)}
+      currentUserId={userId}
+      showBB={false}
+      preAction={null}
+      onChangePreAction={noop}
+      onAction={noop}
+      onSetShowOption={noop}
+      myHoleCards={[{ rank: 14, suit: "s" }, { rank: 10, suit: "h" }]}
+      onShowCards={noop}
+    />
+  );
+}
+function felt(state: TableEngineState, userId: string): string {
+  return renderToStaticMarkup(
+    <PokerTable
+      table={sanitizeStateForViewer(state, userId)}
+      currentUserId={userId}
+      showBB={false}
+      fourColorDeck={false}
+      reactions={[]}
+      onClickEmptySeat={noop}
+      onRabbitHunt={noop}
+      onStartGame={noop}
+      onTogglePause={noop}
+    />
+  );
+}
+const buttons = (html: string) =>
+  [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((m) =>
+    m[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()
+  );
+
+describe("ActionBar", () => {
+  it("offers exactly the legal choices on your turn", () => {
+    const s = newTable(3);
+    start(s);
+    expect(buttons(bar(s, "u0"))).toEqual(["Fold", "Call 20", "Raise"]);
+    act(s, "call");
+    act(s, "call");
+    expect(buttons(bar(s, "u2"))).toEqual(["Check", "Raise"]);
+    act(s, "check");
+    expect(buttons(bar(s, "u1"))).toEqual(["Check", "Bet"]);
+  });
+
+  it("says when calling takes the whole stack", () => {
+    const s = newTable(2);
+    start(s);
+    act(s, "all_in");
+    expect(buttons(bar(s, "u1"))).toEqual(["Fold", "Call All-In 980"]);
+  });
+
+  it("offers pre-actions with the exact price while waiting", () => {
+    const s = newTable(3);
+    start(s);
+    expect(buttons(bar(s, "u1"))).toEqual(["Fold", "Call 10"]);
+    expect(buttons(bar(s, "u2"))).toEqual(["Check / Fold", "Check"]);
+  });
+
+  it("lets the winner and the folded player show cards after a fold", () => {
+    const s = newTable(2);
+    start(s);
+    act(s, "fold");
+    expect(buttons(bar(s, "u1"))).toEqual(["Hide", "Left", "Right", "Both"]);
+    expect(buttons(bar(s, "u0"))).toEqual(["Show A♠", "Show 10♥", "Both"]);
+    expect(bar(s, "stranger")).toContain("Tap an empty seat");
+  });
+});
+
+describe("PokerTable", () => {
+  it("shows seats, bets, one action label each and the result", () => {
+    const s = newTable(3);
+    expect(felt(s, "u0")).toContain("Start Game");
+    start(s);
+    act(s, "raise", 60);
+    let html = felt(s, "u1");
+    expect(html).toContain("Pot 90");
+    expect(html.match(/>Raise</g)).toHaveLength(1);
+    expect(html).not.toContain("+ Sit");
+    expect(felt(s, "stranger").match(/\+ Sit/g)).toHaveLength(3);
+    act(s, "fold");
+    act(s, "fold");
+    html = felt(s, "u0");
+    expect(html).toContain("Player0 wins 90");
+    expect(html).toContain("Next hand in");
+    expect(html).toContain("Rabbit Hunt");
+  });
+});

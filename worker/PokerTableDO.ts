@@ -616,7 +616,7 @@ export class PokerTableDO extends DurableObject<Env> {
   ): Promise<void> {
     const state = this.state!;
     if (this.getLifecycleStatus(now) === "inactive") {
-      throw new Error("Bàn này đã ngừng hoạt động (quá 24h) — chỉ có thể xem lại lịch sử.");
+      throw new Error("This table closed after 24 hours without activity. You can still view its history.");
     }
     this.lastActivityAt = now;
     this.emptySince = null;

@@ -14,8 +14,6 @@ export const BASE_PACING = {
   dealCardMs: 120,
   /** Extra beat once the last hole card has been dealt. */
   dealSettleMs: 400,
-  /** Client: how long an action bubble stays above a seat. */
-  actionBubbleMs: 1500,
   /** Client: stagger between the 3 flop cards. */
   flopCardStaggerMs: 260,
   /** Client: chips flying from the pot to the winner. */

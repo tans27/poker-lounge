@@ -1,27 +1,193 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowLeft } from "lucide-react";
 import type {
   ActionType,
   Card,
+  LegalActions,
   PublicTableState,
   ShowOption,
 } from "../../shared/types.ts";
-import { evaluateLiveHand } from "../../shared/evaluator.ts";
 import { formatCard } from "../../shared/cards.ts";
-import { formatChips, HAND_TIER_BADGE_CLASSES } from "../lib/format.ts";
-
-export type PreAction = "none" | "auto_fold" | "check_fold" | "call_any";
+import { formatChips } from "../lib/format.ts";
+import {
+  getAmountToCall,
+  isPreActionValid,
+  resolvePreAction,
+  type PreAction,
+} from "../lib/preAction.ts";
 
 interface ActionBarProps {
   table: PublicTableState;
   currentUserId: string;
   showBB: boolean;
-  preAction: PreAction;
-  onChangePreAction: (next: PreAction) => void;
+  preAction: PreAction | null;
+  onChangePreAction: (next: PreAction | null) => void;
   onAction: (action: ActionType, amount?: number) => void;
   onSetShowOption: (option: ShowOption) => void;
   /** Viewer's local copy of hole cards (kept after folding). */
   myHoleCards?: Card[] | null;
   onShowCards?: (cardIndexes: number[]) => void;
+}
+
+const BUTTON =
+  "flex-1 min-w-0 h-14 px-2 rounded-xl text-sm sm:text-base font-bold leading-tight cursor-pointer active:scale-[0.98] transition-transform";
+const TONES = {
+  fold: "bg-rose-600 hover:bg-rose-500 text-white",
+  call: "bg-sky-600 hover:bg-sky-500 text-white",
+  raise: "bg-emerald-600 hover:bg-emerald-500 text-white",
+  neutral: "bg-slate-800 hover:bg-slate-700 text-slate-100",
+  selected: "bg-amber-400 hover:bg-amber-300 text-slate-950",
+} as const;
+
+function BarButton({
+  tone,
+  onClick,
+  children,
+  pressed,
+}: {
+  tone: keyof typeof TONES;
+  onClick: () => void;
+  children: ReactNode;
+  pressed?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={pressed}
+      className={`${BUTTON} ${TONES[tone]}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** Same two rows in every state, so the table above never changes size. */
+function Bar({
+  info,
+  active = false,
+  children,
+}: {
+  info: ReactNode;
+  active?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <div
+      className={`w-full max-w-2xl mx-auto h-[120px] rounded-2xl border bg-[#121821] p-2 flex flex-col gap-2 ${
+        active ? "border-emerald-500" : "border-slate-800"
+      }`}
+    >
+      <div className="flex-1 min-h-0 flex items-center justify-center gap-2 text-xs sm:text-sm text-slate-300 text-center">
+        {info}
+      </div>
+      {children && <div className="flex gap-2">{children}</div>}
+    </div>
+  );
+}
+
+function RaiseControls({
+  legal,
+  table,
+  showBB,
+  onCancel,
+  onSubmit,
+}: {
+  legal: LegalActions;
+  table: PublicTableState;
+  showBB: boolean;
+  onCancel: () => void;
+  onSubmit: (amount: number) => void;
+}) {
+  const { minBetOrRaiseTo: min, maxBetOrRaiseTo: max } = legal;
+  const bb = table.config.bigBlind;
+  const step = Math.max(1, table.config.smallBlind);
+  const [text, setText] = useState(String(min));
+  const inputRef = useRef<HTMLInputElement>(null);
+  const clamp = (n: number) => Math.max(min, Math.min(max, Math.floor(n) || min));
+  const amount = clamp(Number(text));
+
+  useEffect(() => {
+    // Phones would open the keyboard over the table
+    if (window.matchMedia("(pointer: fine)").matches) inputRef.current?.select();
+  }, []);
+
+  const potAfterCall = legal.potSize + legal.callAmount;
+  const presets = [
+    { label: "Min", value: min },
+    { label: "½ Pot", value: clamp(table.currentBet + potAfterCall / 2) },
+    { label: "¾ Pot", value: clamp(table.currentBet + potAfterCall * 0.75) },
+    { label: "Pot", value: clamp(table.currentBet + potAfterCall) },
+    { label: "All-In", value: max },
+  ];
+
+  return (
+    <Bar
+      active
+      info={
+        <div className="w-full grid grid-cols-5 gap-1.5">
+          {presets.map((p) => (
+            <button
+              key={p.label}
+              type="button"
+              onClick={() => setText(String(p.value))}
+              className={`h-10 rounded-lg text-xs sm:text-sm font-semibold cursor-pointer ${
+                amount === p.value ? TONES.selected : TONES.neutral
+              }`}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+      }
+    >
+      <button
+        type="button"
+        onClick={onCancel}
+        aria-label="Back"
+        className={`shrink-0 w-11 h-14 rounded-xl flex items-center justify-center cursor-pointer ${TONES.neutral}`}
+      >
+        <ArrowLeft className="w-5 h-5" />
+      </button>
+      <input
+        type="range"
+        aria-label="Bet size"
+        min={min}
+        max={max}
+        step={1}
+        value={amount}
+        onChange={(e) => {
+          const raw = Number(e.target.value);
+          // Snap to round amounts, but always allow the exact minimum and all-in
+          const snapped = raw >= max || raw <= min ? raw : Math.round(raw / step) * step;
+          setText(String(clamp(snapped)));
+        }}
+        className="poker-slider flex-1 min-w-[48px] self-center cursor-pointer"
+      />
+      <input
+        ref={inputRef}
+        type="number"
+        inputMode="numeric"
+        aria-label="Bet amount"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={() => setText(String(amount))}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") onSubmit(amount);
+          if (e.key === "Escape") onCancel();
+        }}
+        className="shrink-0 w-[68px] sm:w-24 h-14 rounded-xl bg-[#0b0f14] border border-slate-700 text-center font-mono font-bold text-base text-white focus:outline-none focus:border-emerald-500"
+      />
+      <button
+        type="button"
+        onClick={() => onSubmit(amount)}
+        className={`shrink-0 w-[92px] sm:w-40 h-14 px-1 rounded-xl text-sm sm:text-base font-bold leading-tight cursor-pointer ${TONES.raise}`}
+      >
+        {amount >= max ? "All-In" : legal.canBet ? "Bet" : "Raise to"}
+        <span className="block font-mono">{formatChips(amount, bb, showBB)}</span>
+      </button>
+    </Bar>
+  );
 }
 
 export function ActionBar({
@@ -36,470 +202,230 @@ export function ActionBar({
   onShowCards,
 }: ActionBarProps) {
   const viewerSeat = table.seats.find((s) => s?.userId === currentUserId);
-  const actingName =
-    table.actingSeat !== null ? (table.seats[table.actingSeat]?.displayName ?? null) : null;
   const legal = table.legalActions;
-  const bb = table.config.bigBlind;
-  const liveHand =
-    viewerSeat &&
-    viewerSeat.status !== "folded" &&
-    viewerSeat.visibleCards?.length === 2 &&
-    viewerSeat.visibleCards[0] &&
-    viewerSeat.visibleCards[1]
-      ? evaluateLiveHand(
-          [viewerSeat.visibleCards[0], viewerSeat.visibleCards[1]],
-          table.board
-        )
-      : null;
-  const [betAmount, setBetAmount] = useState<number>(legal?.minBetOrRaiseTo ?? bb);
-  const betInputRef = useRef<HTMLInputElement>(null);
+  const chips = (amount: number) => formatChips(amount, table.config.bigBlind, showBB);
+  const canSize = legal !== null && (legal.canBet || legal.canRaise);
+  // Facing an all-in decision only: no sizes to choose from
+  const onlyAllIn = legal !== null && canSize && legal.minBetOrRaiseTo >= legal.maxBetOrRaiseTo;
+
+  // Tied to one exact decision, so it closes by itself when the turn ends
+  const turnKey = `${table.handNumber}-${table.street}-${table.currentBet}-${legal !== null}`;
+  const [sizingFor, setSizingFor] = useState<string | null>(null);
+  const sizing = canSize && sizingFor === turnKey;
+
+  const submitSize = useCallback(
+    (amount: number) => {
+      if (!legal) return;
+      setSizingFor(null);
+      if (amount >= legal.maxBetOrRaiseTo) onAction("all_in");
+      else onAction(legal.canBet ? "bet" : "raise", amount);
+    },
+    [legal, onAction]
+  );
+
+  const pressRaise = useCallback(() => {
+    if (onlyAllIn) onAction("all_in");
+    else setSizingFor(turnKey);
+  }, [onlyAllIn, onAction, turnKey]);
 
   useEffect(() => {
-    if (legal) {
-      setBetAmount(legal.minBetOrRaiseTo);
-    }
-  }, [legal?.minBetOrRaiseTo, legal?.maxBetOrRaiseTo, table.actingSeat, table.street]);
-
-  // Execute pre-action automatically when it becomes viewer's turn
-  useEffect(() => {
-    if (!legal || preAction === "none") return;
-
-    if (preAction === "auto_fold") {
-      onChangePreAction("none");
-      if (legal.canFold) onAction("fold");
-      else if (legal.canCheck) onAction("check");
+    if (!preAction) return;
+    if (!isPreActionValid(preAction, table, currentUserId)) {
+      onChangePreAction(null);
       return;
     }
+    if (!legal || table.paused) return;
+    onChangePreAction(null);
+    const action = resolvePreAction(preAction, legal);
+    if (action) onAction(action);
+  }, [preAction, table, currentUserId, legal, onAction, onChangePreAction]);
 
-    if (preAction === "check_fold") {
-      onChangePreAction("none");
-      if (legal.canCheck) onAction("check");
-      else if (legal.canFold) onAction("fold");
-      return;
-    }
-
-    if (preAction === "call_any") {
-      onChangePreAction("none");
-      if (legal.canCheck) onAction("check");
-      else if (legal.canCall) onAction("call");
-    }
-  }, [legal, preAction, onAction, onChangePreAction]);
-
-  // Keyboard shortcuts: F = Fold, C = Check/Call, R = Raise/Bet, Space = focus bet input
+  // F = fold, C = check/call, R = choose a bet or raise
   useEffect(() => {
+    if (!legal) return;
     function onKeyDown(e: KeyboardEvent) {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      if (!legal) return;
-
       const key = e.key.toLowerCase();
-      if (key === "f" && legal.canFold) {
-        e.preventDefault();
-        onAction("fold");
-      } else if (key === "c") {
-        if (legal.canCheck) {
-          e.preventDefault();
-          onAction("check");
-        } else if (legal.canCall) {
-          e.preventDefault();
-          onAction("call");
-        }
-      } else if (key === "r" && (legal.canBet || legal.canRaise)) {
-        e.preventDefault();
-        onAction(legal.canBet ? "bet" : "raise", betAmount);
-      } else if (e.code === "Space" && (legal.canBet || legal.canRaise)) {
-        e.preventDefault();
-        betInputRef.current?.focus();
-        betInputRef.current?.select();
-      }
+      if (key === "f" && legal!.canFold) onAction("fold");
+      else if (key === "c" && legal!.canCheck) onAction("check");
+      else if (key === "c" && legal!.canCall) onAction("call");
+      // Never all-in from a single key press
+      else if (key === "r" && canSize && !onlyAllIn) pressRaise();
+      else if (key === "escape") setSizingFor(null);
+      else return;
+      e.preventDefault();
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [legal, betAmount, onAction]);
-
-  // Uncontested winner Show / Muck bar
-  const isUncontestedWinner =
-    table.street === "showdown" &&
-    table.winners.length === 1 &&
-    table.winners[0].userId === currentUserId &&
-    viewerSeat &&
-    viewerSeat.holeCardsCount === 2 &&
-    !table.winners[0].handName;
-
-  if (isUncontestedWinner && viewerSeat) {
-    const options: Array<{ id: ShowOption; label: string }> = [
-      { id: "muck", label: "Muck" },
-      { id: "show_left", label: "Show Left" },
-      { id: "show_right", label: "Show Right" },
-      { id: "show_both", label: "Show Both" },
-    ];
-    return (
-      <div className="w-full max-w-3xl mx-auto rounded-2xl border border-amber-500/40 bg-[#121821]/95 px-3 sm:px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-xl">
-        <span className="text-xs font-medium text-amber-200">
-          You won uncontested — Show or Muck your hand?
-        </span>
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
-          {options.map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => onSetShowOption(opt.id)}
-              className={`min-h-[48px] sm:min-h-0 px-3 py-2 sm:py-1.5 rounded-xl text-xs font-semibold transition active:scale-[0.98] cursor-pointer ${
-                viewerSeat.showOption === opt.id
-                  ? "bg-amber-500 text-slate-950"
-                  : "bg-slate-800 hover:bg-slate-700 text-slate-200"
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-      </div>
-    );
-  }
+  }, [legal, canSize, onlyAllIn, onAction, pressRaise]);
 
   if (!viewerSeat) {
-    const pendingSeatReq = table.pendingRequests.find(
+    const request = table.pendingRequests.find(
       (r) => r.userId === currentUserId && r.type === "seat"
     );
     return (
-      <div className="w-full max-w-3xl mx-auto rounded-xl sm:rounded-2xl border border-slate-800 bg-[#121821]/85 px-3 py-2 text-center text-[11px] sm:text-xs text-slate-400">
-        {pendingSeatReq ? (
-          <span className="text-amber-300 font-medium">
-            Seat request sent (Seat #{pendingSeatReq.seatIndex + 1} •{" "}
-            {pendingSeatReq.amount.toLocaleString()} chips) — waiting for host approval...
-          </span>
-        ) : (
-          <>
-            Spectating — tap any <span className="text-emerald-400 font-semibold">+ Sit</span>{" "}
-            seat to join.
-          </>
-        )}
-      </div>
+      <Bar
+        info={
+          request
+            ? `Seat ${request.seatIndex + 1} requested with ${request.amount.toLocaleString()} chips. Waiting for the host to approve.`
+            : "You are watching. Tap an empty seat to join."
+        }
+      />
     );
   }
 
-  // Folded player: after the hand ends they may show their own cards
-  if (
-    viewerSeat.status === "folded" &&
-    table.street === "showdown" &&
-    table.winners.length > 0 &&
-    myHoleCards &&
-    myHoleCards.length === 2 &&
-    onShowCards
-  ) {
-    const shownIdx = [0, 1].filter((i) => Boolean(viewerSeat.visibleCards?.[i]));
-    const hiddenIdx = [0, 1].filter((i) => !shownIdx.includes(i));
-    if (hiddenIdx.length > 0) {
+  if (legal) {
+    if (sizing) {
       return (
-        <div className="w-full max-w-3xl mx-auto rounded-2xl border border-slate-700 bg-[#121821]/95 px-3 py-2.5 flex flex-col gap-2">
-          <span className="text-[11px] sm:text-xs text-slate-300 text-center">
-            Bạn đã fold — muốn show bài?
-          </span>
-          <div className="flex gap-2">
-            {hiddenIdx.length === 2 && (
-              <button
-                type="button"
-                onClick={() => onShowCards([0, 1])}
-                className="flex-1 min-h-[48px] px-2 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 text-xs sm:text-sm font-bold cursor-pointer"
-              >
-                Show cả 2 lá
-              </button>
-            )}
-            {hiddenIdx.map((i) => (
-              <button
-                key={i}
-                type="button"
-                onClick={() => onShowCards([i])}
-                className="flex-1 min-h-[48px] px-2 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-slate-100 text-xs sm:text-sm font-semibold cursor-pointer"
-              >
-                Show lá {i + 1} ({formatCard(myHoleCards[i])})
-              </button>
-            ))}
-          </div>
-        </div>
+        <RaiseControls
+          key={turnKey}
+          legal={legal}
+          table={table}
+          showBB={showBB}
+          onCancel={() => setSizingFor(null)}
+          onSubmit={submitSize}
+        />
       );
     }
-  }
-
-  // Waiting for turn -> show pre-action checkboxes
-  if (!legal) {
-    const canPreAct =
-      table.street !== "idle" &&
-      table.street !== "showdown" &&
-      viewerSeat.status === "active";
-
-    if (!canPreAct) {
-      return (
-        <div className="w-full max-w-3xl mx-auto rounded-xl sm:rounded-2xl border border-slate-800 bg-[#121821]/85 px-3 py-2 flex flex-wrap items-center justify-center gap-2 text-[11px] sm:text-xs text-slate-400">
-          {liveHand && (
-            <span
-              className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold ${
-                HAND_TIER_BADGE_CLASSES[liveHand.tier]
-              }`}
-            >
-              {liveHand.detail}
-            </span>
-          )}
-          <span>
-            {table.paused
-              ? "Game is paused."
-              : viewerSeat.sittingOut
-                ? "You are currently sitting out."
-                : table.street !== "idle" && table.street !== "showdown" && !actingName
-                  ? "Hand in progress..."
-                : actingName
-                  ? `Đang chờ ${actingName}...`
-                  : "Đang chờ ván tiếp theo..."}
-          </span>
-        </div>
-      );
-    }
-
-    const preOptions: Array<{ id: PreAction; label: string }> = [
-      { id: "auto_fold", label: "Auto-Fold" },
-      { id: "check_fold", label: "Check / Fold" },
-      { id: "call_any", label: "Call Any" },
-    ];
-
+    const callIsAllIn = legal.callAmount >= viewerSeat.stack;
     return (
-      <div className="w-full max-w-3xl mx-auto rounded-xl sm:rounded-2xl border border-slate-800 bg-[#121821]/95 px-2.5 sm:px-4 py-2 flex flex-col sm:flex-row items-center justify-center gap-1.5 sm:gap-3">
-        {liveHand && (
-          <div className="flex items-center gap-1.5 text-[11px] shrink-0">
-            <span className="text-slate-400">Hand:</span>
-            <span
-              className={`px-2 py-0.5 rounded-md border font-semibold ${
-                HAND_TIER_BADGE_CLASSES[liveHand.tier]
-              }`}
-            >
-              {liveHand.detail}
+      <Bar
+        active
+        info={
+          <>
+            <span className="font-bold text-emerald-300">Your turn</span>
+            {legal.canCall && <span>{chips(legal.callAmount)} to call</span>}
+            <span className="hidden md:inline text-slate-500">
+              Keys: F fold, C check/call, R raise
             </span>
-          </div>
+          </>
+        }
+      >
+        {legal.canFold && (
+          <BarButton tone="fold" onClick={() => onAction("fold")}>
+            Fold
+          </BarButton>
         )}
-        <div className="w-full sm:w-auto flex items-center justify-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar">
-          <span className="hidden sm:inline text-xs text-slate-400">Pre-Action:</span>
-          {preOptions.map((opt) => {
-            const checked = preAction === opt.id;
-            return (
-              <label
-                key={opt.id}
-                className={`shrink-0 min-h-[44px] sm:min-h-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-medium cursor-pointer transition active:scale-[0.98] ${
-                  checked
-                    ? "bg-emerald-500/20 border-emerald-500/60 text-emerald-300"
-                    : "bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-600"
-                }`}
-              >
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  onChange={() => onChangePreAction(checked ? "none" : opt.id)}
-                  className="accent-emerald-500"
-                />
-                {opt.label}
-              </label>
-            );
-          })}
-        </div>
-      </div>
+        {legal.canCheck && (
+          <BarButton tone="call" onClick={() => onAction("check")}>
+            Check
+          </BarButton>
+        )}
+        {legal.canCall && (
+          <BarButton tone="call" onClick={() => onAction("call")}>
+            {callIsAllIn ? "Call All-In" : "Call"}
+            <span className="block font-mono">{chips(legal.callAmount)}</span>
+          </BarButton>
+        )}
+        {canSize && (
+          <BarButton tone="raise" onClick={pressRaise}>
+            {onlyAllIn ? (
+              <>
+                All-In
+                <span className="block font-mono">{chips(legal.maxBetOrRaiseTo)}</span>
+              </>
+            ) : legal.canBet ? (
+              "Bet"
+            ) : (
+              "Raise"
+            )}
+          </BarButton>
+        )}
+      </Bar>
     );
   }
 
-  // Active turn!
-  const canBetOrRaise = legal.canBet || legal.canRaise;
-  const clampedBet = Math.max(
-    legal.minBetOrRaiseTo,
-    Math.min(legal.maxBetOrRaiseTo, Math.floor(betAmount))
-  );
-  const viewerCommitted = viewerSeat.betThisStreet;
-  const potPlusCall = legal.potSize + legal.callAmount;
+  const handOver = table.street === "showdown" && table.winners.length > 0;
 
-  const quickPresets = [
-    {
-      label: "1/3 Pot",
-      value: Math.round(table.currentBet + potPlusCall * 0.33),
-    },
-    {
-      label: "1/2 Pot",
-      value: Math.round(table.currentBet + potPlusCall * 0.5),
-    },
-    {
-      label: "2/3 Pot",
-      value: Math.round(table.currentBet + potPlusCall * 0.67),
-    },
-    {
-      label: "Pot",
-      value: Math.round(table.currentBet + potPlusCall),
-    },
-    {
-      label: "All-In",
-      value: legal.maxBetOrRaiseTo,
-    },
-  ].map((p) => ({
-    ...p,
-    value: Math.max(
-      legal.minBetOrRaiseTo,
-      Math.min(legal.maxBetOrRaiseTo, Math.max(viewerCommitted + 1, p.value))
-    ),
-  }));
-
-  return (
-    <div className="w-full max-w-4xl mx-auto rounded-2xl border border-emerald-500/40 bg-[#121821]/95 px-2 sm:px-4 py-2 sm:py-3 shadow-2xl space-y-2 sm:space-y-2.5">
-      <div className="sm:hidden flex items-center justify-between gap-2 text-[11px]">
-        <span className="font-bold text-emerald-300">Tới lượt bạn</span>
-        {liveHand && (
-          <span
-            className={`px-2 py-0.5 rounded-md border font-semibold ${HAND_TIER_BADGE_CLASSES[liveHand.tier]}`}
+  const wonByFold =
+    handOver &&
+    table.winners.length === 1 &&
+    table.winners[0].userId === currentUserId &&
+    viewerSeat.holeCardsCount === 2 &&
+    !table.winners[0].handName;
+  if (wonByFold) {
+    const options: Array<{ id: ShowOption; label: string }> = [
+      { id: "muck", label: "Hide" },
+      { id: "show_left", label: "Left" },
+      { id: "show_right", label: "Right" },
+      { id: "show_both", label: "Both" },
+    ];
+    return (
+      <Bar info="Everyone folded. Show your cards?">
+        {options.map((opt) => (
+          <BarButton
+            key={opt.id}
+            tone={viewerSeat.showOption === opt.id ? "selected" : "neutral"}
+            pressed={viewerSeat.showOption === opt.id}
+            onClick={() => onSetShowOption(opt.id)}
           >
-            {liveHand.detail}
-          </span>
-        )}
-      </div>
-      {canBetOrRaise && (
-        <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3">
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            {quickPresets.map((p) => (
-              <button
-                key={p.label}
-                type="button"
-                onClick={() => setBetAmount(p.value)}
-                className="shrink-0 min-h-[40px] sm:min-h-0 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-[11px] sm:text-xs font-semibold text-slate-200 transition cursor-pointer"
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
+            {opt.label}
+          </BarButton>
+        ))}
+      </Bar>
+    );
+  }
 
-          <div className="flex items-center gap-2 flex-1">
-            <input
-              type="range"
-              min={legal.minBetOrRaiseTo}
-              max={legal.maxBetOrRaiseTo}
-              step={1}
-              value={clampedBet}
-              onChange={(e) => setBetAmount(Number(e.target.value))}
-              className="poker-slider flex-1 min-w-[80px] cursor-pointer"
-            />
-
-            <div className="flex items-center gap-1 shrink-0">
-              <button
-                type="button"
-                onClick={() =>
-                  setBetAmount(Math.max(legal.minBetOrRaiseTo, clampedBet - bb))
-                }
-                className="w-11 h-11 sm:w-9 sm:h-9 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 font-bold text-base sm:text-sm flex items-center justify-center cursor-pointer"
-                title={`Decrease by ${bb}`}
-              >
-                -
-              </button>
-              <input
-                ref={betInputRef}
-                type="number"
-                inputMode="numeric"
-                min={legal.minBetOrRaiseTo}
-                max={legal.maxBetOrRaiseTo}
-                value={clampedBet}
-                onChange={(e) => setBetAmount(Number(e.target.value))}
-                className="w-20 sm:w-24 h-11 sm:h-9 rounded-lg bg-[#0b0f14] border border-slate-700 px-1.5 py-1 text-center font-mono text-base sm:text-sm text-white focus:outline-none focus:border-emerald-500"
-              />
-              <button
-                type="button"
-                onClick={() =>
-                  setBetAmount(Math.min(legal.maxBetOrRaiseTo, clampedBet + bb))
-                }
-                className="w-11 h-11 sm:w-9 sm:h-9 rounded-lg bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 font-bold text-base sm:text-sm flex items-center justify-center cursor-pointer"
-                title={`Increase by ${bb}`}
-              >
-                +
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      <div className="flex items-center justify-between gap-2">
-        <div className="hidden sm:flex items-center gap-2 text-[11px] text-slate-400">
-          {liveHand && (
-            <span
-              className={`px-2 py-0.5 rounded-md border text-xs font-semibold mr-1 ${
-                HAND_TIER_BADGE_CLASSES[liveHand.tier]
-              }`}
-            >
-              {liveHand.detail}
-            </span>
+  if (handOver && viewerSeat.status === "folded" && myHoleCards?.length === 2 && onShowCards) {
+    const hidden = [0, 1].filter((i) => !viewerSeat.visibleCards?.[i]);
+    if (hidden.length > 0) {
+      return (
+        <Bar info="You folded. Show your cards?">
+          {hidden.map((i) => (
+            <BarButton key={i} tone="neutral" onClick={() => onShowCards([i])}>
+              Show {formatCard(myHoleCards[i])}
+            </BarButton>
+          ))}
+          {hidden.length === 2 && (
+            <BarButton tone="neutral" onClick={() => onShowCards([0, 1])}>
+              Both
+            </BarButton>
           )}
-          <span>Shortcuts:</span>
-          <kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">F</kbd> Fold
-          <kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">C</kbd> Check/Call
-          <kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">R</kbd> Raise
-        </div>
+        </Bar>
+      );
+    }
+  }
 
-        <div className="flex flex-1 sm:flex-initial items-center justify-end gap-2">
-          {legal.canFold && (
-            <button
-              type="button"
-              onClick={() => onAction("fold")}
-              className="flex-1 sm:flex-initial min-h-[52px] sm:min-h-[44px] px-2.5 sm:px-5 py-2 sm:py-2.5 rounded-xl bg-rose-600/90 hover:bg-rose-500 active:scale-[0.98] text-white text-xs sm:text-sm font-bold transition cursor-pointer"
-            >
-              Fold
-            </button>
-          )}
+  const handRunning = table.street !== "idle" && table.street !== "showdown";
+  const actingName =
+    table.actingSeat !== null ? table.seats[table.actingSeat]?.displayName : undefined;
+  const status = table.paused
+    ? "Game paused"
+    : viewerSeat.sittingOut
+      ? "You are sitting out"
+      : actingName
+        ? `Waiting for ${actingName}`
+        : handRunning
+          ? "Hand in progress"
+          : "Waiting for the next hand";
 
-          {legal.canCheck && (
-            <button
-              type="button"
-              onClick={() => onAction("check")}
-              className="flex-1 sm:flex-initial min-h-[52px] sm:min-h-[44px] px-2.5 sm:px-5 py-2 sm:py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 active:scale-[0.98] text-white text-xs sm:text-sm font-bold transition cursor-pointer"
-            >
-              Check
-            </button>
-          )}
+  if (!handRunning || viewerSeat.status !== "active") return <Bar info={status} />;
 
-          {legal.canCall && (
-            <button
-              type="button"
-              onClick={() => onAction("call")}
-              className="flex-1 sm:flex-initial min-h-[52px] sm:min-h-[44px] px-2.5 sm:px-5 py-1.5 sm:py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 active:scale-[0.98] text-white font-bold transition cursor-pointer flex flex-col sm:flex-row items-center justify-center leading-tight gap-0 sm:gap-1.5"
-            >
-              <span className="text-[11px] sm:text-sm">Call</span>
-              <span className="text-xs sm:text-sm font-mono">
-                {formatChips(legal.callAmount, bb, showBB)}
-              </span>
-            </button>
-          )}
-
-          {canBetOrRaise && (
-            <button
-              type="button"
-              onClick={() =>
-                onAction(
-                  clampedBet >= legal.maxBetOrRaiseTo
-                    ? "all_in"
-                    : legal.canBet
-                      ? "bet"
-                      : "raise",
-                  clampedBet
-                )
-              }
-              className="flex-1 sm:flex-initial min-h-[52px] sm:min-h-[44px] px-2.5 sm:px-5 py-1.5 sm:py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white font-bold transition cursor-pointer flex flex-col sm:flex-row items-center justify-center leading-tight gap-0 sm:gap-1.5"
-            >
-              <span className="text-[11px] sm:text-sm">
-                {clampedBet >= legal.maxBetOrRaiseTo
-                  ? "All-In"
-                  : legal.canBet
-                    ? "Bet"
-                    : "Raise"}
-              </span>
-              <span className="text-xs sm:text-sm font-mono">
-                {formatChips(
-                  clampedBet >= legal.maxBetOrRaiseTo ? legal.maxBetOrRaiseTo : clampedBet,
-                  bb,
-                  showBB
-                )}
-              </span>
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
+  const toCall = getAmountToCall(table, currentUserId);
+  const choose = (type: PreAction["type"]) =>
+    onChangePreAction(
+      preAction?.type === type
+        ? null
+        : { type, toCall, handNumber: table.handNumber, street: table.street }
+    );
+  return (
+    <Bar info={`${status}. Choose ahead:`}>
+      <BarButton
+        tone={preAction?.type === "fold" ? "selected" : "neutral"}
+        pressed={preAction?.type === "fold"}
+        onClick={() => choose("fold")}
+      >
+        {toCall > 0 ? "Fold" : "Check / Fold"}
+      </BarButton>
+      <BarButton
+        tone={preAction?.type === "call" ? "selected" : "neutral"}
+        pressed={preAction?.type === "call"}
+        onClick={() => choose("call")}
+      >
+        {toCall > 0 ? `Call ${chips(toCall)}` : "Check"}
+      </BarButton>
+    </Bar>
   );
 }

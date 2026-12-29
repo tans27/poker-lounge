@@ -4,13 +4,10 @@ import {
   ArrowLeft,
   Check,
   Copy,
-  Layers,
   Pause,
   Play,
   PlusCircle,
   UserMinus,
-  Volume2,
-  VolumeX,
   X,
 } from "lucide-react";
 import type {
@@ -33,8 +30,10 @@ import { useShowdownReveal, type ShowdownRevealSession } from "../lib/useShowdow
 import { useSnapshotQueue } from "../lib/useSnapshotQueue.ts";
 import { BubbleMenu } from "../components/BubbleMenu.tsx";
 import { PokerTable } from "../components/PokerTable.tsx";
-import { ThemeToggleButton } from "../components/ThemeToggleButton.tsx";
-import { ActionBar, type PreAction } from "../components/ActionBar.tsx";
+import { ActionBar } from "../components/ActionBar.tsx";
+import type { PreAction } from "../lib/preAction.ts";
+import { usePersistedFlag } from "../lib/usePersistedFlag.ts";
+import { SettingsMenu } from "../components/DisplaySettings.tsx";
 import { TableDrawer, type DrawerTab } from "../components/TableDrawer.tsx";
 
 export function TablePage() {
@@ -47,13 +46,13 @@ export function TablePage() {
   const [errorToast, setErrorToast] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
 
-  const [showBB, setShowBB] = useState(false);
-  const [fourColorDeck, setFourColorDeck] = useState(false);
+  const [showBB, toggleBB] = usePersistedFlag("show_bb");
+  const [fourColorDeck, toggleFourColor] = usePersistedFlag("four_color");
   const [muted, setMuted] = useState(() => soundManager.isMuted());
   const [copiedLink, setCopiedLink] = useState(false);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>("chat");
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
-  const [preAction, setPreAction] = useState<PreAction>("none");
+  const [preAction, setPreAction] = useState<PreAction | null>(null);
   const [revealSession, setRevealSession] = useState<ShowdownRevealSession | null>(null);
   const [unreadChat, setUnreadChat] = useState(0);
   const [myCards, setMyCards] = useState<{ handNumber: number; cards: Card[] } | null>(null);
@@ -430,44 +429,6 @@ export function TablePage() {
 
           <button
             type="button"
-            onClick={() => setShowBB((v) => !v)}
-            className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
-              showBB
-                ? "bg-amber-500/20 border-amber-500/50 text-amber-300"
-                : "bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700"
-            }`}
-            title="Toggle Chips / Big Blinds display"
-          >
-            {showBB ? "BB" : "Chips"}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setFourColorDeck((v) => !v)}
-            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
-              fourColorDeck
-                ? "bg-sky-500/20 border-sky-500/50 text-sky-300"
-                : "bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700"
-            }`}
-            title="Toggle 4-color deck"
-          >
-            <Layers className="w-3.5 h-3.5" />
-            4C
-          </button>
-
-          <ThemeToggleButton />
-
-          <button
-            type="button"
-            onClick={handleToggleMute}
-            className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
-            title={muted ? "Unmute sounds" : "Mute sounds"}
-          >
-            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-          </button>
-
-          <button
-            type="button"
             onClick={handleCopyInvite}
             className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 cursor-pointer"
             title="Copy invite link"
@@ -516,6 +477,15 @@ export function TablePage() {
               </button>
             </div>
           )}
+
+          <SettingsMenu
+            showBB={showBB}
+            fourColorDeck={fourColorDeck}
+            muted={muted}
+            onToggleBB={toggleBB}
+            onToggleFourColor={toggleFourColor}
+            onToggleMute={handleToggleMute}
+          />
         </div>
       </header>
 
@@ -531,7 +501,7 @@ export function TablePage() {
 
           {isInactive && (
             <div className="max-w-2xl mx-auto w-full rounded-xl bg-amber-500/15 border border-amber-500/40 px-3 py-1.5 text-center text-[11px] sm:text-xs text-amber-200 shrink-0">
-              Bàn này đã ngừng hoạt động (quá 24h không có thao tác) — chỉ có thể xem lại lịch sử.
+              This table closed after 24 hours without activity. You can still view its history.
             </div>
           )}
 
@@ -583,10 +553,10 @@ export function TablePage() {
             />
           </div>
 
-          <div className="shrink-0 pt-1 relative pr-[60px] lg:pr-0 min-h-[128px] lg:min-h-0 flex flex-col justify-end">
+          <div className="shrink-0 pt-1 relative pr-[60px] lg:pr-0 flex flex-col justify-end">
             {isInactive ? (
               <div className="w-full max-w-3xl mx-auto rounded-2xl border border-amber-500/30 bg-[#121821]/95 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
-                <span>Chế độ chỉ xem lịch sử — không thể đặt cược hoặc ngồi vào bàn.</span>
+                <span>History only: betting and seating are closed.</span>
                 <button
                   type="button"
                   onClick={() => {
@@ -595,7 +565,7 @@ export function TablePage() {
                   }}
                   className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 font-semibold cursor-pointer"
                 >
-                  Xem lịch sử ván &amp; Ledger
+                  View hands &amp; ledger
                 </button>
               </div>
             ) : (
@@ -638,8 +608,8 @@ export function TablePage() {
                 onToggleSitOut={() => sendMessage({ type: "toggle_sit_out" })}
                 onStandUp={() => sendMessage({ type: "stand_up" })}
                 onTogglePause={() => sendMessage({ type: "host_pause", paused: !table.paused })}
-                onToggleBB={() => setShowBB((v) => !v)}
-                onToggleFourColor={() => setFourColorDeck((v) => !v)}
+                onToggleBB={toggleBB}
+                onToggleFourColor={toggleFourColor}
                 onToggleMute={handleToggleMute}
                 onCopyInvite={handleCopyInvite}
               />
