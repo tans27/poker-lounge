@@ -30,6 +30,7 @@ import { useShowdownReveal, type ShowdownRevealSession } from "../lib/useShowdow
 import { useSnapshotQueue } from "../lib/useSnapshotQueue.ts";
 import { BubbleMenu } from "../components/BubbleMenu.tsx";
 import { PokerTable } from "../components/PokerTable.tsx";
+import { HandReplay } from "../components/HandReplay.tsx";
 import { ActionBar } from "../components/ActionBar.tsx";
 import type { PreAction } from "../lib/preAction.ts";
 import { usePersistedFlag } from "../lib/usePersistedFlag.ts";
@@ -55,6 +56,7 @@ export function TablePage() {
   const [preAction, setPreAction] = useState<PreAction | null>(null);
   const [revealSession, setRevealSession] = useState<ShowdownRevealSession | null>(null);
   const [unreadChat, setUnreadChat] = useState(0);
+  const [replayHand, setReplayHand] = useState<HandHistoryRecord | null>(null);
   const [myCards, setMyCards] = useState<{ handNumber: number; cards: Card[] } | null>(null);
   const drawerViewRef = useRef({ open: false, tab: "chat" as DrawerTab });
 
@@ -625,6 +627,7 @@ export function TablePage() {
             showBB={showBB}
             chatMessages={chatMessages}
             handHistories={visibleHistories}
+            onReplayHand={setReplayHand}
             activeTab={drawerTab}
             onChangeTab={setDrawerTab}
             onSendChat={(text) => sendMessage({ type: "chat", text })}
@@ -681,6 +684,7 @@ export function TablePage() {
                   showBB={showBB}
                   chatMessages={chatMessages}
                   handHistories={visibleHistories}
+                  onReplayHand={setReplayHand}
                   activeTab={drawerTab}
                   onChangeTab={setDrawerTab}
                   onSendChat={(text) => sendMessage({ type: "chat", text })}
@@ -713,6 +717,18 @@ export function TablePage() {
           </div>
         )}
       </div>
+
+      {replayHand && (
+        <HandReplay
+          key={replayHand.handNumber}
+          hand={replayHand}
+          currentUserId={user.userId}
+          showBB={showBB}
+          fourColorDeck={fourColorDeck}
+          isViewerTurn={table.legalActions !== null}
+          onClose={() => setReplayHand(null)}
+        />
+      )}
 
       {/* Seat Buy-In Modal */}
       {seatModalIdx !== null && (

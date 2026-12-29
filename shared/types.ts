@@ -128,6 +128,17 @@ export interface HandHistoryAction {
   displayName: string;
   action: ActionType | "post_sb" | "post_bb" | "post_ante";
   amount: number;
+  /** Chips that left the stack with this action (missing on older hands). */
+  added?: number;
+}
+
+export interface HandHistoryPlayer {
+  seatIndex: number;
+  userId: string;
+  displayName: string;
+  startStack: number;
+  /** Only cards everyone saw at showdown. */
+  cards?: Card[];
 }
 
 export interface HandHistoryRecord {
@@ -142,6 +153,10 @@ export interface HandHistoryRecord {
   summary: string;
   actions: HandHistoryAction[];
   playedAt: string;
+  /** The fields below are missing on hands played before replay existed. */
+  players?: HandHistoryPlayer[];
+  dealerSeat?: number;
+  maxSeats?: number;
 }
 
 export interface SessionLedgerEntry {

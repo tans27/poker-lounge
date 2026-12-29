@@ -31,6 +31,7 @@ import {
   normalizeGameSpeed,
 } from "../../shared/pacing.ts";
 import { formatChips, formatNetChips } from "../lib/format.ts";
+import { canReplay } from "../lib/handReplay.ts";
 
 export type DrawerTab = "chat" | "log" | "ledger" | "host";
 
@@ -54,6 +55,7 @@ interface TableDrawerProps {
   onKickSeat: (seatIndex: number) => void;
   onTransferHost: (userId: string) => void;
   onUpdateSettings: (settings: EditableTableSettings) => void;
+  onReplayHand: (hand: HandHistoryRecord) => void;
 }
 
 const EMOJI_CHOICES = ["🔥", "😂", "👏", "💀", "🤑", "🤔", "😭", "♠️"];
@@ -78,6 +80,7 @@ export function TableDrawer({
   onKickSeat,
   onTransferHost,
   onUpdateSettings,
+  onReplayHand,
 }: TableDrawerProps) {
   const isHost = table.hostId === currentUserId;
   const bb = table.config.bigBlind;
@@ -349,6 +352,15 @@ export function TableDrawer({
                         </span>
                       </summary>
                       <div className="mt-2 pt-2 border-t border-slate-800 space-y-1 text-[11px] text-slate-300">
+                        {canReplay(h) && (
+                          <button
+                            type="button"
+                            onClick={() => onReplayHand(h)}
+                            className="w-full min-h-[40px] mb-1 flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
+                          >
+                            <Play className="w-3.5 h-3.5" /> Replay hand
+                          </button>
+                        )}
                         {h.actions.map((a, idx) => (
                           <div key={idx} className="font-mono">
                             [{a.street}] {a.displayName}: {a.action}

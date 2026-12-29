@@ -3,6 +3,7 @@ import type {
   Card,
   EditableTableSettings,
   HandHistoryAction,
+  HandHistoryPlayer,
   HandHistoryRecord,
   HandLogEntry,
   HandStreet,
@@ -72,6 +73,8 @@ export interface TableEngineState {
   recentLog: HandLogEntry[];
   winners: HandWinnerInfo[];
   handActions: HandHistoryAction[];
+  /** Everyone dealt into the current hand, with their stack before blinds. */
+  handPlayers?: HandHistoryPlayer[];
   /** Per-hand VPIP/PFR tracking by userId */
   handVpipUsers: string[];
   handPfrUsers: string[];
@@ -129,6 +132,7 @@ export function createInitialTableState(
     recentLog: [],
     winners: [],
     handActions: [],
+    handPlayers: [],
     handVpipUsers: [],
     handPfrUsers: [],
     handDealtUsers: [],
@@ -570,6 +574,7 @@ export function startHand(state: TableEngineState, callbacks: EngineCallbacks = 
   state.departedBets = [];
   state.pots = [];
   state.handActions = [];
+  state.handPlayers = [];
   state.handVpipUsers = [];
   state.handPfrUsers = [];
   state.handDealtUsers = [];
@@ -609,6 +614,12 @@ export function startHand(state: TableEngineState, callbacks: EngineCallbacks = 
       seat.status = "active";
       seat.holeCards = [deck[deckCursor++], deck[deckCursor++]];
       state.handDealtUsers.push(seat.userId);
+      state.handPlayers.push({
+        seatIndex: seat.seatIndex,
+        userId: seat.userId,
+        displayName: seat.displayName,
+        startStack: seat.stack,
+      });
       const ledgerEntry = ensureLedgerEntry(state, seat.userId, seat.displayName);
       ledgerEntry.handsPlayed += 1;
     } else {
@@ -642,6 +653,7 @@ export function startHand(state: TableEngineState, callbacks: EngineCallbacks = 
             displayName: seat.displayName,
             action: "post_ante",
             amount: anteAmt,
+            added: anteAmt,
           });
           appendLog(state, `${seat.displayName} posted ante ${anteAmt}`, "action", now);
         }
@@ -660,6 +672,7 @@ export function startHand(state: TableEngineState, callbacks: EngineCallbacks = 
           displayName: bbPlayer.displayName,
           action: "post_ante",
           amount: anteAmt,
+          added: anteAmt,
         });
         appendLog(state, `${bbPlayer.displayName} posted BB ante ${anteAmt}`, "action", now);
       }
@@ -680,6 +693,7 @@ export function startHand(state: TableEngineState, callbacks: EngineCallbacks = 
     displayName: sbPlayer.displayName,
     action: "post_sb",
     amount: sbAmt,
+    added: sbAmt,
   });
   appendLog(state, `${sbPlayer.displayName} posted SB ${sbAmt}`, "action", now);
 
@@ -697,6 +711,7 @@ export function startHand(state: TableEngineState, callbacks: EngineCallbacks = 
     displayName: bbPlayer.displayName,
     action: "post_bb",
     amount: bbAmt,
+    added: bbAmt,
   });
   appendLog(state, `${bbPlayer.displayName} posted BB ${bbAmt}`, "action", now);
 
@@ -813,6 +828,7 @@ export function applyAction(
       displayName: seat.displayName,
       action: "fold",
       amount: 0,
+      added: 0,
     });
     appendLog(state, `${seat.displayName} folded`, "action", now);
   } else if (action === "check") {
@@ -829,6 +845,7 @@ export function applyAction(
       displayName: seat.displayName,
       action: "check",
       amount: 0,
+      added: 0,
     });
     appendLog(state, `${seat.displayName} checked`, "action", now);
   } else if (action === "call") {
@@ -857,6 +874,7 @@ export function applyAction(
       displayName: seat.displayName,
       action: "call",
       amount: paid,
+      added: paid,
     });
     appendLog(
       state,
@@ -896,6 +914,7 @@ export function applyAction(
         displayName: seat.displayName,
         action: "all_in",
         amount: paid,
+        added: paid,
       });
       appendLog(state, `${seat.displayName} went All-In for ${seat.betThisStreet}`, "action", now);
     } else {
@@ -979,6 +998,7 @@ export function applyAction(
         displayName: seat.displayName,
         action: verb,
         amount: desiredTotal,
+        added,
       });
 
       appendLog(
@@ -1373,6 +1393,17 @@ function finalizeHandStatsAndHistory(
     summary,
     actions: [...state.handActions],
     playedAt: new Date(now).toISOString(),
+    dealerSeat: state.dealerSeat ?? undefined,
+    maxSeats: state.config.maxSeats,
+    players: (state.handPlayers ?? []).map((player) => {
+      const seat = state.seats[player.seatIndex];
+      const shown =
+        seat?.userId === player.userId && state.uncontestedWinnerSeat === null
+          ? seat.revealedCards
+          : null;
+      const cards = shown?.filter((c): c is Card => c !== null);
+      return cards?.length === 2 ? { ...player, cards } : { ...player };
+    }),
   };
 
   callbacks.onHandComplete?.(record);
