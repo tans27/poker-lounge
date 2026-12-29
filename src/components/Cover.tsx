@@ -1,4 +1,5 @@
-import { avatarEmoji } from "../../shared/avatar.ts";
+import { useState } from "react";
+import { avatarEmoji, avatarImagePath } from "../../shared/avatar.ts";
 
 /** Poster colours: only for covers and portraits, never for controls. */
 const POSTERS = [
@@ -35,25 +36,40 @@ export function Cover({ id }: { id: string }) {
   );
 }
 
-/** Round portrait: the player's animal, or the first letter of the name. */
+/** Round portrait: the player's photo or animal, or the first letter of the name. */
 export function Portrait({
   name,
   avatar = null,
+  preview = null,
   className = "w-9 h-9 text-lg",
 }: {
   name: string;
   avatar?: string | null;
+  /** Address of a photo that is not uploaded yet. */
+  preview?: string | null;
   /** Size of the circle and its letter. */
   className?: string;
 }) {
   const { field, mark } = POSTERS[hash(name) % POSTERS.length];
+  const photo = preview ?? avatarImagePath(avatar);
+  // A photo that is gone leaves the letter
+  const [failed, setFailed] = useState<string | null>(null);
   return (
     <span
       aria-hidden
       style={{ backgroundColor: field, color: mark }}
-      className={`shrink-0 rounded-full flex items-center justify-center font-display leading-none ${className}`}
+      className={`relative overflow-hidden shrink-0 rounded-full flex items-center justify-center font-display leading-none ${className}`}
     >
       {avatarEmoji(avatar) ?? (name.trim()[0] ?? "?").toUpperCase()}
+      {photo && photo !== failed && (
+        <img
+          src={photo}
+          alt=""
+          draggable={false}
+          onError={() => setFailed(photo)}
+          className="absolute inset-0 w-full h-full object-cover"
+        />
+      )}
     </span>
   );
 }

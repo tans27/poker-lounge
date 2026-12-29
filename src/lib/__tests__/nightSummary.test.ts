@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { avatarEmoji, cleanAvatar } from "../../../shared/avatar.ts";
+import { avatarEmoji, avatarImagePath, cleanAvatar, isJpeg } from "../../../shared/avatar.ts";
 import type { HandHistoryRecord, PublicTableState } from "../../../shared/types.ts";
 import { buildNightSummary } from "../nightSummary.ts";
 
@@ -56,5 +56,15 @@ describe("avatars", () => {
     expect(cleanAvatar("https://example.com/x.png")).toBeUndefined();
     expect(cleanAvatar("emoji:<b>")).toBeUndefined();
     expect(avatarEmoji(null)).toBeNull();
+  });
+
+  it("accepts uploaded photos only by their id", () => {
+    const photo = "image:0b0e7c1a-1111-4222-8333-444455556666";
+    expect(cleanAvatar(photo)).toBe(photo);
+    expect(avatarImagePath(photo)).toBe("/api/avatars/0b0e7c1a-1111-4222-8333-444455556666");
+    expect(cleanAvatar("image:../../profile")).toBeUndefined();
+    expect(avatarImagePath("emoji:🦊")).toBeNull();
+    expect(isJpeg(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBe(true);
+    expect(isJpeg(new TextEncoder().encode("<svg>"))).toBe(false);
   });
 });

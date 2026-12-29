@@ -1,4 +1,4 @@
-import { cleanAvatar } from "../shared/avatar.ts";
+import { cleanAvatar, isJpeg, MAX_AVATAR_BYTES } from "../shared/avatar.ts";
 import { PROVISIONED_REPORT_USERNAMES, type AnteType, type TableConfig } from "../shared/types.ts";
 import { DEFAULT_NEXT_HAND_DELAY_SECONDS } from "../shared/pacing.ts";
 import {
@@ -118,6 +118,20 @@ export default {
       return stub.fetch(request);
     }
 
+    // Public: an <img> cannot send the sign-in token. The ids cannot be guessed.
+    const avatarMatch = path.match(/^\/api\/avatars\/([0-9a-f-]{36})$/);
+    if (avatarMatch && request.method === "GET") {
+      const image = await env.LOCAL_STORE.getByName("global").getAvatarImage(avatarMatch[1]);
+      if (!image) return json({ error: "Not found" }, 404);
+      return new Response(image, {
+        headers: {
+          "Content-Type": "image/jpeg",
+          "Cache-Control": "public, max-age=31536000, immutable",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    }
+
     if (!path.startsWith("/api/")) {
       return new Response("Not found", { status: 404 });
     }
@@ -172,6 +186,21 @@ export default {
             isAdmin: user.isAdmin,
           },
         });
+      }
+
+      if (path === "/api/avatars" && request.method === "POST") {
+        if (Number(request.headers.get("Content-Length") ?? 0) > MAX_AVATAR_BYTES) {
+          return json({ error: "This picture is too large" }, 413);
+        }
+        const image = await request.arrayBuffer();
+        if (image.byteLength > MAX_AVATAR_BYTES) {
+          return json({ error: "This picture is too large" }, 413);
+        }
+        if (!isJpeg(new Uint8Array(image))) {
+          return json({ error: "This picture cannot be used. Try another one." }, 400);
+        }
+        const id = await localStore.saveAvatarImage(user.userId, image);
+        return json({ avatar: `image:${id}` }, 201);
       }
 
       if (path === "/api/auth/change-password" && request.method === "POST") {

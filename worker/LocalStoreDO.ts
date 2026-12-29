@@ -86,6 +86,12 @@ export class LocalStoreDO extends DurableObject<Env> {
           avatar_url TEXT,
           updated_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS avatar_images (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          data BLOB NOT NULL,
+          created_at INTEGER NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS login_attempts (
           key TEXT PRIMARY KEY,
           attempts INTEGER NOT NULL,
@@ -502,6 +508,33 @@ export class LocalStoreDO extends DurableObject<Env> {
     return { displayName: cleanName, avatarUrl: nextAvatar };
   }
 
+  /** Keeps a player's last few photos, because older hand replays still show them. */
+  saveAvatarImage(userId: string, data: ArrayBuffer): string {
+    const id = crypto.randomUUID();
+    this.ctx.storage.sql.exec(
+      `INSERT INTO avatar_images (id, user_id, data, created_at) VALUES (?, ?, ?, ?)`,
+      id,
+      userId,
+      data,
+      Date.now()
+    );
+    this.ctx.storage.sql.exec(
+      `DELETE FROM avatar_images WHERE user_id = ? AND id NOT IN (
+         SELECT id FROM avatar_images WHERE user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 5
+       )`,
+      userId,
+      userId
+    );
+    return id;
+  }
+
+  getAvatarImage(id: string): ArrayBuffer | null {
+    const rows = this.ctx.storage.sql
+      .exec<{ data: ArrayBuffer }>(`SELECT data FROM avatar_images WHERE id = ?`, id)
+      .toArray();
+    return rows[0]?.data ?? null;
+  }
+
   getMonthlyUsersReport(
     members: Array<{ userId: string; username: string; displayName: string }>,
     month: string
@@ -586,6 +619,7 @@ export class LocalStoreDO extends DurableObject<Env> {
       DELETE FROM club_members;
       DELETE FROM clubs;
       DELETE FROM user_profile_overrides;
+      DELETE FROM avatar_images;
     `);
 
     return { deletedTableIds: tableIds };

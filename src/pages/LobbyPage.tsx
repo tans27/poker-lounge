@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Spade,
@@ -14,6 +14,7 @@ import {
   ScrollText,
   BarChart3,
   AlertTriangle,
+  Camera,
 } from "lucide-react";
 import {
   PROVISIONED_REPORT_USERNAMES,
@@ -31,6 +32,7 @@ import { InstallPwaButton } from "../components/InstallPwaButton.tsx";
 import { MonthlyReportPanel } from "../components/MonthlyReportPanel.tsx";
 import { LanguageToggleButton } from "../components/LanguageToggleButton.tsx";
 import { AVATAR_EMOJIS, avatarEmoji, cleanAvatar, LETTER_AVATAR } from "../../shared/avatar.ts";
+import { makeAvatarImage, uploadAvatarImage } from "../lib/avatarImage.ts";
 import { usePersistedFlag } from "../lib/usePersistedFlag.ts";
 import { ANTE_TYPES, anteForType } from "../lib/anteTypes.ts";
 import { Button } from "../components/ui/Button.tsx";
@@ -130,6 +132,12 @@ export function LobbyPage() {
 
   // Profile Edit Form
   const [profileAvatar, setProfileAvatar] = useState(LETTER_AVATAR);
+  /** Chosen but not saved yet; wins over `profileAvatar`. */
+  const [profilePhoto, setProfilePhoto] = useState<Blob | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const photoInputRef = useRef<HTMLInputElement>(null);
   const [profileName, setProfileName] = useState(user?.displayName ?? "");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -219,10 +227,62 @@ export function LobbyPage() {
   }, [user]);
 
   useEffect(() => {
+    if (!profilePhoto) return;
+    const url = URL.createObjectURL(profilePhoto);
+    setPhotoPreview(url);
+    return () => {
+      setPhotoPreview(null);
+      URL.revokeObjectURL(url);
+    };
+  }, [profilePhoto]);
+
+  useEffect(() => {
     loadMonthlyReport();
   }, [loadMonthlyReport]);
 
   if (!user) return null;
+
+  const openProfile = () => {
+    setProfileName(user.displayName);
+    setProfileAvatar(cleanAvatar(user.avatarUrl) ?? LETTER_AVATAR);
+    setProfilePhoto(null);
+    setProfileError(null);
+    setCurrentPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
+    setPwError(null);
+    setPwSuccess(null);
+    setResetError(null);
+    setResetSuccess(null);
+    setProfileOpen(true);
+  };
+
+  const handlePickPhoto = async (file: File | undefined) => {
+    if (!file) return;
+    setProfileError(null);
+    try {
+      setProfilePhoto(await makeAvatarImage(file));
+    } catch (err) {
+      setProfileError((err as Error).message);
+    }
+  };
+
+  const handleSaveProfile = async (e: FormEvent) => {
+    e.preventDefault();
+    setProfileError(null);
+    setProfileSaving(true);
+    try {
+      const avatar = profilePhoto
+        ? await uploadAvatarImage(profilePhoto, user.token)
+        : profileAvatar;
+      await updateProfile(profileName, avatar);
+      setProfileOpen(false);
+    } catch (err) {
+      setProfileError(err instanceof Error ? err.message : "Failed to update profile");
+    } finally {
+      setProfileSaving(false);
+    }
+  };
 
   const openCreateTableWithDefaults = () => {
     setTblName(t("{name}'s Table", { name: user.displayName }));
@@ -284,18 +344,7 @@ export function LobbyPage() {
           <InstallPwaButton />
           <button
             type="button"
-            onClick={() => {
-              setProfileName(user.displayName);
-              setProfileAvatar(cleanAvatar(user.avatarUrl) ?? LETTER_AVATAR);
-              setCurrentPassword("");
-              setNewPassword("");
-              setConfirmPassword("");
-              setPwError(null);
-              setPwSuccess(null);
-              setResetError(null);
-              setResetSuccess(null);
-              setProfileOpen(true);
-            }}
+            onClick={openProfile}
             className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-well hover:bg-well-2 text-xs font-medium text-ink cursor-pointer"
           >
             <UserCog className="w-3.5 h-3.5 text-good shrink-0" />
@@ -328,18 +377,7 @@ export function LobbyPage() {
               <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
-                  onClick={() => {
-                    setProfileName(user.displayName);
-                    setProfileAvatar(cleanAvatar(user.avatarUrl) ?? LETTER_AVATAR);
-                    setCurrentPassword("");
-                    setNewPassword("");
-                    setConfirmPassword("");
-                    setPwError(null);
-                    setPwSuccess(null);
-                    setResetError(null);
-                    setResetSuccess(null);
-                    setProfileOpen(true);
-                  }}
+                  onClick={openProfile}
                   className="px-3 py-1.5 rounded-full bg-chip hover:bg-chip-2 text-chip-ink font-bold text-xs cursor-pointer transition"
                 >
                   {t("Change password now")}
@@ -767,14 +805,8 @@ export function LobbyPage() {
 
       {profileOpen && (
         <Dialog title={t("Profile & Security")} onClose={() => setProfileOpen(false)}>
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              await updateProfile(profileName, profileAvatar);
-              setProfileOpen(false);
-            }}
-            className="space-y-4"
-          >
+          <form onSubmit={handleSaveProfile} className="space-y-4">
+            {profileError && <Notice tone="bad">{ts(profileError)}</Notice>}
             <TextField
               label={t("Display Name")}
               required
@@ -784,16 +816,42 @@ export function LobbyPage() {
             />
             <div role="group" aria-label={t("Avatar")}>
               <span className="block text-[13px] leading-4 text-ink-2 mb-1.5">{t("Avatar")}</span>
+              <div className="flex items-center gap-4 mb-3">
+                <Portrait
+                  name={profileName}
+                  avatar={profileAvatar}
+                  preview={photoPreview}
+                  className="w-16 h-16 text-4xl"
+                />
+                <Button variant="quiet" onClick={() => photoInputRef.current?.click()}>
+                  <Camera className="w-4 h-4" />
+                  {t("Upload photo")}
+                </Button>
+                <input
+                  ref={photoInputRef}
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={(e) => {
+                    handlePickPhoto(e.target.files?.[0]);
+                    // The same file can be picked again
+                    e.target.value = "";
+                  }}
+                />
+              </div>
               <div className="grid grid-cols-6 gap-2 justify-items-center">
                 {[LETTER_AVATAR, ...AVATAR_EMOJIS.map((e) => `emoji:${e}`)].map((value) => (
                   <button
                     key={value}
                     type="button"
-                    onClick={() => setProfileAvatar(value)}
+                    onClick={() => {
+                      setProfileAvatar(value);
+                      setProfilePhoto(null);
+                    }}
                     aria-label={avatarEmoji(value) ?? t("First letter")}
-                    aria-pressed={profileAvatar === value}
+                    aria-pressed={!profilePhoto && profileAvatar === value}
                     className={`rounded-full p-[3px] border-2 cursor-pointer ${
-                      profileAvatar === value ? "border-ink" : "border-transparent"
+                      !profilePhoto && profileAvatar === value ? "border-ink" : "border-transparent"
                     }`}
                   >
                     <Portrait name={profileName} avatar={value} className="w-9 h-9 text-xl" />
@@ -801,7 +859,7 @@ export function LobbyPage() {
                 ))}
               </div>
             </div>
-            <Button type="submit" size="lg" className="w-full">
+            <Button type="submit" size="lg" className="w-full" disabled={profileSaving}>
               {t("Save profile")}
             </Button>
           </form>
