@@ -8,7 +8,7 @@ import {
   startHand,
 } from "../../../shared/engine.ts";
 import type { HandHistoryRecord } from "../../../shared/types.ts";
-import { computeEquity, getAllInHands } from "../equity.ts";
+import { computeEquity, getAllInHands, getReplayHands } from "../equity.ts";
 import { buildReplay, canReplay } from "../handReplay.ts";
 
 let seed = 5;
@@ -77,30 +77,28 @@ describe("hand replay", () => {
     expect(buildReplay({ ...record, players: undefined })).toEqual([]);
   });
 
-  it("can show the odds after every deal once only shown hands are left", () => {
-    let allIns = 0;
-    let streets = 0;
-    for (let round = 0; round < 120; round++) {
+  it("shows the odds of every shown hand at every step, from the blinds to the result", () => {
+    let showdowns = 0;
+    for (let round = 0; round < 60; round++) {
       const { record } = playRandomHand(2 + (round % 3));
       const shown = record.players!.filter((p) => p.cards).map((p) => p.seatIndex);
-      for (const { caption, table } of buildReplay(record)) {
-        const live = table.seats.flatMap((s) => (s && s.status !== "folded" ? [s.seatIndex] : []));
-        const odds = getAllInHands(table, true);
-        const isDeal = ["Flop", "Turn", "All-In"].includes(caption);
-        if (isDeal && live.length > 1 && live.every((i) => shown.includes(i))) {
-          expect(odds?.seats).toEqual(live);
-          if (caption === "All-In") allIns++;
-          else {
-            streets++;
-            const sum = computeEquity(odds!.hands, table.board).reduce((a, b) => a + b, 0);
-            expect(sum).toBeCloseTo(1);
-          }
-        }
-        // A stopped all-in also passes the strict rule used at the live table
+      const frames = buildReplay(record);
+      if (shown.length < 2) {
+        expect(frames.every((f) => getReplayHands(f.table) === null)).toBe(true);
+        continue;
+      }
+      showdowns++;
+      for (const { caption, table } of frames) {
+        expect(getReplayHands(table)?.seats).toEqual(shown);
         if (caption === "All-In") expect(getAllInHands(table)).not.toBeNull();
       }
+      // With the full board the best hand has it all, or an equal part of it
+      const { seats, hands } = getReplayHands(frames.at(-1)!.table)!;
+      const odds = computeEquity(hands, record.board);
+      const best = seats.filter((_, i) => odds[i] > 0);
+      expect(odds.filter((o) => o > 0).every((o) => o === 1 / best.length)).toBe(true);
+      expect(best.every((seat) => record.winners.some((w) => w.seatIndex === seat))).toBe(true);
     }
-    expect(allIns).toBeGreaterThan(5);
-    expect(streets).toBeGreaterThan(20);
+    expect(showdowns).toBeGreaterThan(20);
   });
 });

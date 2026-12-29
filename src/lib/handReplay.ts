@@ -176,6 +176,7 @@ export function buildReplay(hand: HandHistoryRecord): ReplayFrame[] {
     const seat = seats[w.seatIndex];
     if (seat) seat.stack += w.amount;
   }
+  for (const s of seats) if (s && s.status !== "folded") s.lastActionLabel = undefined;
   push(hand.summary, { winners: hand.winners });
   return frames;
 }

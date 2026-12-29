@@ -15,7 +15,7 @@ import {
   type SeatAnchor,
   type TableLayout,
 } from "../lib/tableLayout.ts";
-import { computeEquity, formatEquity, getAllInHands } from "../lib/equity.ts";
+import { computeEquity, formatEquity, getAllInHands, getReplayHands } from "../lib/equity.ts";
 import { Portrait } from "./Cover.tsx";
 import { PlayingCard } from "./PlayingCard.tsx";
 import { pacing } from "../../shared/pacing.ts";
@@ -24,8 +24,8 @@ import { useLang } from "../contexts/LanguageContext.tsx";
 const BOARD_SLOT_CLASS = "w-[var(--card-md)] h-[calc(var(--card-md)*1.4)] rounded-lg";
 
 interface PokerTableProps {
-  /** Replays: chances to win after every deal, not only during an all-in. */
-  oddsEveryStreet?: boolean;
+  /** Replays show the chances to win at every step, not only during an all-in. */
+  isReplay?: boolean;
   table: PublicTableState;
   currentUserId: string;
   showBB: boolean;
@@ -163,6 +163,7 @@ function SeatCard({
   reaction,
   equity,
   isFavourite,
+  oddsInline,
   onClickEmpty,
   heroCards,
   dealStepMs,
@@ -189,6 +190,8 @@ function SeatCard({
   /** Chance to win while an all-in is run out. */
   equity: number | null;
   isFavourite: boolean;
+  /** Replays: next to the stack, so the action label below the seat stays visible. */
+  oddsInline: boolean;
   /** Null when the viewer cannot take this seat. */
   onClickEmpty: (() => void) | null;
   heroCards: Card[] | null;
@@ -237,6 +240,13 @@ function SeatCard({
       : seat.status === "all_in"
         ? "All-In"
         : (seat.lastActionLabel?.split(" ")[0] ?? null);
+
+  const stackText = formatChips(seat.stack, bigBlind, showBB);
+  const oddsColor = isFavourite
+    ? "bg-chip text-chip-ink"
+    : isActing
+      ? "bg-[#17181c] text-white"
+      : "bg-white text-[#17181c]";
 
   // Never over the viewer's own cards
   const reactionPlace = !isViewer
@@ -324,11 +334,29 @@ function SeatCard({
           </span>
         </div>
         <div
-          className={`font-mono font-bold text-ink leading-tight whitespace-nowrap ${
-            compact ? "text-sm" : "text-base"
+          className={`flex items-center justify-center gap-1 font-mono font-bold text-ink leading-tight whitespace-nowrap ${
+            !compact
+              ? equity !== null && oddsInline && stackText.length + formatEquity(equity).length > 9
+                ? "text-sm leading-5"
+                : "text-base"
+              : equity === null || !oddsInline
+                ? "text-sm"
+                : stackText.length + formatEquity(equity).length > 9
+                  ? "text-[10px] tracking-tight leading-[17.5px]"
+                  : "text-xs leading-[17.5px]"
           }`}
         >
-          {formatChips(seat.stack, bigBlind, showBB)}
+          {stackText}
+          {equity !== null && oddsInline && (
+            <span
+              title={t("Chance to win")}
+              className={`rounded-full font-extrabold tabular-nums ${oddsColor} ${
+                compact ? "px-[3px] text-[10px] leading-[14px]" : "px-1 text-xs leading-[18px]"
+              }`}
+            >
+              {formatEquity(equity)}
+            </span>
+          )}
         </div>
         {(seat.pendingRebuyChips ?? 0) > 0 && (
           <div
@@ -348,12 +376,10 @@ function SeatCard({
           </div>
         )}
 
-        {equity !== null ? (
+        {equity !== null && !oddsInline ? (
           <span
             title={t("Chance to win")}
-            className={`absolute left-1/2 -translate-x-1/2 -bottom-3 min-w-11 px-2 rounded-full text-[13px] leading-5 font-extrabold tabular-nums whitespace-nowrap ${
-              isFavourite ? "bg-chip text-chip-ink" : "bg-white text-[#17181c]"
-            }`}
+            className={`absolute left-1/2 -translate-x-1/2 -bottom-3 min-w-11 px-2 rounded-full text-[13px] leading-5 font-extrabold tabular-nums whitespace-nowrap ${oddsColor}`}
           >
             {formatEquity(equity)}
           </span>
@@ -420,7 +446,7 @@ export function PokerTable({
   onStartGame,
   onTogglePause,
   myHoleCards = null,
-  oddsEveryStreet = false,
+  isReplay = false,
 }: PokerTableProps) {
   const { t, ts } = useLang();
   const [now, setNow] = useState(() => Date.now());
@@ -512,7 +538,7 @@ export function PokerTable({
     return handName ? [first, ts(handName)] : [first];
   })();
 
-  const allIn = getAllInHands(table, oddsEveryStreet);
+  const allIn = isReplay ? getReplayHands(table) : getAllInHands(table);
   const allInKey = allIn && JSON.stringify([allIn.hands, table.board]);
   const equities = useMemo(
     () => (allIn ? computeEquity(allIn.hands, table.board) : null),
@@ -792,6 +818,7 @@ export function PokerTable({
                   winAmount={winnerPayouts.get(seatIdx) ?? null}
                   winningCards={winningCards}
                   equity={equityAt(seatIdx)}
+                  oddsInline={isReplay}
                   isFavourite={equityAt(seatIdx) === bestEquity}
                   turnProgress={table.actingSeat === seatIdx ? turnProgress : null}
                   usingTimeBank={table.usingTimeBank}

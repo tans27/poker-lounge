@@ -151,22 +151,33 @@ export interface AllInHands {
   hands: Card[][];
 }
 
-/**
- * The hands to compare while an all-in is run out: betting is over and every card is face up.
- * A replay (`everyStreet`) also compares them after each deal, when more betting follows.
- */
-export function getAllInHands(table: PublicTableState, everyStreet = false): AllInHands | null {
-  if (table.actingSeat !== null || table.board.length >= 5 || table.winners.length > 0) return null;
+function faceUpHands(table: PublicTableState) {
   const live = table.seats.filter((s) => s?.status === "active" || s?.status === "all_in");
-  if (live.length < 2) return null;
-  if (!everyStreet && live.filter((s) => s!.status === "active").length > 1) return null;
-  const hands: Card[][] = [];
+  const known: AllInHands = { seats: [], hands: [] };
   for (const seat of live) {
     const cards = seat!.visibleCards?.filter((c) => c !== null) ?? [];
-    if (cards.length !== 2) return null;
-    hands.push(cards);
+    if (cards.length !== 2) continue;
+    known.seats.push(seat!.seatIndex);
+    known.hands.push(cards);
   }
-  return { seats: live.map((s) => s!.seatIndex), hands };
+  return { live, known };
+}
+
+/** The hands to compare while an all-in is run out: betting is over and every card is face up. */
+export function getAllInHands(table: PublicTableState): AllInHands | null {
+  if (table.actingSeat !== null || table.board.length >= 5 || table.winners.length > 0) return null;
+  const { live, known } = faceUpHands(table);
+  if (live.length < 2 || live.filter((s) => s!.status === "active").length > 1) return null;
+  return known.seats.length === live.length ? known : null;
+}
+
+/**
+ * Replays compare the hands at every step, up to the result. Cards of players who fold
+ * later were never shown, so only the hands that reached the showdown take part.
+ */
+export function getReplayHands(table: PublicTableState): AllInHands | null {
+  const { known } = faceUpHands(table);
+  return known.seats.length >= 2 ? known : null;
 }
 
 /** "<1%" and ">99%" instead of a false 0% or 100%. */
