@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "./contexts/AuthContext.tsx";
 import { ThemeProvider } from "./contexts/ThemeContext.tsx";
 import { AuthScreen } from "./components/AuthModal.tsx";
+import { LanguageProvider, useLang } from "./contexts/LanguageContext.tsx";
 
 const LobbyPage = lazy(() =>
   import("./pages/LobbyPage.tsx").then((m) => ({ default: m.LobbyPage }))
@@ -12,9 +13,10 @@ const TablePage = lazy(() =>
 );
 
 function PageLoadingFallback() {
+  const { t } = useLang();
   return (
     <div className="min-h-screen bg-[#0b0f14] flex items-center justify-center text-sm text-slate-400">
-      Loading PokerLounge...
+      {t("Loading PokerLounge...")}
     </div>
   );
 }
@@ -43,12 +45,14 @@ function AppRoutes() {
 
 export function App() {
   return (
-    <ThemeProvider>
-      <BrowserRouter>
-        <AuthProvider>
-          <AppRoutes />
-        </AuthProvider>
-      </BrowserRouter>
-    </ThemeProvider>
+    <LanguageProvider>
+      <ThemeProvider>
+        <BrowserRouter>
+          <AuthProvider>
+            <AppRoutes />
+          </AuthProvider>
+        </BrowserRouter>
+      </ThemeProvider>
+    </LanguageProvider>
   );
 }

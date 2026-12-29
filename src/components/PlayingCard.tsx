@@ -15,13 +15,13 @@ interface PlayingCardProps {
   highlight?: boolean;
 }
 
-// 5:7 ratio everywhere; widths scale with the viewport (clamp + vw).
+// 5:7 ratio everywhere. The table sets --card-xs / --card-md / --card-hero.
 const SIZE_CLASSES: Record<NonNullable<PlayingCardProps["size"]>, string> = {
-  xs: "w-[clamp(28px,7.4vw,36px)] h-[calc(clamp(28px,7.4vw,36px)*1.4)] text-[clamp(11px,3vw,14px)] rounded",
+  xs: "w-[var(--card-xs,32px)] h-[calc(var(--card-xs,32px)*1.4)] text-[length:calc(var(--card-xs,32px)*0.42)] rounded",
   sm: "w-[clamp(34px,9vw,44px)] h-[calc(clamp(34px,9vw,44px)*1.4)] text-[clamp(13px,3.6vw,17px)] rounded-md",
-  md: "w-[clamp(44px,12.5vw,72px)] h-[calc(clamp(44px,12.5vw,72px)*1.4)] text-[clamp(16px,4.6vw,24px)] rounded-lg",
+  md: "w-[var(--card-md,56px)] h-[calc(var(--card-md,56px)*1.4)] text-[length:calc(var(--card-md,56px)*0.36)] rounded-lg",
   lg: "w-14 h-20 sm:w-16 sm:h-[90px] text-base sm:text-lg rounded-lg",
-  hero: "w-[clamp(60px,16vw,84px)] h-[calc(clamp(60px,16vw,84px)*1.4)] text-[clamp(20px,5.8vw,30px)] rounded-lg",
+  hero: "w-[var(--card-hero,72px)] h-[calc(var(--card-hero,72px)*1.4)] text-[length:calc(var(--card-hero,72px)*0.36)] rounded-lg",
 };
 
 const RADIUS_CLASSES: Record<NonNullable<PlayingCardProps["size"]>, string> = {
@@ -100,12 +100,11 @@ export function PlayingCard({
             <span className={isTen ? "tracking-tighter text-[0.86em]" : undefined}>{rankStr}</span>
             {!isCompact && <span className="text-[0.8em] leading-none">{suitStr}</span>}
           </div>
-          <div className="self-center text-[1.3em] leading-none">{suitStr}</div>
-          {!isCompact && (
-            <div className="leading-none flex flex-col items-center w-fit self-end rotate-180">
-              <span className={isTen ? "tracking-tighter text-[0.86em]" : undefined}>{rankStr}</span>
-            </div>
-          )}
+          <div
+            className={`leading-none ${isCompact ? "self-center text-[1.3em]" : "self-end text-[1.7em]"}`}
+          >
+            {suitStr}
+          </div>
         </div>
 
         {/* Back Face */}

@@ -60,7 +60,7 @@ export default {
       const username = (body.username ?? "").trim();
       const password = typeof body.password === "string" ? body.password : "";
       if (!/^[a-zA-Z0-9._-]{2,32}$/.test(username) || password.length === 0) {
-        return json({ error: "Vui lòng nhập tên đăng nhập và mật khẩu" }, 400);
+        return json({ error: "Please enter your username and password" }, 400);
       }
 
       const localStore = env.LOCAL_STORE.getByName("global");
@@ -69,7 +69,7 @@ export default {
       const rate = await localStore.checkLoginRateLimit(rateKey);
       if (!rate.allowed) {
         return json(
-          { error: `Thử sai quá nhiều lần. Vui lòng thử lại sau ${rate.retryAfterSec} giây.` },
+          { error: `Too many attempts. Try again in ${rate.retryAfterSec} seconds.` },
           429
         );
       }
@@ -77,7 +77,7 @@ export default {
       const profile = await verifyUsernamePassword(username, password, env);
       if (!profile) {
         await localStore.recordFailedLogin(rateKey);
-        return json({ error: "Sai tên đăng nhập hoặc mật khẩu" }, 401);
+        return json({ error: "Wrong username or password" }, 401);
       }
 
       await localStore.clearLoginAttempts(rateKey);
@@ -186,15 +186,15 @@ export default {
         const newPassword = typeof body.newPassword === "string" ? body.newPassword : "";
 
         if (!currentPassword) {
-          return json({ error: "Vui lòng nhập mật khẩu hiện tại" }, 400);
+          return json({ error: "Please enter your current password" }, 400);
         }
         if (newPassword.length < 6 || newPassword.length > 72) {
-          return json({ error: "Mật khẩu mới phải từ 6 đến 72 ký tự" }, 400);
+          return json({ error: "New password must have 6 to 72 characters" }, 400);
         }
 
         const ok = await changeUsernamePassword(user.userId, currentPassword, newPassword, env);
         if (!ok) {
-          return json({ error: "Mật khẩu hiện tại không đúng" }, 400);
+          return json({ error: "Current password is incorrect" }, 400);
         }
 
         const refreshedToken = await signUsernameToken(
@@ -215,7 +215,7 @@ export default {
 
       if (path === "/api/admin/reset-password" && request.method === "POST") {
         if (!user.isAdmin) {
-          return json({ error: "Chỉ quản trị viên mới có quyền reset mật khẩu" }, 403);
+          return json({ error: "Only an admin can reset passwords" }, 403);
         }
         const body = (await request.json().catch(() => ({}))) as { targetUsername?: string };
         const targetUsername = (body.targetUsername ?? "").trim().toLowerCase();
@@ -225,11 +225,11 @@ export default {
             targetUsername as (typeof PROVISIONED_REPORT_USERNAMES)[number]
           )
         ) {
-          return json({ error: "Tên tài khoản không hợp lệ" }, 400);
+          return json({ error: "Invalid account name" }, 400);
         }
         const ok = await adminResetUserPassword(targetUsername, "123456", env);
         if (!ok) {
-          return json({ error: "Không thể reset mật khẩu. Kiểm tra lại cấu hình Supabase Service Role." }, 500);
+          return json({ error: "Could not reset the password. Check the Supabase Service Role setup." }, 500);
         }
         return json({ ok: true });
       }

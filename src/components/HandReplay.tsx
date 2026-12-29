@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw, X } from "lucide-rea
 import type { HandHistoryRecord } from "../../shared/types.ts";
 import { buildReplay } from "../lib/handReplay.ts";
 import { PokerTable } from "./PokerTable.tsx";
+import { useLang } from "../contexts/LanguageContext.tsx";
 
 const STEP_MS = 1300;
 const noop = () => {};
@@ -25,6 +26,7 @@ export function HandReplay({
   isViewerTurn,
   onClose,
 }: HandReplayProps) {
+  const { t, ts } = useLang();
   const frames = useMemo(() => buildReplay(hand), [hand]);
   const last = frames.length - 1;
   const [index, setIndex] = useState(0);
@@ -61,7 +63,7 @@ export function HandReplay({
       ref={dialogRef}
       role="dialog"
       aria-modal="true"
-      aria-label={`Replay of hand ${hand.handNumber}`}
+      aria-label={t("Replay: hand #{n}", { n: hand.handNumber })}
       tabIndex={-1}
       onKeyDown={(e) => {
         if (e.key === "Escape") onClose();
@@ -74,9 +76,9 @@ export function HandReplay({
     >
       <div className="shrink-0 flex items-center justify-between gap-2 px-3 py-2">
         <h2 className="text-sm sm:text-base font-bold text-white">
-          Replay: hand #{hand.handNumber}
+          {t("Replay: hand #{n}", { n: hand.handNumber })}
         </h2>
-        <button type="button" onClick={onClose} aria-label="Close replay" className={control}>
+        <button type="button" onClick={onClose} aria-label={t("Close replay")} className={control}>
           <X className="w-5 h-5" />
         </button>
       </div>
@@ -87,7 +89,7 @@ export function HandReplay({
           onClick={onClose}
           className="shrink-0 mx-3 mb-2 min-h-[44px] rounded-xl bg-amber-400 text-slate-950 text-sm font-bold cursor-pointer"
         >
-          It's your turn. Back to the table
+          {t("It's your turn. Back to the table")}
         </button>
       )}
 
@@ -110,14 +112,14 @@ export function HandReplay({
           aria-live="polite"
           className="h-10 flex items-center justify-center text-center text-sm font-semibold text-slate-200 line-clamp-2"
         >
-          {frame.caption}
+          {ts(frame.caption)}
         </p>
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => goTo(index - 1)}
             disabled={index === 0}
-            aria-label="Previous step"
+            aria-label={t("Previous step")}
             className={control}
           >
             <ChevronLeft className="w-5 h-5" />
@@ -125,7 +127,7 @@ export function HandReplay({
           <button
             type="button"
             onClick={togglePlay}
-            aria-label={atEnd ? "Play again" : playing ? "Pause" : "Play"}
+            aria-label={atEnd ? t("Play again") : playing ? t("Pause") : t("Play")}
             className={control}
           >
             {atEnd ? (
@@ -140,14 +142,14 @@ export function HandReplay({
             type="button"
             onClick={() => goTo(index + 1)}
             disabled={atEnd}
-            aria-label="Next step"
+            aria-label={t("Next step")}
             className={control}
           >
             <ChevronRight className="w-5 h-5" />
           </button>
           <input
             type="range"
-            aria-label="Step"
+            aria-label={t("Step")}
             min={0}
             max={last}
             value={index}

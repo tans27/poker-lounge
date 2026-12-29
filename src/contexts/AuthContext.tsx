@@ -227,7 +227,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signInWithUsername = async (username: string, password: string) => {
     const clean = username.trim();
     if (!clean || !password) {
-      throw new Error("Vui lòng nhập tên đăng nhập và mật khẩu");
+      throw new Error("Please enter your username and password");
     }
     const res = await fetch("/api/auth/username-login", {
       method: "POST",
@@ -248,7 +248,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       };
     };
     if (!res.ok || !data.token || !data.user) {
-      throw new Error(data.error || "Đăng nhập thất bại");
+      throw new Error(data.error || "Sign in failed");
     }
     const nextUser: AppUser = {
       userId: data.user.userId,
@@ -266,7 +266,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const changePassword = async (currentPassword: string, newPassword: string) => {
-    if (!user) throw new Error("Chưa đăng nhập");
+    if (!user) throw new Error("Not signed in");
     const res = await fetch("/api/auth/change-password", {
       method: "POST",
       headers: {
@@ -281,7 +281,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       token?: string;
     };
     if (!res.ok || !data.ok) {
-      throw new Error(data.error || "Đổi mật khẩu thất bại");
+      throw new Error(data.error || "Password change failed");
     }
     const nextUser: AppUser = {
       ...user,

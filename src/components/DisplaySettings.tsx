@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
-import { Coins, Layers, Moon, Settings, Sun, Volume2, VolumeX } from "lucide-react";
+import { Coins, Languages, Layers, Moon, Settings, Sun, Volume2, VolumeX } from "lucide-react";
 import { useTheme } from "../contexts/ThemeContext.tsx";
 import { usePopover } from "../lib/usePopover.ts";
+import { useLang } from "../contexts/LanguageContext.tsx";
 
 const ICON = "w-4 h-4";
 
@@ -57,30 +58,36 @@ export interface DisplaySettingsProps {
 /** Personal display options, shared by the desktop menu and the mobile bubble. */
 export function DisplaySettings(props: DisplaySettingsProps) {
   const { theme, toggleTheme } = useTheme();
+  const { t, lang, toggleLang } = useLang();
   return (
     <>
       <MenuItem
         icon={<Coins className={ICON} />}
-        label="Show in BB"
+        label={t("Show in BB")}
         pressed={props.showBB}
         onClick={props.onToggleBB}
       />
       <MenuItem
         icon={<Layers className={ICON} />}
-        label="4-Color"
+        label={t("4-Color")}
         pressed={props.fourColorDeck}
         onClick={props.onToggleFourColor}
       />
       <MenuItem
         icon={props.muted ? <VolumeX className={ICON} /> : <Volume2 className={ICON} />}
-        label="Sound"
+        label={t("Sound")}
         pressed={!props.muted}
         onClick={props.onToggleMute}
       />
       <MenuItem
         icon={theme === "light" ? <Moon className={ICON} /> : <Sun className={ICON} />}
-        label={theme === "light" ? "Dark Mode" : "Light Mode"}
+        label={theme === "light" ? t("Dark Mode") : t("Light Mode")}
         onClick={toggleTheme}
+      />
+      <MenuItem
+        icon={<Languages className={ICON} />}
+        label={lang === "en" ? "Tiếng Việt" : "English"}
+        onClick={toggleLang}
       />
     </>
   );
@@ -88,6 +95,7 @@ export function DisplaySettings(props: DisplaySettingsProps) {
 
 /** Desktop header button. */
 export function SettingsMenu(props: DisplaySettingsProps) {
+  const { t } = useLang();
   const { open, setOpen, rootRef } = usePopover<HTMLDivElement>();
   return (
     <div ref={rootRef} className="relative">
@@ -95,8 +103,8 @@ export function SettingsMenu(props: DisplaySettingsProps) {
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        aria-label="Display settings"
-        title="Display settings"
+        aria-label={t("Display settings")}
+        title={t("Display settings")}
         className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
       >
         <Settings className="w-4 h-4" />

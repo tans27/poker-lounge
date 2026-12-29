@@ -16,6 +16,7 @@ import {
 import { usePopover } from "../lib/usePopover.ts";
 import { DisplaySettings, MenuItem, type DisplaySettingsProps } from "./DisplaySettings.tsx";
 import type { DrawerTab } from "./TableDrawer.tsx";
+import { useLang } from "../contexts/LanguageContext.tsx";
 
 interface BubbleMenuProps extends DisplaySettingsProps {
   unreadChat: number;
@@ -40,6 +41,7 @@ const ICON = "w-4 h-4";
 
 /** Mobile / tablet menu: one floating button holding every table control. */
 export function BubbleMenu(props: BubbleMenuProps) {
+  const { t } = useLang();
   const { open, setOpen, rootRef } = usePopover<HTMLDivElement>();
   const attention = props.unreadChat + (props.isHost ? props.hostPendingCount : 0);
   const canPlay = !props.isInactive && props.seated;
@@ -59,24 +61,24 @@ export function BubbleMenu(props: BubbleMenuProps) {
         >
           <MenuItem
             icon={<MessageSquare className={ICON} />}
-            label="Chat"
+            label={t("Chat")}
             badge={props.unreadChat}
             onClick={run(() => props.onOpenTab("chat"))}
           />
           <MenuItem
             icon={<ScrollText className={ICON} />}
-            label="Log"
+            label={t("Log")}
             onClick={run(() => props.onOpenTab("log"))}
           />
           <MenuItem
             icon={<Receipt className={ICON} />}
-            label="Ledger"
+            label={t("Ledger")}
             onClick={run(() => props.onOpenTab("ledger"))}
           />
           {props.isHost && (
             <MenuItem
               icon={<Shield className={ICON} />}
-              label="Host"
+              label={t("Host")}
               badge={props.hostPendingCount}
               onClick={run(() => props.onOpenTab("host"))}
             />
@@ -84,14 +86,14 @@ export function BubbleMenu(props: BubbleMenuProps) {
           {!props.isInactive && props.isHost && props.gameStarted && (
             <MenuItem
               icon={props.paused ? <Play className={ICON} /> : <Pause className={ICON} />}
-              label={props.paused ? "Resume" : "Pause"}
+              label={props.paused ? t("Resume") : t("Pause")}
               onClick={run(props.onTogglePause)}
             />
           )}
           {props.canRebuy && (
             <MenuItem
               icon={<PlusCircle className={ICON} />}
-              label="Rebuy"
+              label={t("Rebuy")}
               onClick={run(props.onRebuy)}
             />
           )}
@@ -99,12 +101,12 @@ export function BubbleMenu(props: BubbleMenuProps) {
             <>
               <MenuItem
                 icon={<DoorOpen className={ICON} />}
-                label={props.sittingOut ? "I'm Back" : "Sit Out"}
+                label={props.sittingOut ? t("I'm Back") : t("Sit Out")}
                 onClick={run(props.onToggleSitOut)}
               />
               <MenuItem
                 icon={<UserMinus className={ICON} />}
-                label="Stand Up"
+                label={t("Stand Up")}
                 danger
                 onClick={run(props.onStandUp)}
               />
@@ -117,7 +119,7 @@ export function BubbleMenu(props: BubbleMenuProps) {
           <div className="col-span-2">
             <MenuItem
               icon={props.copiedLink ? <Check className={ICON} /> : <Copy className={ICON} />}
-              label={props.copiedLink ? "Link copied" : "Copy invite link"}
+              label={props.copiedLink ? t("Link copied") : t("Copy invite link")}
               onClick={props.onCopyInvite}
             />
           </div>
@@ -129,7 +131,7 @@ export function BubbleMenu(props: BubbleMenuProps) {
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-controls="table-bubble-menu"
-        aria-label={open ? "Close table menu" : "Open table menu"}
+        aria-label={open ? t("Close table menu") : t("Open table menu")}
         className="relative w-[52px] h-[52px] rounded-full bg-slate-800 border border-slate-600 text-slate-100 shadow-xl flex items-center justify-center cursor-pointer active:scale-95 transition"
       >
         {open ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}

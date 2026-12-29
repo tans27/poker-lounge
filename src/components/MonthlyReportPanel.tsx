@@ -13,8 +13,10 @@ import {
   Trophy,
   Users,
 } from "lucide-react";
+import type { TextKey } from "../lib/i18n.ts";
 import type { MonthlyUserReportRow } from "../../shared/types.ts";
 import { computeMinimalTransfers } from "../../shared/settlement.ts";
+import { useLang } from "../contexts/LanguageContext.tsx";
 
 interface MonthlyReportPanelProps {
   rows: MonthlyUserReportRow[];
@@ -27,10 +29,10 @@ interface MonthlyReportPanelProps {
 
 type ReportSortKey = "pnl" | "hands" | "tables" | "buyIn";
 
-const SORT_OPTIONS: Array<{ key: ReportSortKey; label: string }> = [
+const SORT_OPTIONS: Array<{ key: ReportSortKey; label: TextKey | "PnL" | "Buy-In" }> = [
   { key: "pnl", label: "PnL" },
-  { key: "hands", label: "Số hand" },
-  { key: "tables", label: "Số bàn" },
+  { key: "hands", label: "Hands" },
+  { key: "tables", label: "Tables played" },
   { key: "buyIn", label: "Buy-In" },
 ];
 
@@ -80,6 +82,7 @@ export function MonthlyReportPanel({
   onMonthChange,
   currentUserId,
 }: MonthlyReportPanelProps) {
+  const { t } = useLang();
   const [sortBy, setSortBy] = useState<ReportSortKey>("pnl");
   const [onlyActive, setOnlyActive] = useState(false);
   const [copiedSettle, setCopiedSettle] = useState(false);
@@ -162,11 +165,11 @@ export function MonthlyReportPanel({
 
   const handleCopySettlement = async () => {
     if (transfers.length === 0) return;
-    const periodLabel = month === "all" ? "Toàn thời gian" : `Tháng ${month}`;
+    const periodLabel = month === "all" ? t("All time") : t("Month {month}", { month });
     const lines = [
-      `Chốt sổ PokerLounge (${periodLabel}):`,
+      t("PokerLounge settlement ({period}):", { period: periodLabel }),
       ...transfers.map(
-        (t) => `- ${t.fromDisplayName} -> ${t.toDisplayName}: ${t.amount.toLocaleString()}`
+        (tr) => `- ${tr.fromDisplayName} -> ${tr.toDisplayName}: ${tr.amount.toLocaleString()}`
       ),
     ];
     try {
@@ -189,10 +192,13 @@ export function MonthlyReportPanel({
             </div>
             <div>
               <h2 className="text-sm sm:text-base font-bold text-white">
-                Báo cáo hiệu suất tháng
+                {t("Monthly performance report")}
               </h2>
               <p className="text-xs text-slate-400 mt-0.5">
-                {activePlayers.length} / {rows.length || 13} thành viên đã thi đấu
+                {t("{n} of {total} members have played", {
+                  n: activePlayers.length,
+                  total: rows.length || 13,
+                })}
               </p>
             </div>
           </div>
@@ -209,7 +215,7 @@ export function MonthlyReportPanel({
                     : "bg-[#0b0f14] border-slate-800 text-slate-300 hover:border-slate-700"
                 }`}
               >
-                Tháng này
+                {t("This month")}
               </button>
             )}
             {lastMonth && (
@@ -222,7 +228,7 @@ export function MonthlyReportPanel({
                     : "bg-[#0b0f14] border-slate-800 text-slate-300 hover:border-slate-700"
                 }`}
               >
-                Tháng trước
+                {t("Last month")}
               </button>
             )}
             <button
@@ -234,7 +240,7 @@ export function MonthlyReportPanel({
                   : "bg-[#0b0f14] border-slate-800 text-slate-300 hover:border-slate-700"
               }`}
             >
-              Toàn thời gian
+              {t("All time")}
             </button>
 
             <div className="flex items-center gap-1.5 rounded-xl bg-[#0b0f14] border border-slate-800 px-2.5 py-1">
@@ -242,13 +248,13 @@ export function MonthlyReportPanel({
               <select
                 value={month}
                 onChange={(e) => onMonthChange(e.target.value)}
-                aria-label="Chọn tháng báo cáo"
+                aria-label={t("Choose report month")}
                 className="bg-transparent text-base sm:text-xs font-medium text-white focus:outline-none cursor-pointer"
               >
-                <option value="all">Toàn thời gian</option>
+                <option value="all">{t("All time")}</option>
                 {recentMonths.map((m) => (
                   <option key={m} value={m}>
-                    Tháng {m}
+                    {t("Month {month}", { month: m })}
                   </option>
                 ))}
               </select>
@@ -259,7 +265,7 @@ export function MonthlyReportPanel({
         {/* Sort Controls & Active-only Toggle */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-800/80">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] text-slate-400 mr-1">Sắp xếp:</span>
+            <span className="text-[11px] text-slate-400 mr-1">{t("Sort by:")}</span>
             {SORT_OPTIONS.map((opt) => (
               <button
                 key={opt.key}
@@ -271,7 +277,7 @@ export function MonthlyReportPanel({
                     : "bg-transparent border-slate-800 text-slate-400 hover:text-slate-200"
                 }`}
               >
-                {opt.label}
+                {opt.label === "PnL" || opt.label === "Buy-In" ? opt.label : t(opt.label)}
               </button>
             ))}
           </div>
@@ -285,7 +291,7 @@ export function MonthlyReportPanel({
                 : "bg-[#0b0f14] border-slate-800 text-slate-300 hover:border-slate-700"
             }`}
           >
-            Chỉ người đã chơi
+            {t("Only people who played")}
           </button>
         </div>
       </div>
@@ -294,7 +300,7 @@ export function MonthlyReportPanel({
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="rounded-2xl border border-slate-800 bg-[#121821] p-3.5 sm:p-4 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs text-slate-400">Lượt join bàn</span>
+            <span className="text-xs text-slate-400">{t("Table joins")}</span>
             <span className="w-7 h-7 rounded-lg bg-sky-500/15 border border-sky-500/30 flex items-center justify-center shrink-0">
               <Users className="w-3.5 h-3.5 text-sky-400" />
             </span>
@@ -303,13 +309,16 @@ export function MonthlyReportPanel({
             {totals.tablesJoined.toLocaleString()}
           </p>
           <p className="text-[11px] text-slate-500">
-            {activePlayers.length}/{rows.length || 13} thành viên hoạt động
+            {t("{n}/{total} active members", {
+              n: activePlayers.length,
+              total: rows.length || 13,
+            })}
           </p>
         </div>
 
         <div className="rounded-2xl border border-slate-800 bg-[#121821] p-3.5 sm:p-4 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs text-slate-400">Tổng số hand</span>
+            <span className="text-xs text-slate-400">{t("Total hands")}</span>
             <span className="w-7 h-7 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
               <Flame className="w-3.5 h-3.5 text-emerald-400" />
             </span>
@@ -318,13 +327,13 @@ export function MonthlyReportPanel({
             {totals.handsPlayed.toLocaleString()}
           </p>
           <p className="text-[11px] text-slate-500">
-            TB {totals.avgHands.toLocaleString()} hand / người chơi
+            {t("Avg {n} hands / player", { n: totals.avgHands.toLocaleString() })}
           </p>
         </div>
 
         <div className="rounded-2xl border border-slate-800 bg-[#121821] p-3.5 sm:p-4 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs text-slate-400">Tổng Buy-In</span>
+            <span className="text-xs text-slate-400">{t("Total Buy-In")}</span>
             <span className="w-7 h-7 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0">
               <Coins className="w-3.5 h-3.5 text-amber-400" />
             </span>
@@ -332,23 +341,26 @@ export function MonthlyReportPanel({
           <p className="text-lg sm:text-2xl font-bold font-mono text-white">
             {totals.totalBuyIn.toLocaleString()}
           </p>
-          <p className="text-[11px] text-slate-500">Tổng chip đã nạp</p>
+          <p className="text-[11px] text-slate-500">{t("Total chips bought")}</p>
         </div>
 
         <div className="rounded-2xl border border-slate-800 bg-[#121821] p-3.5 sm:p-4 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs text-slate-400">Dẫn đầu bảng</span>
+            <span className="text-xs text-slate-400">{t("Leader")}</span>
             <span className="w-7 h-7 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0">
               <Trophy className="w-3.5 h-3.5 text-amber-400" />
             </span>
           </div>
           <p className="text-base sm:text-xl font-bold font-mono text-amber-300 truncate">
-            {topLeader ? topLeader.username : "Chưa có dữ liệu"}
+            {topLeader ? topLeader.username : t("No data yet")}
           </p>
           <p className="text-[11px] text-slate-500 font-mono truncate">
             {topLeader
-              ? `${formatSignedChips(topLeader.pnl)} • ${topLeader.handsPlayed} hand`
-              : "Chưa có ván đấu nào"}
+              ? t("{pnl} • {n} hands", {
+                  pnl: formatSignedChips(topLeader.pnl),
+                  n: topLeader.handsPlayed,
+                })
+              : t("No games yet")}
           </p>
         </div>
       </div>
@@ -395,7 +407,7 @@ export function MonthlyReportPanel({
                       </span>
                       {isSelf && (
                         <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-[10px] font-semibold text-emerald-300">
-                          Bạn
+                          {t("You")}
                         </span>
                       )}
                     </div>
@@ -405,7 +417,10 @@ export function MonthlyReportPanel({
                       </p>
                     )}
                     <p className="text-[11px] text-slate-500 mt-0.5">
-                      {player.tablesJoined} bàn • {player.handsPlayed} hand
+                      {t("{tables} tables • {hands} hands", {
+                        tables: player.tablesJoined,
+                        hands: player.handsPlayed,
+                      })}
                     </p>
                   </div>
                 </div>
@@ -444,8 +459,8 @@ export function MonthlyReportPanel({
         <div className="rounded-2xl border border-dashed border-slate-800 bg-[#121821] p-8 text-center space-y-3">
           <p className="text-sm font-medium text-slate-300">
             {onlyActive
-              ? "Chưa có thành viên nào thi đấu trong khoảng thời gian này."
-              : "Chưa có dữ liệu báo cáo."}
+              ? t("Nobody has played in this period.")
+              : t("No report data yet.")}
           </p>
           {onlyActive && (
             <button
@@ -453,7 +468,7 @@ export function MonthlyReportPanel({
               onClick={() => setOnlyActive(false)}
               className="inline-flex items-center px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white cursor-pointer"
             >
-              Hiển thị toàn bộ {rows.length || 13} thành viên
+              {t("Show all {n} members", { n: rows.length || 13 })}
             </button>
           )}
         </div>
@@ -496,12 +511,12 @@ export function MonthlyReportPanel({
                           </span>
                           {isSelf && (
                             <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-[10px] font-semibold text-emerald-300">
-                              Bạn
+                              {t("You")}
                             </span>
                           )}
                           {!active && (
                             <span className="px-1.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[10px] text-slate-400">
-                              Chưa chơi
+                              {t("Not played")}
                             </span>
                           )}
                         </div>
@@ -535,13 +550,13 @@ export function MonthlyReportPanel({
                   {/* Compact Stat Strip */}
                   <div className="grid grid-cols-3 gap-2 text-[11px] bg-[#0b0f14] rounded-xl p-2 border border-slate-800/80">
                     <div>
-                      <span className="text-slate-500 block">Bàn</span>
+                      <span className="text-slate-500 block">{t("Tables")}</span>
                       <span className="font-mono font-semibold text-slate-200">
                         {r.tablesJoined}
                       </span>
                     </div>
                     <div>
-                      <span className="text-slate-500 block">Hand</span>
+                      <span className="text-slate-500 block">{t("Hands")}</span>
                       <span className="font-mono font-semibold text-slate-200">
                         {r.handsPlayed}
                       </span>
@@ -564,13 +579,13 @@ export function MonthlyReportPanel({
               <table className="w-full text-xs">
                 <thead>
                   <tr className="text-left text-slate-400 border-b border-slate-800 bg-[#0b0f14]/60">
-                    <th className="px-4 py-3 w-16">Hạng</th>
-                    <th className="px-3 py-3">Thành viên</th>
-                    <th className="px-3 py-3 text-right">Số bàn</th>
-                    <th className="px-3 py-3 text-right">Số hand</th>
-                    <th className="px-3 py-3 text-right">Tổng Buy-In</th>
-                    <th className="px-3 py-3 w-40">Biểu đồ PnL</th>
-                    <th className="px-4 py-3 text-right">PnL (Net)</th>
+                    <th className="px-4 py-3 w-16">{t("Rank")}</th>
+                    <th className="px-3 py-3">{t("Member")}</th>
+                    <th className="px-3 py-3 text-right">{t("Tables played")}</th>
+                    <th className="px-3 py-3 text-right">{t("Hands")}</th>
+                    <th className="px-3 py-3 text-right">{t("Total Buy-In")}</th>
+                    <th className="px-3 py-3 w-40">{t("PnL chart")}</th>
+                    <th className="px-4 py-3 text-right">{t("PnL (Net)")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -611,12 +626,12 @@ export function MonthlyReportPanel({
                                 </span>
                                 {isSelf && (
                                   <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-[10px] font-semibold text-emerald-300">
-                                    Bạn
+                                    {t("You")}
                                   </span>
                                 )}
                                 {!active && (
                                   <span className="px-1.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[10px] text-slate-400">
-                                    Chưa chơi
+                                    {t("Not played")}
                                   </span>
                                 )}
                               </div>
@@ -663,7 +678,7 @@ export function MonthlyReportPanel({
                 <tfoot>
                   <tr className="bg-[#0b0f14]/60 border-t border-slate-800 font-semibold text-slate-300">
                     <td className="px-4 py-3" colSpan={2}>
-                      Tổng cộng ({sortedRows.length} thành viên)
+                      {t("Total ({n} members)", { n: sortedRows.length })}
                     </td>
                     <td className="px-3 py-3 text-right font-mono text-white">
                       {displayedTotals.tablesJoined.toLocaleString()}
@@ -700,10 +715,12 @@ export function MonthlyReportPanel({
               </div>
               <div>
                 <h3 className="text-sm font-bold text-white">
-                  Chốt sổ {month === "all" ? "toàn thời gian" : `tháng ${month}`} — Gợi ý chuyển khoản
+                  {t("Settlement for {period}: suggested transfers", {
+                    period: month === "all" ? t("all time") : t("month {month}", { month }),
+                  })}
                 </h3>
                 <p className="text-[11px] text-slate-400">
-                  Tối giản {transfers.length} giao dịch để tất toán cân bằng sổ
+                  {t("Only {n} transfers needed to settle everything", { n: transfers.length })}
                 </p>
               </div>
             </div>
@@ -716,12 +733,12 @@ export function MonthlyReportPanel({
               {copiedSettle ? (
                 <>
                   <Check className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Đã sao chép</span>
+                  <span>{t("Copied")}</span>
                 </>
               ) : (
                 <>
                   <Copy className="w-3.5 h-3.5" />
-                  <span>Sao chép</span>
+                  <span>{t("Copy")}</span>
                 </>
               )}
             </button>

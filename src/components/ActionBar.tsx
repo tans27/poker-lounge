@@ -15,6 +15,7 @@ import {
   resolvePreAction,
   type PreAction,
 } from "../lib/preAction.ts";
+import { useLang } from "../contexts/LanguageContext.tsx";
 
 interface ActionBarProps {
   table: PublicTableState;
@@ -30,7 +31,7 @@ interface ActionBarProps {
 }
 
 const BUTTON =
-  "flex-1 min-w-0 h-14 px-2 rounded-xl text-sm sm:text-base font-bold leading-tight cursor-pointer active:scale-[0.98] transition-transform";
+  "flex-1 min-w-0 h-14 short:w-full short:h-auto short:min-h-10 short:max-h-14 px-2 rounded-xl text-sm sm:text-base font-bold leading-tight cursor-pointer active:scale-[0.98] transition-transform";
 const TONES = {
   fold: "bg-rose-600 hover:bg-rose-500 text-white",
   call: "bg-sky-600 hover:bg-sky-500 text-white",
@@ -62,26 +63,40 @@ function BarButton({
   );
 }
 
-/** Same two rows in every state, so the table above never changes size. */
+/**
+ * Same two rows in every state, so the table above never changes size.
+ * On a phone held sideways it is a column beside the table instead.
+ */
 function Bar({
   info,
   active = false,
+  wide = false,
   children,
 }: {
   info: ReactNode;
   active?: boolean;
+  /** Also use the menu bubble's column. */
+  wide?: boolean;
   children?: ReactNode;
 }) {
   return (
     <div
-      className={`w-full max-w-2xl mx-auto h-[120px] rounded-2xl border bg-[#121821] p-2 flex flex-col gap-2 ${
+      className={`h-[120px] short:h-full rounded-2xl border bg-[#121821] p-2 flex flex-col gap-2 ${
+        wide
+          ? "relative z-10 -mr-[60px] lg:mx-auto lg:w-full lg:max-w-2xl short:mr-0"
+          : "w-full max-w-2xl mx-auto"
+      } ${
         active ? "border-emerald-500" : "border-slate-800"
       }`}
     >
-      <div className="flex-1 min-h-0 flex items-center justify-center gap-2 text-xs sm:text-sm text-slate-300 text-center">
+      <div className="flex-1 min-h-0 short:min-h-fit flex short:flex-wrap items-center justify-center gap-2 short:gap-y-0 text-[13px] sm:text-sm text-slate-300 text-center">
         {info}
       </div>
-      {children && <div className="flex gap-2">{children}</div>}
+      {children && (
+        <div className="flex gap-2 short:flex-[4] short:min-h-0 short:flex-col short:justify-end">
+          {children}
+        </div>
+      )}
     </div>
   );
 }
@@ -99,6 +114,7 @@ function RaiseControls({
   onCancel: () => void;
   onSubmit: (amount: number) => void;
 }) {
+  const { t } = useLang();
   const { minBetOrRaiseTo: min, maxBetOrRaiseTo: max } = legal;
   const bb = table.config.bigBlind;
   const step = Math.max(1, table.config.smallBlind);
@@ -114,18 +130,20 @@ function RaiseControls({
 
   const potAfterCall = legal.potSize + legal.callAmount;
   const presets = [
-    { label: "Min", value: min },
+    { label: t("Min"), value: min },
     { label: "½ Pot", value: clamp(table.currentBet + potAfterCall / 2) },
     { label: "¾ Pot", value: clamp(table.currentBet + potAfterCall * 0.75) },
     { label: "Pot", value: clamp(table.currentBet + potAfterCall) },
     { label: "All-In", value: max },
   ];
 
+  // Covers the menu bubble while sizing: a longer slider is easier to drag
   return (
     <Bar
       active
+      wide
       info={
-        <div className="w-full grid grid-cols-5 gap-1.5">
+        <div className="w-full grid grid-cols-5 short:grid-cols-3 gap-1.5">
           {presets.map((p) => (
             <button
               key={p.label}
@@ -141,34 +159,36 @@ function RaiseControls({
         </div>
       }
     >
-      <button
-        type="button"
-        onClick={onCancel}
-        aria-label="Back"
-        className={`shrink-0 w-11 h-14 rounded-xl flex items-center justify-center cursor-pointer ${TONES.neutral}`}
-      >
-        <ArrowLeft className="w-5 h-5" />
-      </button>
-      <input
-        type="range"
-        aria-label="Bet size"
-        min={min}
-        max={max}
-        step={1}
-        value={amount}
-        onChange={(e) => {
-          const raw = Number(e.target.value);
-          // Snap to round amounts, but always allow the exact minimum and all-in
-          const snapped = raw >= max || raw <= min ? raw : Math.round(raw / step) * step;
-          setText(String(clamp(snapped)));
-        }}
-        className="poker-slider flex-1 min-w-[48px] self-center cursor-pointer"
-      />
+      <div className="contents short:flex short:items-center short:gap-2">
+        <button
+          type="button"
+          onClick={onCancel}
+          aria-label={t("Back")}
+          className={`shrink-0 w-11 h-14 short:h-11 rounded-xl flex items-center justify-center cursor-pointer ${TONES.neutral}`}
+        >
+          <ArrowLeft className="w-5 h-5" />
+        </button>
+        <input
+          type="range"
+          aria-label={t("Bet size")}
+          min={min}
+          max={max}
+          step={1}
+          value={amount}
+          onChange={(e) => {
+            const raw = Number(e.target.value);
+            // Snap to round amounts, but always allow the exact minimum and all-in
+            const snapped = raw >= max || raw <= min ? raw : Math.round(raw / step) * step;
+            setText(String(clamp(snapped)));
+          }}
+          className="poker-slider flex-1 min-w-[48px] self-center cursor-pointer"
+        />
+      </div>
       <input
         ref={inputRef}
         type="number"
         inputMode="numeric"
-        aria-label="Bet amount"
+        aria-label={t("Bet amount")}
         value={text}
         onChange={(e) => setText(e.target.value)}
         onBlur={() => setText(String(amount))}
@@ -176,14 +196,14 @@ function RaiseControls({
           if (e.key === "Enter") onSubmit(amount);
           if (e.key === "Escape") onCancel();
         }}
-        className="shrink-0 w-[68px] sm:w-24 h-14 rounded-xl bg-[#0b0f14] border border-slate-700 text-center font-mono font-bold text-base text-white focus:outline-none focus:border-emerald-500"
+        className="shrink-0 w-[68px] sm:w-24 h-14 short:w-full short:h-10 rounded-xl bg-[#0b0f14] border border-slate-700 text-center font-mono font-bold text-base text-white focus:outline-none focus:border-emerald-500"
       />
       <button
         type="button"
         onClick={() => onSubmit(amount)}
-        className={`shrink-0 w-[92px] sm:w-40 h-14 px-1 rounded-xl text-sm sm:text-base font-bold leading-tight cursor-pointer ${TONES.raise}`}
+        className={`shrink-0 w-[92px] sm:w-40 h-14 short:w-full short:h-12 px-1 rounded-xl text-sm sm:text-base font-bold leading-tight cursor-pointer ${TONES.raise}`}
       >
-        {amount >= max ? "All-In" : legal.canBet ? "Bet" : "Raise to"}
+        {amount >= max ? "All-In" : legal.canBet ? "Bet" : t("Raise to")}
         <span className="block font-mono">{formatChips(amount, bb, showBB)}</span>
       </button>
     </Bar>
@@ -201,6 +221,7 @@ export function ActionBar({
   myHoleCards = null,
   onShowCards,
 }: ActionBarProps) {
+  const { t } = useLang();
   const viewerSeat = table.seats.find((s) => s?.userId === currentUserId);
   const legal = table.legalActions;
   const chips = (amount: number) => formatChips(amount, table.config.bigBlind, showBB);
@@ -270,8 +291,11 @@ export function ActionBar({
       <Bar
         info={
           request
-            ? `Seat ${request.seatIndex + 1} requested with ${request.amount.toLocaleString()} chips. Waiting for the host to approve.`
-            : "You are watching. Tap an empty seat to join."
+            ? t("Seat {seat} requested with {amount} chips. Waiting for the host to approve.", {
+                seat: request.seatIndex + 1,
+                amount: request.amount.toLocaleString(),
+              })
+            : t("You are watching. Tap an empty seat to join.")
         }
       />
     );
@@ -296,10 +320,10 @@ export function ActionBar({
         active
         info={
           <>
-            <span className="font-bold text-emerald-300">Your turn</span>
-            {legal.canCall && <span>{chips(legal.callAmount)} to call</span>}
-            <span className="hidden md:inline text-slate-500">
-              Keys: F fold, C check/call, R raise
+            <span className="font-bold text-emerald-300">{t("Your turn")}</span>
+            {legal.canCall && <span>{t("{amount} to call", { amount: chips(legal.callAmount) })}</span>}
+            <span className="hidden pointer-fine:md:inline text-slate-500">
+              {t("Keys: F fold, C check/call, R raise")}
             </span>
           </>
         }
@@ -348,13 +372,13 @@ export function ActionBar({
     !table.winners[0].handName;
   if (wonByFold) {
     const options: Array<{ id: ShowOption; label: string }> = [
-      { id: "muck", label: "Hide" },
-      { id: "show_left", label: "Left" },
-      { id: "show_right", label: "Right" },
-      { id: "show_both", label: "Both" },
+      { id: "muck", label: t("Hide") },
+      { id: "show_left", label: t("Left") },
+      { id: "show_right", label: t("Right") },
+      { id: "show_both", label: t("Both") },
     ];
     return (
-      <Bar info="Everyone folded. Show your cards?">
+      <Bar info={t("Everyone folded. Show your cards?")}>
         {options.map((opt) => (
           <BarButton
             key={opt.id}
@@ -373,15 +397,15 @@ export function ActionBar({
     const hidden = [0, 1].filter((i) => !viewerSeat.visibleCards?.[i]);
     if (hidden.length > 0) {
       return (
-        <Bar info="You folded. Show your cards?">
+        <Bar info={t("You folded. Show your cards?")}>
           {hidden.map((i) => (
             <BarButton key={i} tone="neutral" onClick={() => onShowCards([i])}>
-              Show {formatCard(myHoleCards[i])}
+              {t("Show {card}", { card: formatCard(myHoleCards[i]) })}
             </BarButton>
           ))}
           {hidden.length === 2 && (
             <BarButton tone="neutral" onClick={() => onShowCards([0, 1])}>
-              Both
+              {t("Both")}
             </BarButton>
           )}
         </Bar>
@@ -393,14 +417,14 @@ export function ActionBar({
   const actingName =
     table.actingSeat !== null ? table.seats[table.actingSeat]?.displayName : undefined;
   const status = table.paused
-    ? "Game paused"
+    ? t("Game paused")
     : viewerSeat.sittingOut
-      ? "You are sitting out"
+      ? t("You are sitting out")
       : actingName
-        ? `Waiting for ${actingName}`
+        ? t("Waiting for {name}", { name: actingName })
         : handRunning
-          ? "Hand in progress"
-          : "Waiting for the next hand";
+          ? t("Hand in progress")
+          : t("Waiting for the next hand");
 
   if (!handRunning || viewerSeat.status !== "active") return <Bar info={status} />;
 
@@ -412,7 +436,7 @@ export function ActionBar({
         : { type, toCall, handNumber: table.handNumber, street: table.street }
     );
   return (
-    <Bar info={`${status}. Choose ahead:`}>
+    <Bar info={t("{status}. Choose ahead:", { status })}>
       <BarButton
         tone={preAction?.type === "fold" ? "selected" : "neutral"}
         pressed={preAction?.type === "fold"}
