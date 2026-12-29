@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import {
   MessageSquare,
-  ScrollText,
+  History,
   Receipt,
   Shield,
   Send,
@@ -31,7 +31,11 @@ import {
 } from "../../shared/pacing.ts";
 import { ConfirmButton } from "./ConfirmButton.tsx";
 import { formatChips, formatNetChips } from "../lib/format.ts";
-import { canReplay } from "../lib/handReplay.ts";
+import { ANTE_TYPES, anteForType } from "../lib/anteTypes.ts";
+import { Button, buttonClass } from "./ui/Button.tsx";
+import { CONTROL, Segmented, Switch, TextField } from "./ui/Field.tsx";
+import { HandRow } from "./HandRow.tsx";
+import { REACTIONS } from "./QuickReactions.tsx";
 import { useLang } from "../contexts/LanguageContext.tsx";
 
 export type DrawerTab = "chat" | "log" | "ledger" | "host";
@@ -46,6 +50,7 @@ interface TableDrawerProps {
   onChangeTab: (tab: DrawerTab) => void;
   onSendChat: (text: string) => void;
   onSendReaction: (emoji: string) => void;
+  onOpenSummary: () => void;
   onApproveRequest: (requestId: string) => void;
   onApproveAllRequests: () => void;
   onRejectRequest: (requestId: string) => void;
@@ -61,8 +66,6 @@ interface TableDrawerProps {
 
 const SPEED_LABELS = { relaxed: "Relaxed", normal: "Normal", fast: "Fast" } as const;
 
-const EMOJI_CHOICES = ["🔥", "😂", "👏", "💀", "🤑", "🤔", "😭", "♠️"];
-
 export function TableDrawer({
   table,
   currentUserId,
@@ -73,6 +76,7 @@ export function TableDrawer({
   onChangeTab,
   onSendChat,
   onSendReaction,
+  onOpenSummary,
   onApproveRequest,
   onApproveAllRequests,
   onRejectRequest,
@@ -89,7 +93,7 @@ export function TableDrawer({
   const isHost = table.hostId === currentUserId;
   const bb = table.config.bigBlind;
   const [chatText, setChatText] = useState("");
-  const [logSubTab, setLogSubTab] = useState<"live" | "hands">("live");
+  const [logSubTab, setLogSubTab] = useState<"live" | "hands">("hands");
   const [editingSeat, setEditingSeat] = useState<number | null>(null);
   const [editStackVal, setEditStackVal] = useState("");
 
@@ -182,7 +186,7 @@ export function TableDrawer({
 
   const tabs: Array<{ id: DrawerTab; label: string; icon: typeof MessageSquare; badge?: number }> = [
     { id: "chat", label: t("Chat"), icon: MessageSquare },
-    { id: "log", label: t("Log"), icon: ScrollText },
+    { id: "log", label: t("Replay"), icon: History },
     { id: "ledger", label: t("Ledger"), icon: Receipt },
     ...(isHost
       ? [
@@ -232,7 +236,7 @@ export function TableDrawer({
           <div className="flex flex-col h-full">
             {/* Quick Emoji Reactions */}
             <div className="flex gap-1.5 pb-2.5 mb-2.5 border-b border-line">
-              {EMOJI_CHOICES.map((emoji) => (
+              {REACTIONS.map((emoji) => (
                 <button
                   key={emoji}
                   type="button"
@@ -266,18 +270,19 @@ export function TableDrawer({
             >
               <input
                 type="text"
+                aria-label={t("Type a message...")}
                 value={chatText}
                 onChange={(e) => setChatText(e.target.value)}
                 placeholder={t("Type a message...")}
                 maxLength={300}
-                className="flex-1 rounded-xl bg-well border border-line px-3 py-2 text-base sm:text-xs text-ink focus:outline-none focus:border-ink"
+                className={`${CONTROL} h-11! rounded-full! flex-1`}
               />
               <button
                 type="submit"
                 aria-label={t("Send message")}
-                className="min-w-[42px] px-3 rounded-full bg-key hover:bg-key-2 text-on-key cursor-pointer flex items-center justify-center"
+                className="shrink-0 w-11 h-11 rounded-full bg-key hover:bg-key-2 text-on-key cursor-pointer flex items-center justify-center"
               >
-                <Send className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                <Send className="w-4 h-4" />
               </button>
             </form>
           </div>
@@ -286,25 +291,20 @@ export function TableDrawer({
         {activeTab === "log" && (
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex rounded-lg bg-well p-0.5 border border-line">
-                <button
-                  type="button"
-                  onClick={() => setLogSubTab("live")}
-                  className={`px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer ${
-                    logSubTab === "live" ? "bg-well text-ink" : "text-ink-2"
-                  }`}
-                >
-                  {t("Live Log")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLogSubTab("hands")}
-                  className={`px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer ${
-                    logSubTab === "hands" ? "bg-well text-ink" : "text-ink-2"
-                  }`}
-                >
-                  {t("Hands ({n})", { n: handHistories.length })}
-                </button>
+              <div className="flex gap-1">
+                {(["hands", "live"] as const).map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setLogSubTab(id)}
+                    aria-pressed={logSubTab === id}
+                    className={`px-3 min-h-9 rounded-full text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                      logSubTab === id ? "bg-key text-on-key" : "bg-well text-ink-2"
+                    }`}
+                  >
+                    {id === "hands" ? t("Hands ({n})", { n: handHistories.length }) : t("Text log")}
+                  </button>
+                ))}
               </div>
               {handHistories.length > 0 && (
                 <button
@@ -344,37 +344,7 @@ export function TableDrawer({
                   </p>
                 ) : (
                   handHistories.map((h) => (
-                    <details
-                      key={h.handNumber}
-                      className="rounded-xl border border-line bg-well p-2.5 text-xs"
-                    >
-                      <summary className="cursor-pointer font-semibold text-ink flex items-center justify-between">
-                        <span>
-                          Hand #{h.handNumber} • Pot {formatChips(h.potTotal, bb, showBB)}
-                        </span>
-                        <span className="text-[11px] font-mono text-good">
-                          {h.board.map(formatCard).join(" ")}
-                        </span>
-                      </summary>
-                      <div className="mt-2 pt-2 border-t border-line space-y-1 text-[11px] text-ink-2">
-                        {canReplay(h) && (
-                          <button
-                            type="button"
-                            onClick={() => onReplayHand(h)}
-                            className="w-full min-h-[40px] mb-1 flex items-center justify-center gap-1.5 rounded-full bg-key hover:bg-key-2 text-on-key text-xs font-semibold cursor-pointer"
-                          >
-                            <Play className="w-3.5 h-3.5" /> {t("Replay hand")}
-                          </button>
-                        )}
-                        {h.actions.map((a, idx) => (
-                          <div key={idx} className="font-mono">
-                            [{a.street}] {a.displayName}: {a.action}
-                            {a.amount > 0 ? ` ${formatChips(a.amount, bb, showBB)}` : ""}
-                          </div>
-                        ))}
-                        <div className="pt-1 text-warn font-medium">{ts(h.summary)}</div>
-                      </div>
-                    </details>
+                    <HandRow key={h.handNumber} hand={h} bb={bb} showBB={showBB} onReplay={onReplayHand} />
                   ))
                 )}
               </div>
@@ -384,6 +354,13 @@ export function TableDrawer({
 
         {activeTab === "ledger" && (
           <div className="space-y-4">
+            <button
+              type="button"
+              onClick={onOpenSummary}
+              className="w-full min-h-11 rounded-full bg-key hover:bg-key-2 text-on-key text-sm font-semibold cursor-pointer"
+            >
+              {t("Night summary")}
+            </button>
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
@@ -580,27 +557,23 @@ export function TableDrawer({
                         <input
                           type="number"
                           inputMode="numeric"
+                          aria-label={t("Edit Stack")}
                           value={editStackVal}
                           onChange={(e) => setEditStackVal(e.target.value)}
-                          className="flex-1 rounded-lg bg-well border border-line px-2 py-1 text-base sm:text-xs text-ink"
+                          className={`${CONTROL} h-10! sm:h-9! flex-1`}
                         />
-                        <button
-                          type="button"
+                        <Button
+                          size="sm"
                           onClick={() => {
                             onEditStack(seat.seatIndex, Number(editStackVal));
                             setEditingSeat(null);
                           }}
-                          className="min-h-[34px] px-3 py-1 rounded-full bg-key text-xs text-on-key cursor-pointer"
                         >
                           {t("Save")}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setEditingSeat(null)}
-                          className="min-h-[34px] px-2.5 py-1 rounded-full bg-well text-xs text-ink-2 cursor-pointer"
-                        >
+                        </Button>
+                        <Button size="sm" variant="quiet" onClick={() => setEditingSeat(null)}>
                           {t("Cancel")}
-                        </button>
+                        </Button>
                       </div>
                     ) : (
                       <div className="flex flex-wrap gap-1.5">
@@ -610,7 +583,7 @@ export function TableDrawer({
                             setEditingSeat(seat.seatIndex);
                             setEditStackVal(String(seat.stack));
                           }}
-                          className="min-h-[34px] px-2.5 py-1 rounded-full bg-well hover:bg-well-2 text-[11px] text-ink cursor-pointer"
+                          className={`${buttonClass("quiet", "sm")} px-2.5!`}
                         >
                           {t("Edit Stack")}
                         </button>
@@ -618,19 +591,19 @@ export function TableDrawer({
                           <>
                             <ConfirmButton
                               onConfirm={() => onStandUpSeat(seat.seatIndex)}
-                              className="min-h-[34px] flex items-center gap-1 px-2.5 py-1 rounded-full bg-well hover:bg-well-2 text-[11px] text-ink cursor-pointer"
+                              className={`${buttonClass("quiet", "sm")} px-2.5!`}
                             >
                               <ArrowUpFromLine className="w-3 h-3" /> {t("Stand")}
                             </ConfirmButton>
                             <ConfirmButton
                               onConfirm={() => onTransferHost(seat.userId)}
-                              className="min-h-[34px] flex items-center gap-1 px-2.5 py-1 rounded-full bg-well hover:bg-well-2 text-[11px] text-warn cursor-pointer"
+                              className={`${buttonClass("quiet", "sm")} px-2.5!`}
                             >
                               <Crown className="w-3 h-3" /> {t("Make host")}
                             </ConfirmButton>
                             <ConfirmButton
                               onConfirm={() => onKickSeat(seat.seatIndex)}
-                              className="min-h-[34px] flex items-center gap-1 px-2.5 py-1 rounded-full bg-bad/15 hover:bg-bad/15 text-[11px] text-bad cursor-pointer"
+                              className={`${buttonClass("danger", "sm")} px-2.5!`}
                             >
                               <UserX className="w-3 h-3" /> {t("Kick")}
                             </ConfirmButton>
@@ -645,7 +618,7 @@ export function TableDrawer({
             {/* Edit Stakes & Rules (SB / BB / Ante) */}
             <form
               onSubmit={handleSettingsSubmit}
-              className="rounded-xl border border-line bg-well p-3 space-y-2.5"
+              className="pt-4 border-t border-line space-y-4"
             >
               <div className="flex items-center justify-between">
                 <h4 className="text-xs font-semibold uppercase tracking-wider text-ink-2">
@@ -657,130 +630,38 @@ export function TableDrawer({
               </div>
 
               <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="block text-[10px] text-ink-2 mb-1">SB</label>
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    value={sbInput}
-                    onChange={(e) => setSbInput(e.target.value)}
-                    className="w-full rounded-lg bg-well border border-line px-2 py-1.5 text-base sm:text-xs text-ink"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] text-ink-2 mb-1">BB</label>
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    value={bbInput}
-                    onChange={(e) => setBbInput(e.target.value)}
-                    className="w-full rounded-lg bg-well border border-line px-2 py-1.5 text-base sm:text-xs text-ink"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] text-ink-2 mb-1">Ante</label>
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    value={anteInput}
-                    onChange={(e) => setAnteInput(e.target.value)}
-                    className="w-full rounded-lg bg-well border border-line px-2 py-1.5 text-base sm:text-xs text-ink"
-                  />
-                </div>
+                <TextField label="SB" type="number" min={1} value={sbInput} onChange={setSbInput} />
+                <TextField label="BB" type="number" min={1} value={bbInput} onChange={setBbInput} />
+                <TextField label="Ante" type="number" min={0} value={anteInput} onChange={setAnteInput} />
               </div>
 
-              <div>
-                <label className="block text-[10px] text-ink-2 mb-1">{t("Ante Type")}</label>
-                <select
-                  value={Number(anteInput) > 0 && anteType === "none" ? "classic" : anteType}
-                  onChange={(e) => setAnteType(e.target.value as AnteType)}
-                  className="w-full rounded-lg bg-well border border-line px-2 py-2 text-base sm:text-xs text-ink"
-                >
-                  <option value="none">{t("No Ante")}</option>
-                  <option value="classic">{t("Classic Ante (each player)")}</option>
-                  <option value="bb_ante">{t("Big Blind Ante")}</option>
-                </select>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="table-game-speed"
-                  className="block text-[10px] text-ink-2 mb-1"
-                >
-                  {t("Game Speed (whole table, from next hand)")}
-                </label>
-                <select
-                  id="table-game-speed"
-                  value={gameSpeed}
-                  onChange={(e) => setGameSpeed(normalizeGameSpeed(e.target.value))}
-                  className="w-full rounded-lg bg-well border border-line px-2 py-2 text-base sm:text-xs text-ink"
-                >
-                  {GAME_SPEEDS.map((s) => (
-                    <option key={s} value={s}>
-                      {t(SPEED_LABELS[s])}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <Segmented
+                label={t("Who posts the ante")}
+                value={Number(anteInput) > 0 ? (anteType === "none" ? "classic" : anteType) : "none"}
+                options={ANTE_TYPES.map((o) => ({ value: o.value, label: t(o.label) }))}
+                onChange={(type) => {
+              setAnteType(type);
+              setAnteInput(anteForType(type, anteInput, bbInput));
+            }}
+              />
+              <Segmented
+                label={t("Game Speed (from next hand)")}
+                value={gameSpeed}
+                options={GAME_SPEEDS.map((s) => ({ value: s, label: t(SPEED_LABELS[s]) }))}
+                onChange={setGameSpeed}
+              />
 
               <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="block text-[10px] text-ink-2 mb-1">{t("Turn (s)")}</label>
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={10}
-                    max={120}
-                    value={timerInput}
-                    onChange={(e) => setTimerInput(e.target.value)}
-                    className="w-full rounded-lg bg-well border border-line px-2 py-1.5 text-base sm:text-xs text-ink"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] text-ink-2 mb-1">{t("Bank (s)")}</label>
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    max={300}
-                    value={bankInput}
-                    onChange={(e) => setBankInput(e.target.value)}
-                    className="w-full rounded-lg bg-well border border-line px-2 py-1.5 text-base sm:text-xs text-ink"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] text-ink-2 mb-1">{t("Next Hand (s)")}</label>
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={3}
-                    max={15}
-                    value={nextDelayInput}
-                    onChange={(e) => setNextDelayInput(e.target.value)}
-                    className="w-full rounded-lg bg-well border border-line px-2 py-1.5 text-base sm:text-xs text-ink"
-                  />
-                </div>
+                <TextField label={t("Turn (s)")} type="number" min={10} max={120} value={timerInput} onChange={setTimerInput} />
+                <TextField label={t("Bank (s)")} type="number" min={0} max={300} value={bankInput} onChange={setBankInput} />
+                <TextField label={t("Next Hand (s)")} type="number" min={3} max={15} value={nextDelayInput} onChange={setNextDelayInput} />
               </div>
 
-              <label className="flex items-center gap-2 text-xs text-ink-2 cursor-pointer py-1">
-                <input
-                  type="checkbox"
-                  checked={rabbitEnabled}
-                  onChange={(e) => setRabbitEnabled(e.target.checked)}
-                  className="accent-key w-4 h-4"
-                />
-                {t("Allow Rabbit Hunting")}
-              </label>
+              <Switch label={t("Allow Rabbit Hunting")} checked={rabbitEnabled} onChange={setRabbitEnabled} />
 
-              <button
-                type="submit"
-                className="w-full min-h-[42px] py-2 rounded-full bg-key hover:bg-key-2 text-on-key text-xs font-semibold cursor-pointer"
-              >
+              <Button type="submit" size="lg" className="w-full">
                 {t("Update Table Settings")}
-              </button>
+              </Button>
             </form>
           </div>
         )}

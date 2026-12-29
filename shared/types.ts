@@ -136,6 +136,7 @@ export interface HandHistoryPlayer {
   seatIndex: number;
   userId: string;
   displayName: string;
+  avatarUrl?: string | null;
   startStack: number;
   /** Only cards everyone saw at showdown. */
   cards?: Card[];

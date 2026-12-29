@@ -16,6 +16,8 @@ import type { TextKey } from "../lib/i18n.ts";
 import type { MonthlyUserReportRow } from "../../shared/types.ts";
 import { computeMinimalTransfers } from "../../shared/settlement.ts";
 import { useLang } from "../contexts/LanguageContext.tsx";
+import { Segmented, Switch } from "./ui/Field.tsx";
+import { Select } from "./ui/Select.tsx";
 import { Portrait } from "./Cover.tsx";
 
 interface MonthlyReportPanelProps {
@@ -195,95 +197,38 @@ export function MonthlyReportPanel({
           </div>
 
           {/* Quick period pills + Month Select */}
-          <div className="flex flex-wrap items-center gap-2">
-            {thisMonth && (
-              <button
-                type="button"
-                onClick={() => onMonthChange(thisMonth)}
-                className={`px-2.5 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer ${
-                  month === thisMonth
-                    ? "bg-key border-key text-on-key"
-                    : "bg-well border-line text-ink-2"
-                }`}
-              >
-                {t("This month")}
-              </button>
-            )}
-            {lastMonth && (
-              <button
-                type="button"
-                onClick={() => onMonthChange(lastMonth)}
-                className={`px-2.5 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer ${
-                  month === lastMonth
-                    ? "bg-key border-key text-on-key"
-                    : "bg-well border-line text-ink-2"
-                }`}
-              >
-                {t("Last month")}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => onMonthChange("all")}
-              className={`px-2.5 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer ${
-                month === "all"
-                  ? "bg-key border-key text-on-key"
-                  : "bg-well border-line text-ink-2"
-              }`}
-            >
-              {t("All time")}
-            </button>
-
-            <div className="flex items-center gap-1.5 rounded-xl bg-well border border-line px-2.5 py-1">
-              <Calendar className="w-3.5 h-3.5 text-good shrink-0" />
-              <select
-                value={month}
-                onChange={(e) => onMonthChange(e.target.value)}
-                aria-label={t("Choose report month")}
-                className="bg-transparent text-base sm:text-xs font-medium text-ink focus:outline-none cursor-pointer"
-              >
-                <option value="all">{t("All time")}</option>
-                {recentMonths.map((m) => (
-                  <option key={m} value={m}>
-                    {t("Month {month}", { month: m })}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
+          <Select
+              label={t("Choose report month")}
+              value={month}
+              icon={<Calendar className="shrink-0 w-4 h-4 text-ink-2" />}
+              options={[
+                { value: "all", label: t("All time") },
+                ...recentMonths.map((m) => ({
+                  value: m,
+                  label:
+                    m === thisMonth
+                      ? t("This month")
+                      : m === lastMonth
+                        ? t("Last month")
+                        : t("Month {month}", { month: m }),
+                })),
+              ]}
+              onChange={onMonthChange}
+              className="w-full sm:w-56"
+            />
         </div>
 
-        {/* Sort Controls & Active-only Toggle */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-line">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] text-ink-2 mr-1">{t("Sort by:")}</span>
-            {SORT_OPTIONS.map((opt) => (
-              <button
-                key={opt.key}
-                type="button"
-                onClick={() => setSortBy(opt.key)}
-                className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition cursor-pointer ${
-                  sortBy === opt.key
-                    ? "bg-key border-key text-on-key"
-                    : "bg-transparent border-line text-ink-2 hover:text-ink"
-                }`}
-              >
-                {opt.label === "PnL" || opt.label === "Buy-In" ? opt.label : t(opt.label)}
-              </button>
-            ))}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setOnlyActive((v) => !v)}
-            className={`px-3 py-1 rounded-full text-xs font-semibold border transition cursor-pointer ${
-              onlyActive
-                ? "bg-key border-key text-on-key"
-                : "bg-well border-line text-ink-2"
-            }`}
-          >
-            {t("Only people who played")}
-          </button>
+        <div className="grid sm:grid-cols-[1fr_auto] items-end gap-x-5 gap-y-2 pt-3 border-t border-line">
+          <Segmented
+            label={t("Sort by")}
+            value={sortBy}
+            options={SORT_OPTIONS.map((o) => ({
+              value: o.key,
+              label: o.label === "PnL" || o.label === "Buy-In" ? o.label : t(o.label),
+            }))}
+            onChange={setSortBy}
+          />
+          <Switch label={t("Only people who played")} checked={onlyActive} onChange={setOnlyActive} />
         </div>
       </div>
 
@@ -700,7 +645,7 @@ export function MonthlyReportPanel({
               </div>
               <div>
                 <h3 className="text-lg font-normal leading-tight text-ink">
-                  {t("Settlement for {period}: suggested transfers", {
+                  {t("Settlement: {period}", {
                     period: month === "all" ? t("all time") : t("month {month}", { month }),
                   })}
                 </h3>

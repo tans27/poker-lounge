@@ -287,6 +287,13 @@ export class PokerTableDO extends DurableObject<Env> {
     };
     server.serializeAttachment(attachment);
 
+    // A new avatar shows as soon as its owner is back at the table
+    const ownSeat = this.state.seats.find((s) => s?.userId === user.userId);
+    if (ownSeat && ownSeat.avatarUrl !== user.avatarUrl) {
+      ownSeat.avatarUrl = user.avatarUrl;
+      this.saveEngineState();
+    }
+
     this.refreshConnectedStatus();
     if (!this.archived) {
       this.emptySince = null;

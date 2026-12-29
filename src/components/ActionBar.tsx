@@ -36,7 +36,7 @@ interface ActionBarProps {
 }
 
 const BUTTON =
-  "flex-1 min-w-0 h-14 short:w-full short:h-auto short:min-h-10 short:max-h-14 px-2 rounded-full text-sm sm:text-base font-bold leading-tight cursor-pointer active:scale-[0.98] transition-transform";
+  "min-w-0 h-14 short:w-full short:h-auto short:min-h-10 short:max-h-14 px-1.5 rounded-full text-[15px] sm:text-base font-bold whitespace-nowrap cursor-pointer active:scale-[0.98] transition-transform";
 const TONES = {
   fold: "bg-well hover:bg-well-2 text-bad",
   call: "bg-key hover:bg-key-2 text-on-key",
@@ -50,21 +50,33 @@ function BarButton({
   onClick,
   children,
   pressed,
+  wide = false,
 }: {
   tone: keyof typeof TONES;
   onClick: () => void;
   children: ReactNode;
   pressed?: boolean;
+  /** Room for an amount next to the word. */
+  wide?: boolean;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={pressed}
-      className={`${BUTTON} ${TONES[tone]}`}
+      className={`${BUTTON} ${wide ? "flex-[1.7] short:flex-1" : "flex-1"} ${TONES[tone]}`}
     >
       {children}
     </button>
+  );
+}
+
+/** An empty ring that gets ticked: chosen now, played on your turn. */
+function PreActionMark({ on }: { on: boolean }) {
+  return (
+    <span className="inline-flex align-[-3px] mr-1.5 w-4 h-4 rounded-full border-2 border-current items-center justify-center">
+      {on && <span className="w-1.5 h-1.5 rounded-full bg-current" />}
+    </span>
   );
 }
 
@@ -114,7 +126,7 @@ function Bar({
       }`}
     >
       <div className="flex-1 min-h-0 short:min-h-fit flex short:flex-wrap items-center justify-center gap-2 short:gap-y-0 text-[13px] sm:text-sm text-ink-2 text-center">
-        {info}
+        {typeof info === "string" ? <span className="min-w-0 truncate">{info}</span> : info}
       </div>
       {children && (
         <div className="flex gap-2 short:flex-[4] short:min-h-0 short:flex-col short:justify-end">
@@ -176,11 +188,6 @@ function RaiseControls({
                 }`}
               >
                 {p.id === "min" ? t("Min") : p.label}
-                {p.id === "all_in" && (
-                  <span className="block font-mono text-[10px] leading-3">
-                    {formatChips(max, bb, showBB)}
-                  </span>
-                )}
               </button>
             ))}
           </div>
@@ -248,10 +255,10 @@ function RaiseControls({
           <button
             type="button"
             onClick={() => onSubmit(amount)}
-            className={`order-4 flex-[1.6] sm:flex-none short:flex-auto short:basis-full sm:w-40 h-14 short:h-12 px-1 rounded-full text-sm sm:text-base font-bold leading-tight cursor-pointer ${TONES.raise}`}
+            className={`order-4 flex-[1.6] sm:flex-none short:flex-auto short:basis-full sm:w-40 h-14 short:h-12 px-1 rounded-full text-[15px] sm:text-base font-bold whitespace-nowrap cursor-pointer ${TONES.raise}`}
           >
-            {amount >= max ? "All-In" : legal.canBet ? "Bet" : t("Raise to")}
-            <span className="block font-mono">{formatChips(amount, bb, showBB)}</span>
+            {amount >= max ? "All-In" : legal.canBet ? "Bet" : t("Raise to")}{" "}
+            {formatChips(amount, bb, showBB)}
           </button>
         </div>
       </Bar>
@@ -342,11 +349,8 @@ export function ActionBar({
       <Bar
         info={
           request
-            ? t("Seat {seat} requested with {amount} chips. Waiting for the host to approve.", {
-                seat: request.seatIndex + 1,
-                amount: request.amount.toLocaleString(),
-              })
-            : t("You are watching. Tap an empty seat to join.")
+            ? t("Seat {seat}: waiting for the host", { seat: request.seatIndex + 1 })
+            : t("Tap an empty seat to join")
         }
       />
     );
@@ -371,10 +375,8 @@ export function ActionBar({
         active
         info={
           <>
-            <span className="font-display text-xl leading-none text-ink [@media(orientation:landscape)_and_(max-height:310px)]:text-base">{t("Your turn")}</span>
+            <span className="font-display text-xl leading-none whitespace-nowrap text-ink [@media(orientation:landscape)_and_(max-height:310px)]:text-base">{t("Your turn")}</span>
             <TurnSeconds deadline={table.turnDeadline} />
-            {/* No room for a second line on very short screens; the Call button shows it too */}
-            {legal.canCall && <span className="[@media(orientation:landscape)_and_(max-height:310px)]:hidden">{t("{amount} to call", { amount: chips(legal.callAmount) })}</span>}
             <span className="hidden pointer-fine:md:inline text-ink-3">
               {t("Keys: F fold, C check/call, R raise")}
             </span>
@@ -392,23 +394,13 @@ export function ActionBar({
           </BarButton>
         )}
         {legal.canCall && (
-          <BarButton tone="call" onClick={() => onAction("call")}>
-            {callIsAllIn ? "Call All-In" : "Call"}
-            <span className="block font-mono">{chips(legal.callAmount)}</span>
+          <BarButton tone="call" wide onClick={() => onAction("call")}>
+            {callIsAllIn ? "Call All-In" : "Call"} {chips(legal.callAmount)}
           </BarButton>
         )}
         {canSize && (
           <BarButton tone="raise" onClick={pressRaise}>
-            {onlyAllIn ? (
-              <>
-                All-In
-                <span className="block font-mono">{chips(legal.maxBetOrRaiseTo)}</span>
-              </>
-            ) : legal.canBet ? (
-              "Bet"
-            ) : (
-              "Raise"
-            )}
+            {onlyAllIn ? "All-In" : legal.canBet ? "Bet" : "Raise"}
           </BarButton>
         )}
       </Bar>
@@ -423,7 +415,7 @@ export function ActionBar({
     handRunning && (viewerSeat.status === "active" || viewerSeat.status === "all_in");
   if (!inHand && viewerSeat.stack === 0) {
     if (table.pendingRequests.some((r) => r.userId === currentUserId && r.type === "rebuy")) {
-      return <Bar info={t("Rebuy requested. Waiting for the host to approve.")} />;
+      return <Bar info={t("Rebuy: waiting for the host")} />;
     }
     if (onRebuy) {
       return (
@@ -459,7 +451,7 @@ export function ActionBar({
       { id: "show_both", label: t("Both") },
     ];
     return (
-      <Bar info={t("Everyone folded. Show your cards?")}>
+      <Bar info={t("Show your cards?")}>
         {options.map((opt) => (
           <BarButton
             key={opt.id}
@@ -478,7 +470,7 @@ export function ActionBar({
     const hidden = [0, 1].filter((i) => !viewerSeat.visibleCards?.[i]);
     if (hidden.length > 0) {
       return (
-        <Bar info={t("You folded. Show your cards?")}>
+        <Bar info={t("Show your cards?")}>
           {hidden.map((i) => (
             <BarButton key={i} tone="neutral" onClick={() => onShowCards([i])}>
               {t("Show {card}", { card: formatCard(myHoleCards[i]) })}
@@ -504,7 +496,9 @@ export function ActionBar({
         ? t("Waiting for {name}", { name: actingName })
         : handRunning
           ? t("Hand in progress")
-          : t("Waiting for the next hand");
+          : table.gameStarted && !(table.street === "showdown" && !handOver)
+            ? t("Waiting for the next hand")
+            : "";
 
   if (!handRunning || viewerSeat.status !== "active") return <Bar info={status} />;
 
@@ -516,12 +510,13 @@ export function ActionBar({
         : { type, toCall, handNumber: table.handNumber, street: table.street }
     );
   return (
-    <Bar info={t("{status}. Choose ahead:", { status })}>
+    <Bar info={status}>
       <BarButton
         tone={preAction?.type === "fold" ? "selected" : "neutral"}
         pressed={preAction?.type === "fold"}
         onClick={() => choose("fold")}
       >
+        <PreActionMark on={preAction?.type === "fold"} />
         {toCall > 0 ? "Fold" : "Check / Fold"}
       </BarButton>
       <BarButton
@@ -529,6 +524,7 @@ export function ActionBar({
         pressed={preAction?.type === "call"}
         onClick={() => choose("call")}
       >
+        <PreActionMark on={preAction?.type === "call"} />
         {toCall > 0 ? `Call ${chips(toCall)}` : "Check"}
       </BarButton>
     </Bar>

@@ -45,7 +45,7 @@ export function buildReplay(hand: HandHistoryRecord): ReplayFrame[] {
       seatIndex: p.seatIndex,
       userId: p.userId,
       displayName: p.displayName,
-      avatarUrl: null,
+      avatarUrl: p.avatarUrl ?? null,
       stack: p.startStack,
       betThisStreet: 0,
       totalCommittedThisHand: 0,
@@ -162,6 +162,13 @@ export function buildReplay(hand: HandHistoryRecord): ReplayFrame[] {
     push(`${a.displayName}: ${seat.lastActionLabel}`);
   }
 
+  // Everyone is all-in: stop once with the cards face up, before the rest of the board
+  const live = seats.filter((s) => s?.status === "active" || s?.status === "all_in");
+  if (live.length > 1 && live.some((s) => s?.status === "all_in") && boardCount < hand.board.length) {
+    actingSeat = null;
+    for (const s of seats) if (s) s.betThisStreet = 0;
+    push("All-In");
+  }
   dealUpTo(null);
   actingSeat = null;
   street = "showdown";

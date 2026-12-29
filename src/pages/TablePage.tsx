@@ -28,6 +28,12 @@ import { formatStakesLabel } from "../lib/format.ts";
 import { soundManager } from "../lib/sounds.ts";
 import { useShowdownReveal, type ShowdownRevealSession } from "../lib/useShowdownReveal.ts";
 import { useSnapshotQueue } from "../lib/useSnapshotQueue.ts";
+import { BuyInField } from "../components/BuyInField.tsx";
+import { Button, IconButton } from "../components/ui/Button.tsx";
+import { Dialog } from "../components/ui/Dialog.tsx";
+import { TextField } from "../components/ui/Field.tsx";
+import { NightSummaryDialog } from "../components/NightSummaryDialog.tsx";
+import { QuickReactions } from "../components/QuickReactions.tsx";
 import { BubbleMenu } from "../components/BubbleMenu.tsx";
 import { PokerTable } from "../components/PokerTable.tsx";
 import { HandReplay } from "../components/HandReplay.tsx";
@@ -47,6 +53,7 @@ export function TablePage() {
   const [table, setTable] = useState<PublicTableState | null>(null);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [handHistories, setHandHistories] = useState<HandHistoryRecord[]>([]);
+  const [summaryOpen, setSummaryOpen] = useState(false);
   const [reactions, setReactions] = useState<EmojiReaction[]>([]);
   const [errorToast, setErrorToast] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
@@ -368,6 +375,11 @@ export function TablePage() {
     ? handHistories.filter((h) => h.handNumber !== table.handNumber)
     : handHistories;
   const isInactive = table.tableStatus === "inactive";
+  const sendReaction = (emoji: string) => sendMessage({ type: "emoji_reaction", emoji });
+  const openSummary = () => {
+    setMobileDrawerOpen(false);
+    setSummaryOpen(true);
+  };
   const handInProgress = table.street !== "idle" && table.street !== "showdown";
   const viewerInActiveHand =
     viewerSeat !== null &&
@@ -491,7 +503,7 @@ export function TablePage() {
               </button>
               <ConfirmButton
                 onConfirm={() => sendMessage({ type: "stand_up" })}
-                className="p-2 rounded-full bg-well hover:bg-bad/15 text-ink-2 hover:text-bad cursor-pointer"
+                className="inline-flex items-center justify-center p-2 rounded-full bg-well hover:bg-bad/15 text-ink-2 hover:text-bad cursor-pointer"
                 title={t("Stand Up")}
               >
                 <UserMinus className="w-4 h-4" />
@@ -588,6 +600,13 @@ export function TablePage() {
                 >
                   {t("View hands & ledger")}
                 </button>
+                <button
+                  type="button"
+                  onClick={openSummary}
+                  className="px-3 py-1.5 rounded-full bg-key hover:bg-key-2 text-on-key font-semibold cursor-pointer"
+                >
+                  {t("Night summary")}
+                </button>
               </div>
             ) : (
               <ActionBar
@@ -608,7 +627,8 @@ export function TablePage() {
             )}
 
             {/* Single floating bubble menu (bottom-right, own column so it never covers actions) */}
-            <div className="lg:hidden absolute right-0 bottom-0 group-has-[[data-bet-panel]]/bar:hidden">
+            <div className="lg:hidden absolute right-0 bottom-0 flex flex-col short:flex-row gap-2 group-has-[[data-bet-panel]]/bar:hidden">
+              {!isInactive && viewerSeat && <QuickReactions onSend={sendReaction} />}
               <BubbleMenu
                 unreadChat={unreadChat}
                 hostPendingCount={table.pendingRequests.length}
@@ -624,6 +644,7 @@ export function TablePage() {
                 muted={muted}
                 copiedLink={copiedLink}
                 onOpenTab={openDrawerTab}
+                onOpenSummary={openSummary}
                 onRebuy={openRebuy}
                 onToggleSitOut={() => sendMessage({ type: "toggle_sit_out" })}
                 onStandUp={() => sendMessage({ type: "stand_up" })}
@@ -649,7 +670,8 @@ export function TablePage() {
             activeTab={drawerTab}
             onChangeTab={setDrawerTab}
             onSendChat={(text) => sendMessage({ type: "chat", text })}
-            onSendReaction={(emoji) => sendMessage({ type: "emoji_reaction", emoji })}
+            onSendReaction={sendReaction}
+            onOpenSummary={openSummary}
             onApproveRequest={(requestId) =>
               sendMessage({ type: "approve_request", requestId })
             }
@@ -686,15 +708,10 @@ export function TablePage() {
               className="w-full max-w-sm h-full flex flex-col paper"
             >
               <div className="flex items-center justify-between px-3 py-2 border-b border-line">
-                <span className="text-xs font-semibold text-ink-2">{t("Table Panel")}</span>
-                <button
-                  type="button"
-                  onClick={() => setMobileDrawerOpen(false)}
-                  aria-label={t("Close panel")}
-                  className="w-10 h-10 flex items-center justify-center rounded-full bg-well text-ink-2"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                <span className="pl-2 font-display text-xl leading-tight text-ink">{t("Table Panel")}</span>
+                <IconButton label={t("Close panel")} onClick={() => setMobileDrawerOpen(false)}>
+                  <X className="w-5 h-5" />
+                </IconButton>
               </div>
               <div className="flex-1 min-h-0">
                 <TableDrawer
@@ -707,7 +724,8 @@ export function TablePage() {
                   activeTab={drawerTab}
                   onChangeTab={setDrawerTab}
                   onSendChat={(text) => sendMessage({ type: "chat", text })}
-                  onSendReaction={(emoji) => sendMessage({ type: "emoji_reaction", emoji })}
+                  onSendReaction={sendReaction}
+                  onOpenSummary={openSummary}
                   onApproveRequest={(requestId) =>
                     sendMessage({ type: "approve_request", requestId })
                   }
@@ -749,156 +767,53 @@ export function TablePage() {
         />
       )}
 
-      {/* Seat Buy-In Modal */}
       {seatModalIdx !== null && (
-        <div className="fixed inset-0 z-50 bg-[#061d15]/75 flex items-center justify-center p-4">
-          <form
-            onSubmit={handleSeatSubmit}
-            className="w-full max-w-sm rounded-2xl paper p-5 space-y-4 max-h-full overflow-y-auto"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-xl font-normal leading-tight text-ink">
-                {t("Request Seat #{n}", { n: seatModalIdx + 1 })}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setSeatModalIdx(null)}
-                className="text-ink-2 hover:text-ink cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div>
-              <label className="block text-xs text-ink-2 mb-1.5">
-                {t("Buy-In Stack ({min} – {max} chips)", {
-                  min: table.config.minBuyIn,
-                  max: table.config.maxBuyIn,
-                })}
-              </label>
-              <div className="flex gap-2 mb-2">
-                {[
-                  { label: t("Min"), val: table.config.minBuyIn },
-                  {
-                    label: "50 BB",
-                    val: Math.min(
-                      table.config.maxBuyIn,
-                      Math.max(table.config.minBuyIn, table.config.bigBlind * 50)
-                    ),
-                  },
-                  { label: t("Max"), val: table.config.maxBuyIn },
-                ].map((preset) => (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    onClick={() => setBuyInAmount(String(preset.val))}
-                    className="flex-1 min-h-[36px] rounded-full bg-well hover:bg-well-2 active:scale-95 text-xs font-semibold text-good cursor-pointer"
-                  >
-                    {preset.label}
-                  </button>
-                ))}
-              </div>
-              <input
-                type="number"
-                inputMode="numeric"
-                required
-                min={table.config.minBuyIn}
-                max={table.config.maxBuyIn}
-                value={buyInAmount}
-                onChange={(e) => setBuyInAmount(e.target.value)}
-                className="w-full rounded-xl bg-well border border-line px-3.5 py-2.5 text-base sm:text-sm text-ink font-mono focus:outline-none focus:border-ink"
-              />
-            </div>
-
-            {table.config.hasPassword && !isHost && (
-              <div>
-                <label className="block text-xs text-ink-2 mb-1">{t("Table Password")}</label>
-                <input
-                  type="password"
-                  required
-                  value={tablePassword}
-                  onChange={(e) => setTablePassword(e.target.value)}
-                  placeholder={t("Enter table password")}
-                  className="w-full rounded-xl bg-well border border-line px-3.5 py-2.5 text-base sm:text-sm text-ink focus:outline-none focus:border-ink"
-                />
-              </div>
-            )}
-
-            <button
-              type="submit"
-              className="w-full min-h-[46px] py-2.5 rounded-full bg-key hover:bg-key-2 active:scale-[0.98] text-on-key text-sm font-semibold cursor-pointer"
-            >
+        <Dialog
+          title={t("Request Seat #{n}", { n: seatModalIdx + 1 })}
+          onClose={() => setSeatModalIdx(null)}
+          onSubmit={handleSeatSubmit}
+          footer={
+            <Button type="submit" size="lg" className="w-full">
               {isHost ? t("Sit Down") : t("Send Seat Request")}
-            </button>
-          </form>
-        </div>
+            </Button>
+          }
+        >
+          <BuyInField config={table.config} value={buyInAmount} onChange={setBuyInAmount} />
+          {table.config.hasPassword && !isHost && (
+            <TextField
+              label={t("Table Password")}
+              type="password"
+              autoComplete="off"
+              required
+              value={tablePassword}
+              onChange={setTablePassword}
+            />
+          )}
+        </Dialog>
       )}
 
-      {/* Rebuy Modal */}
       {rebuyModalOpen && canRebuy && (
-        <div className="fixed inset-0 z-50 bg-[#061d15]/75 flex items-center justify-center p-4">
-          <form
-            onSubmit={handleRebuySubmit}
-            className="w-full max-w-sm rounded-2xl paper p-5 space-y-4 max-h-full overflow-y-auto"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-xl font-normal leading-tight text-ink">{t("Rebuy")}</h3>
-              <button
-                type="button"
-                onClick={() => setRebuyModalOpen(false)}
-                className="p-1 text-ink-2 hover:text-ink cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div>
-              <label className="block text-xs text-ink-2 mb-1.5">
-                {t("Rebuy Amount ({min} – {max})", {
-                  min: table.config.minBuyIn,
-                  max: table.config.maxBuyIn,
-                })}
-              </label>
-              <div className="flex gap-2 mb-2">
-                {[
-                  { label: t("Min"), val: table.config.minBuyIn },
-                  {
-                    label: "50 BB",
-                    val: Math.min(
-                      table.config.maxBuyIn,
-                      Math.max(table.config.minBuyIn, table.config.bigBlind * 50)
-                    ),
-                  },
-                  { label: t("Max"), val: table.config.maxBuyIn },
-                ].map((preset) => (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    onClick={() => setRebuyAmount(String(preset.val))}
-                    className="flex-1 min-h-[36px] rounded-full bg-well hover:bg-well-2 active:scale-95 text-xs font-semibold text-good cursor-pointer"
-                  >
-                    {preset.label}
-                  </button>
-                ))}
-              </div>
-              <input
-                type="number"
-                inputMode="numeric"
-                required
-                min={table.config.minBuyIn}
-                max={table.config.maxBuyIn}
-                value={rebuyAmount}
-                onChange={(e) => setRebuyAmount(e.target.value)}
-                className="w-full rounded-xl bg-well border border-line px-3.5 py-2.5 text-base sm:text-sm text-ink font-mono focus:outline-none focus:border-ink"
-              />
-            </div>
-            <button
-              type="submit"
-              className="w-full min-h-[46px] py-2.5 rounded-full bg-key hover:bg-key-2 active:scale-[0.98] text-on-key text-sm font-semibold cursor-pointer"
-            >
+        <Dialog
+          title={t("Rebuy")}
+          onClose={() => setRebuyModalOpen(false)}
+          onSubmit={handleRebuySubmit}
+          footer={
+            <Button type="submit" size="lg" className="w-full">
               {isHost ? t("Add Chips") : t("Request Rebuy")}
-            </button>
-          </form>
-        </div>
+            </Button>
+          }
+        >
+          <BuyInField config={table.config} value={rebuyAmount} onChange={setRebuyAmount} />
+        </Dialog>
+      )}
+
+      {summaryOpen && (
+        <NightSummaryDialog
+          table={displayTable ?? table}
+          histories={visibleHistories}
+          showBB={showBB}
+          onClose={() => setSummaryOpen(false)}
+        />
       )}
     </div>
   );

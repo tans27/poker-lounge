@@ -15,6 +15,8 @@ import {
   type SeatAnchor,
   type TableLayout,
 } from "../lib/tableLayout.ts";
+import { computeEquity, formatEquity, getAllInHands } from "../lib/equity.ts";
+import { Portrait } from "./Cover.tsx";
 import { PlayingCard } from "./PlayingCard.tsx";
 import { pacing } from "../../shared/pacing.ts";
 import { useLang } from "../contexts/LanguageContext.tsx";
@@ -157,6 +159,8 @@ function SeatCard({
   dealOffset,
   dealSeatOrder,
   reaction,
+  equity,
+  isFavourite,
   onClickEmpty,
   heroCards,
   dealStepMs,
@@ -180,6 +184,9 @@ function SeatCard({
   dealOffset: { x: number; y: number };
   dealSeatOrder: number;
   reaction?: EmojiReaction;
+  /** Chance to win while an all-in is run out. */
+  equity: number | null;
+  isFavourite: boolean;
   /** Null when the viewer cannot take this seat. */
   onClickEmpty: (() => void) | null;
   heroCards: Card[] | null;
@@ -229,19 +236,19 @@ function SeatCard({
         ? "All-In"
         : (seat.lastActionLabel?.split(" ")[0] ?? null);
 
+  // Never over the viewer's own cards
+  const reactionPlace = !isViewer
+    ? isFolded
+      ? "-top-6 -left-6"
+      : "-top-10 -left-4"
+    : sideBySide
+      ? "-top-9 right-12"
+      : "top-2 -left-10";
+
   return (
     <div
       className={`relative flex items-center select-none ${sideBySide ? "gap-2" : "flex-col"}`}
     >
-      {reaction && (
-        <div
-          key={reaction.id}
-          className="absolute -top-8 z-40 animate-reaction-float text-2xl pointer-events-none"
-        >
-          {reaction.emoji}
-        </div>
-      )}
-
       {isWinner && !isViewer && (
         <div className={`absolute z-40 px-2 rounded-full bg-chip text-chip-ink font-extrabold font-mono animate-payout-float pointer-events-none whitespace-nowrap ${
             layout.compact ? "-bottom-2.5 text-xs leading-4" : "-top-6 text-sm py-0.5"
@@ -286,7 +293,7 @@ function SeatCard({
       <div
         className={`relative rounded-lg border-2 text-center ${
           compact
-            ? "w-[84px] px-1 pt-1 pb-2"
+            ? "w-[84px] px-0.5 pt-1 pb-2"
             : layout.compact
               ? "w-[132px] px-2 pt-1 pb-2"
               : "min-w-[132px] max-w-[176px] px-2.5 pt-1.5 pb-2.5"
@@ -304,7 +311,11 @@ function SeatCard({
           )}
           <span
             className={`truncate font-semibold text-ink ${
-              compact ? "text-xs leading-4" : "text-sm leading-5"
+              compact
+                ? seat.displayName.length > 10
+                  ? "text-[11px] leading-4 tracking-tight"
+                  : "text-xs leading-4"
+                : "text-sm leading-5"
             }`}
           >
             {seat.displayName}
@@ -335,7 +346,16 @@ function SeatCard({
           </div>
         )}
 
-        {isActing && turnProgress !== null ? (
+        {equity !== null ? (
+          <span
+            title={t("Chance to win")}
+            className={`absolute left-1/2 -translate-x-1/2 -bottom-3 min-w-11 px-2 rounded-full text-[13px] leading-5 font-extrabold tabular-nums whitespace-nowrap ${
+              isFavourite ? "bg-chip text-chip-ink" : "bg-white text-[#17181c]"
+            }`}
+          >
+            {formatEquity(equity)}
+          </span>
+        ) : isActing && turnProgress !== null ? (
           <div className="absolute inset-x-1 bottom-0.5 h-1 rounded-full bg-well-2 overflow-hidden">
             <div
               className={`h-full transition-[width] duration-150 ease-linear ${
@@ -356,6 +376,24 @@ function SeatCard({
           )
         )}
 
+        {reaction && (
+          <div
+            key={reaction.id}
+            className={`absolute ${reactionPlace} z-40 w-11 h-11 rounded-full bg-white flex items-center justify-center text-[28px] leading-none animate-reaction-float pointer-events-none`}
+          >
+            {reaction.emoji}
+          </div>
+        )}
+        {/* Beside the cards, clear of the name. Sideways, the viewer's own cards need that spot. */}
+        {!sideBySide && (
+          <span className={`absolute ${isViewer ? "top-1/2 -translate-y-1/2 -left-3.5" : "-top-[18px] -left-1"}`}>
+            <Portrait
+              name={seat.displayName}
+              avatar={seat.avatarUrl}
+              className={isViewer ? "w-7 h-7 text-base" : "w-5 h-5 text-xs"}
+            />
+          </span>
+        )}
         {isDealer && (
           <span
             title="Dealer"
@@ -419,7 +457,7 @@ export function PokerTable({
   const cards = compact ? CARD_WIDTHS.compact : CARD_WIDTHS.regular;
   // Between the side seats. Wide tables fit the result and buttons on one line.
   const messageWidth =
-    layout.mode === "portrait" ? 176 : layout.mode === "landscape" ? 300 : layout.width * 0.6;
+    layout.mode === "portrait" ? 180 : layout.mode === "landscape" ? 300 : layout.width * 0.6;
   const bb = table.config.bigBlind;
   const totalPot = table.pots.reduce((sum, p) => sum + p.amount, 0);
   const isViewerHost = table.hostId === currentUserId;
@@ -454,6 +492,36 @@ export function PokerTable({
   for (const w of table.winners) {
     winnerPayouts.set(w.seatIndex, (winnerPayouts.get(w.seatIndex) ?? 0) + w.amount);
   }
+
+  // Two short lines at most; every winner's amount is at their seat as well
+  const winnerLines = (() => {
+    if (winnerPayouts.size === 0) return null;
+    const names = new Set(table.winners.map((w) => w.handName));
+    const handName = names.size === 1 ? table.winners[0].handName : undefined;
+    const lines = [...winnerPayouts].map(([seatIndex, amount]) =>
+      t("{name} wins {amount}", {
+        name: table.winners.find((w) => w.seatIndex === seatIndex)!.displayName,
+        amount: formatChips(amount, bb, showBB),
+      })
+    );
+    if (lines.length === 2) return lines;
+    const first = lines.length === 1 ? lines[0] : t("{n} players win", { n: lines.length });
+    return handName ? [first, ts(handName)] : [first];
+  })();
+
+  const allIn = getAllInHands(table);
+  const allInKey = allIn && JSON.stringify([allIn.hands, table.board]);
+  const equities = useMemo(
+    () => (allIn ? computeEquity(allIn.hands, table.board) : null),
+    // Same cards, same answer: the table object changes many times a second
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allInKey]
+  );
+  const equityAt = (seatIndex: number) => {
+    const i = allIn?.seats.indexOf(seatIndex) ?? -1;
+    return i >= 0 && equities ? equities[i] : null;
+  };
+  const bestEquity = equities ? Math.max(...equities) : 0;
 
   // Also after a game that stopped, e.g. when a player lost everything. While a
   // showdown is still being revealed there are no winners yet: show nothing.
@@ -506,12 +574,13 @@ export function PokerTable({
               </span>
               {table.pots.length > 1 && (
                 <span className="text-[11px] leading-4 font-mono text-ink opacity-90">
-                  {table.pots
+                  {(table.pots.length > 2 ? table.pots.slice(0, 1) : table.pots)
                     .map(
                       (slice, idx) =>
                         `${idx === 0 ? t("Main") : t("Side {n}", { n: idx })} ${formatChips(slice.amount, bb, showBB)}`
                     )
                     .join(" · ")}
+                  {table.pots.length > 2 && ` · ${t("{n} side pots", { n: table.pots.length - 1 })}`}
                 </span>
               )}
             </div>
@@ -554,11 +623,11 @@ export function PokerTable({
             style={{ width: messageWidth }}
             className={`absolute top-full left-1/2 -translate-x-1/2 ${
               layout.mode === "landscape" ? "mt-1 gap-1" : "mt-2 gap-1.5"
-            } flex flex-wrap items-center justify-center`}
+            } flex ${layout.mode === "regular" ? "" : "flex-wrap"} items-center justify-center`}
           >
-            {table.winners.length > 0 && (
+            {winnerLines && (
               <div
-                className={`px-3 rounded-lg bg-chip text-chip-ink font-semibold text-center text-balance line-clamp-2 ${
+                className={`min-w-0 max-w-full px-2 rounded-lg bg-chip tracking-tight text-chip-ink text-center whitespace-nowrap ${
                   layout.mode === "landscape"
                     ? "py-0.5 text-[11px] leading-[13px]"
                     : compact
@@ -566,21 +635,15 @@ export function PokerTable({
                       : "py-1 text-sm"
                 }`}
               >
-                {table.winners
-                  .map(
-                    (w) =>
-                      `${t("{name} wins {amount}", {
-                          name: w.displayName,
-                          amount: formatChips(w.amount, bb, showBB),
-                        })}${
-                        w.handName ? ` (${ts(w.handName)})` : ""
-                      }`
-                  )
-                  .join(" • ")}
+                {winnerLines.map((line, i) => (
+                  <div key={i} className={`truncate ${i === 0 ? "font-bold" : "font-medium"}`}>
+                    {line}
+                  </div>
+                ))}
               </div>
             )}
 
-            <div className="flex flex-wrap items-center justify-center gap-1.5">
+            <div className="shrink-0 flex flex-wrap items-center justify-center gap-1.5">
               {/* One line only: after a stopped game the players' cards are still below it */}
               {showLobby &&
                 (isViewerHost && readyPlayersCount >= 2 ? (
@@ -725,6 +788,8 @@ export function PokerTable({
                   isActing={table.actingSeat === seatIdx}
                   winAmount={winnerPayouts.get(seatIdx) ?? null}
                   winningCards={winningCards}
+                  equity={equityAt(seatIdx)}
+                  isFavourite={equityAt(seatIdx) === bestEquity}
                   turnProgress={table.actingSeat === seatIdx ? turnProgress : null}
                   usingTimeBank={table.usingTimeBank}
                   bigBlind={bb}

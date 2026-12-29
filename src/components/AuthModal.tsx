@@ -1,8 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Spade, Sparkles, UserCheck } from "lucide-react";
+import { Spade, Sparkles } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { LanguageToggleButton } from "./LanguageToggleButton.tsx";
 import { ThemeToggleButton } from "./ThemeToggleButton.tsx";
+import { Button } from "./ui/Button.tsx";
+import { TextField } from "./ui/Field.tsx";
 import { useLang } from "../contexts/LanguageContext.tsx";
 
 export function AuthScreen() {
@@ -81,77 +83,48 @@ export function AuthScreen() {
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-ink-2 mb-1.5">
-                {t("Player Display Name")}
-              </label>
-              <input
-                type="text"
-                value={devName}
-                onChange={(e) => setDevName(e.target.value)}
-                placeholder={t("e.g. Alex, Danny, Sam")}
-                maxLength={32}
-                autoFocus
-                className="w-full rounded-xl bg-well border border-line px-3.5 py-2.5 text-base sm:text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:border-ink"
-              />
-            </div>
-
-            <button
-              type="submit"
-              className="w-full min-h-[46px] rounded-full bg-key hover:bg-key-2 active:scale-[0.98] text-on-key font-semibold py-2.5 text-sm transition cursor-pointer"
-            >
+            <TextField
+              label={t("Player Display Name")}
+              value={devName}
+              onChange={setDevName}
+              placeholder={t("e.g. Alex, Danny, Sam")}
+              maxLength={32}
+              autoFocus
+            />
+            <Button type="submit" size="lg" className="w-full">
               {t("Enter PokerLounge")}
-            </button>
+            </Button>
           </form>
         ) : (
           <form onSubmit={handleUsernameSubmit} className="space-y-4">
-            <div>
-              <label className="block text-xs font-medium text-ink-2 mb-1.5">
-                {t("Username")}
-              </label>
-              <input
-                type="text"
-                required
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder={t("e.g. ltanh2")}
-                maxLength={32}
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                autoFocus
-                className="w-full rounded-xl bg-well border border-line px-3.5 py-2.5 text-base sm:text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:border-ink"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-ink-2 mb-1.5">
-                {t("Password")}
-              </label>
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full rounded-xl bg-well border border-line px-3.5 py-2.5 text-base sm:text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:border-ink"
-              />
-              <p className="mt-1.5 text-xs text-ink-2">
-                {t(
-                  "Use the username you were given. The default password is {password}. Change it after signing in.",
-                  { password: "123456" }
-                )}
-              </p>
-            </div>
-
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full min-h-[46px] flex items-center justify-center gap-2 rounded-full bg-key hover:bg-key-2 active:scale-[0.98] disabled:opacity-50 text-on-key font-semibold py-2.5 text-sm transition cursor-pointer"
-            >
-              <UserCheck className="w-4 h-4" />
+            <TextField
+              label={t("Username")}
+              required
+              value={username}
+              onChange={setUsername}
+              placeholder={t("e.g. ltanh2")}
+              maxLength={32}
+              autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              autoFocus
+            />
+            <TextField
+              label={t("Password")}
+              type="password"
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={setPassword}
+              hint={t(
+                "Use the username you were given. The default password is {password}. Change it after signing in.",
+                { password: "123456" }
+              )}
+            />
+            <Button type="submit" size="lg" disabled={submitting} className="w-full">
               {submitting ? t("Signing in...") : t("Sign In")}
-            </button>
+            </Button>
           </form>
         )}
       </div>

@@ -17,6 +17,7 @@ import {
   startHand as startHandPaced,
 } from "../engine.ts";
 import { cardCode, createDeck, formatCard, formatRank } from "../cards.ts";
+import { computeShowdownRevealMs, getShowdownProgress } from "../showdown.ts";
 import type { Card, TableConfig } from "../types.ts";
 
 /** These suites test the rules, not the pacing: skip straight past every pause. */
@@ -461,8 +462,8 @@ describe("Showdown reveal & burn cards", () => {
     applyAction(state, 1, "call", undefined, { now: () => 1200 });
 
     expect(state.street).toBe("showdown");
-    // flop + turn + river = 3 stages
-    expect(state.showdownRevealMs).toBe(300 + 4 * 450 + 3 * 2000 + 600);
+    // time to read the odds, then flop + turn + river = 3 stages
+    expect(state.showdownRevealMs).toBe(300 + 4 * 450 + 2000 + 3 * 2000 + 600);
     expect(state.burnCards).toHaveLength(3);
   });
 });
@@ -529,5 +530,20 @@ describe("Folded players showing cards", () => {
     startHand(state, { now: () => 5000, shuffle: () => buildDeterministicDeck([]) });
     expect(state.seats[0]?.foldedCards ?? null).toBeNull();
     expect(state.seats[0]?.revealedCards ?? null).toBeNull();
+  });
+});
+
+describe("All-in odds pause", () => {
+  it("shows every hand for two seconds before the next board card", () => {
+    // Two opponents' cards flip by 300 + 2 * 450 ms; the flop is already out
+    const holeCardsDone = 1200;
+    expect(getShowdownProgress(holeCardsDone, 2, 3, 5)).toMatchObject({ revealedSlots: 2, boardCount: 3 });
+    expect(getShowdownProgress(holeCardsDone + 1999, 2, 3, 5).boardCount).toBe(3);
+    expect(getShowdownProgress(holeCardsDone + 2000, 2, 3, 5).boardCount).toBe(4);
+    // The server waits at least as long as the reveal takes
+    expect(getShowdownProgress(computeShowdownRevealMs(2, 2), 2, 3, 5).done).toBe(true);
+    expect(getShowdownProgress(computeShowdownRevealMs(2, 2) - 1, 2, 3, 5).done).toBe(false);
+    // An ordinary showdown on the river has nothing to wait for
+    expect(computeShowdownRevealMs(2, 0)).toBe(1800);
   });
 });

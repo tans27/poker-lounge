@@ -1,3 +1,5 @@
+import { avatarEmoji } from "../../shared/avatar.ts";
+
 /** Poster colours: only for covers and portraits, never for controls. */
 const POSTERS = [
   { field: "#2457e6", mark: "#f6c32c" },
@@ -33,16 +35,25 @@ export function Cover({ id }: { id: string }) {
   );
 }
 
-/** Round portrait with the player's first letter. */
-export function Portrait({ name }: { name: string }) {
+/** Round portrait: the player's animal, or the first letter of the name. */
+export function Portrait({
+  name,
+  avatar = null,
+  className = "w-9 h-9 text-lg",
+}: {
+  name: string;
+  avatar?: string | null;
+  /** Size of the circle and its letter. */
+  className?: string;
+}) {
   const { field, mark } = POSTERS[hash(name) % POSTERS.length];
   return (
     <span
       aria-hidden
       style={{ backgroundColor: field, color: mark }}
-      className="shrink-0 w-9 h-9 rounded-full flex items-center justify-center font-display text-lg leading-none"
+      className={`shrink-0 rounded-full flex items-center justify-center font-display leading-none ${className}`}
     >
-      {(name.trim()[0] ?? "?").toUpperCase()}
+      {avatarEmoji(avatar) ?? (name.trim()[0] ?? "?").toUpperCase()}
     </span>
   );
 }

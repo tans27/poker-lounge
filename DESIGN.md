@@ -30,6 +30,25 @@ changes what `.paper` looks like.
 - Buttons are capsules or circles. Sheets have 18px corners, inputs 12px.
 - No shadows, gradients, glass or glow on surfaces. A sheet has no border.
 - Covers and portraits come from `Cover.tsx`.
+- At a seat the portrait sits beside the cards (20px, exactly the free gap), never on the name.
+- While an all-in is run out, each live hand shows its chance to win (`src/lib/equity.ts`); yellow marks the favourite.
+- Reactions show for about 2 seconds and never cover the viewer's own cards.
+
+## Shared components (`src/components/ui`)
+
+Build forms and dialogs from these; do not style an `<input>`, `<select>` or checkbox by hand.
+
+| Need | Use |
+|---|---|
+| Text, number, password (with show button) | `TextField` |
+| On/off | `Switch` |
+| One of 2 to 5 short options | `Segmented` |
+| One of a longer list | `Select` |
+| Buttons | `Button` (`primary`, `quiet`, `chip`, `danger`; `lg`, `md`, `sm`), `IconButton`; `buttonClass` for `ConfirmButton` |
+| Dialog, message in a form | `Dialog` (title and main button stay, the middle scrolls), `Notice` |
+
+- Labels, buttons and status lines stay on one line in both languages. Shorten the words, do not wrap.
+- An icon alone sits in the exact middle of its button.
 
 ## Changes for poker
 

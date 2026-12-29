@@ -2,14 +2,15 @@ import {
   Check,
   Copy,
   DoorOpen,
+  History,
   Menu,
   MessageSquare,
   Pause,
   Play,
   PlusCircle,
   Receipt,
-  ScrollText,
   Shield,
+  Trophy,
   UserMinus,
   X,
 } from "lucide-react";
@@ -30,6 +31,7 @@ interface BubbleMenuProps extends DisplaySettingsProps {
   canRebuy: boolean;
   copiedLink: boolean;
   onOpenTab: (tab: DrawerTab) => void;
+  onOpenSummary: () => void;
   onRebuy: () => void;
   onToggleSitOut: () => void;
   onStandUp: () => void;
@@ -66,14 +68,19 @@ export function BubbleMenu(props: BubbleMenuProps) {
             onClick={run(() => props.onOpenTab("chat"))}
           />
           <MenuItem
-            icon={<ScrollText className={ICON} />}
-            label={t("Log")}
+            icon={<History className={ICON} />}
+            label={t("Replay")}
             onClick={run(() => props.onOpenTab("log"))}
           />
           <MenuItem
             icon={<Receipt className={ICON} />}
             label={t("Ledger")}
             onClick={run(() => props.onOpenTab("ledger"))}
+          />
+          <MenuItem
+            icon={<Trophy className={ICON} />}
+            label={t("Night summary")}
+            onClick={run(props.onOpenSummary)}
           />
           {props.isHost && (
             <MenuItem
@@ -117,7 +124,7 @@ export function BubbleMenu(props: BubbleMenuProps) {
           <div className="col-span-2 short:col-span-4 h-px my-0.5 bg-well-2" />
 
           <DisplaySettings {...props} />
-          <div className="col-span-2">
+          <div className="short:col-span-3">
             <MenuItem
               icon={props.copiedLink ? <Check className={ICON} /> : <Copy className={ICON} />}
               label={props.copiedLink ? t("Link copied") : t("Copy invite link")}

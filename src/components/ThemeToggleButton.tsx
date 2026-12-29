@@ -43,7 +43,7 @@ export function ThemeToggleButton({
       type="button"
       onClick={toggleTheme}
       title={isLight ? t("Dark Mode") : t("Light Mode")}
-      className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-well hover:bg-well-2 text-xs font-medium text-ink transition cursor-pointer ${className}`}
+      className={`flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-full bg-well hover:bg-well-2 text-xs font-medium text-ink transition cursor-pointer ${className}`}
     >
       {isLight ? (
         <Moon className="w-3.5 h-3.5 text-link" />

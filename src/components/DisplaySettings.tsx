@@ -113,7 +113,7 @@ export function SettingsMenu(props: DisplaySettingsProps) {
         aria-expanded={open}
         aria-label={t("Display settings")}
         title={t("Display settings")}
-        className="p-2 rounded-full bg-well hover:bg-well-2 text-ink-2 cursor-pointer"
+        className="inline-flex items-center justify-center p-2 rounded-full bg-well hover:bg-well-2 text-ink-2 cursor-pointer"
       >
         <Settings className="w-4 h-4" />
       </button>

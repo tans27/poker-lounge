@@ -14,7 +14,6 @@ import {
   ScrollText,
   BarChart3,
   AlertTriangle,
-  RotateCcw,
 } from "lucide-react";
 import {
   PROVISIONED_REPORT_USERNAMES,
@@ -25,14 +24,22 @@ import {
   type TableLifecycleStatus,
   type UserTableHistoryItem,
 } from "../../shared/types.ts";
-import { formatCard } from "../../shared/cards.ts";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { apiFetch } from "../lib/api.ts";
 import { formatChips, formatNetChips, formatStakesLabel } from "../lib/format.ts";
 import { InstallPwaButton } from "../components/InstallPwaButton.tsx";
 import { MonthlyReportPanel } from "../components/MonthlyReportPanel.tsx";
 import { LanguageToggleButton } from "../components/LanguageToggleButton.tsx";
-import { Cover } from "../components/Cover.tsx";
+import { AVATAR_EMOJIS, avatarEmoji, cleanAvatar, LETTER_AVATAR } from "../../shared/avatar.ts";
+import { usePersistedFlag } from "../lib/usePersistedFlag.ts";
+import { ANTE_TYPES, anteForType } from "../lib/anteTypes.ts";
+import { Button } from "../components/ui/Button.tsx";
+import { Dialog, Notice } from "../components/ui/Dialog.tsx";
+import { Segmented, Switch, TextField } from "../components/ui/Field.tsx";
+import { Select } from "../components/ui/Select.tsx";
+import { HandReplay } from "../components/HandReplay.tsx";
+import { HandRow } from "../components/HandRow.tsx";
+import { Cover, Portrait } from "../components/Cover.tsx";
 import { ThemeToggleButton } from "../components/ThemeToggleButton.tsx";
 import { useLang } from "../contexts/LanguageContext.tsx";
 
@@ -94,6 +101,8 @@ export function LobbyPage() {
 
   // Hand History Modal state
   const [handsModalTable, setHandsModalTable] = useState<UserTableHistoryItem | null>(null);
+  const [fourColorDeck] = usePersistedFlag("four_color");
+  const [replayHand, setReplayHand] = useState<HandHistoryRecord | null>(null);
   const [handsList, setHandsList] = useState<HandHistoryRecord[]>([]);
   const [handsLoading, setHandsLoading] = useState(false);
   const [handsError, setHandsError] = useState<string | null>(null);
@@ -120,6 +129,7 @@ export function LobbyPage() {
   const [tblPassword, setTblPassword] = useState("");
 
   // Profile Edit Form
+  const [profileAvatar, setProfileAvatar] = useState(LETTER_AVATAR);
   const [profileName, setProfileName] = useState(user?.displayName ?? "");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -276,6 +286,7 @@ export function LobbyPage() {
             type="button"
             onClick={() => {
               setProfileName(user.displayName);
+              setProfileAvatar(cleanAvatar(user.avatarUrl) ?? LETTER_AVATAR);
               setCurrentPassword("");
               setNewPassword("");
               setConfirmPassword("");
@@ -293,7 +304,7 @@ export function LobbyPage() {
           <button
             type="button"
             onClick={() => signOut()}
-            className="p-2 rounded-full bg-well hover:bg-bad/15 text-ink-2 hover:text-bad cursor-pointer"
+            className="inline-flex items-center justify-center p-2 rounded-full bg-well hover:bg-bad/15 text-ink-2 hover:text-bad cursor-pointer"
             title={t("Sign Out")}
           >
             <LogOut className="w-4 h-4" />
@@ -319,6 +330,7 @@ export function LobbyPage() {
                   type="button"
                   onClick={() => {
                     setProfileName(user.displayName);
+                    setProfileAvatar(cleanAvatar(user.avatarUrl) ?? LETTER_AVATAR);
                     setCurrentPassword("");
                     setNewPassword("");
                     setConfirmPassword("");
@@ -469,7 +481,7 @@ export function LobbyPage() {
                             setCopiedId(tbl.id);
                             setTimeout(() => setCopiedId(null), 1500);
                           }}
-                          className="p-2 rounded-full bg-well hover:bg-well-2 text-ink-2 cursor-pointer"
+                          className="inline-flex items-center justify-center p-2 rounded-full bg-well hover:bg-well-2 text-ink-2 cursor-pointer"
                           title={t("Copy invite link")}
                         >
                           {copiedId === tbl.id ? (
@@ -534,10 +546,10 @@ export function LobbyPage() {
                             </span>
                           </div>
                           <p className="text-xs text-ink-2 mt-0.5">
-                            {t("Host: {name} • Last active: {time}", {
+                            {t("Host: {name} • {time}", {
                               name: item.hostName,
-                              time: new Date(item.lastActivityAt).toLocaleString(
-                                lang === "vi" ? "vi-VN" : undefined
+                              time: new Date(item.lastActivityAt).toLocaleDateString(
+                                lang === "vi" ? "vi-VN" : "en-GB"
                               ),
                             })}
                           </p>
@@ -630,511 +642,286 @@ export function LobbyPage() {
 
         </main>
 
-      {/* Create Table Modal */}
       {createTableOpen && (
-        <div
-          onClick={() => setCreateTableOpen(false)}
-          className="fixed inset-0 z-50 bg-[#061d15]/75 flex items-center justify-center p-4"
+        <Dialog
+          title={t("Create Poker Table")}
+          width="md"
+          onClose={() => setCreateTableOpen(false)}
+          onSubmit={handleCreateTable}
+          footer={
+            <Button type="submit" size="lg" className="w-full">
+              {t("Launch Table")}
+            </Button>
+          }
         >
+          <TextField label={t("Table Name")} required value={tblName} onChange={setTblName} />
+
+          <div role="group" aria-label={t("Quick Presets (SB/BB)")}>
+            <span className="block mb-1.5 text-[13px] leading-4 text-ink-2">
+              {t("Quick Presets (SB/BB)")}
+            </span>
+            <div className="grid grid-cols-5 gap-1.5">
+              {STAKE_PRESETS.map((p) => (
+                <Button
+                  key={p.label}
+                  size="sm"
+                  variant={tblSb === String(p.sb) && tblBb === String(p.bb) ? "primary" : "quiet"}
+                  className="px-0!"
+                  onClick={() => {
+                    setTblSb(String(p.sb));
+                    setTblBb(String(p.bb));
+                    setTblMinBuyIn(String(p.min));
+                    setTblMaxBuyIn(String(p.max));
+                  }}
+                >
+                  {p.label}
+                </Button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2.5">
+            <TextField label="Small Blind" type="number" min={1} required value={tblSb} onChange={setTblSb} />
+            <TextField label="Big Blind" type="number" min={1} required value={tblBb} onChange={setTblBb} />
+            <TextField label="Ante" type="number" min={0} value={tblAnte} onChange={setTblAnte} />
+          </div>
+
+          <Segmented
+            label={t("Who posts the ante")}
+            value={Number(tblAnte) > 0 ? (tblAnteType === "none" ? "classic" : tblAnteType) : "none"}
+            options={ANTE_TYPES.map((o) => ({ value: o.value, label: t(o.label) }))}
+            onChange={(type) => {
+              setTblAnteType(type);
+              setTblAnte(anteForType(type, tblAnte, tblBb));
+            }}
+          />
+
+          <div className="grid grid-cols-3 gap-2.5">
+            <TextField label={t("Min Buy-In")} type="number" min={1} value={tblMinBuyIn} onChange={setTblMinBuyIn} />
+            <TextField label={t("Max Buy-In")} type="number" min={1} value={tblMaxBuyIn} onChange={setTblMaxBuyIn} />
+            <TextField label={t("Seats (2–10)")} type="number" min={2} max={10} value={tblMaxSeats} onChange={setTblMaxSeats} />
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <TextField label={t("Turn Timer (s)")} type="number" min={10} max={120} value={tblTimer} onChange={setTblTimer} />
+            <TextField label={t("Time Bank (s)")} type="number" min={0} max={300} value={tblBank} onChange={setTblBank} />
+          </div>
+
+          <TextField
+            label={t("Table Password (optional)")}
+            type="password"
+            autoComplete="new-password"
+            value={tblPassword}
+            onChange={setTblPassword}
+            placeholder={t("Leave blank for open link")}
+          />
+
+          <Switch label={t("Enable Rabbit Hunting")} checked={tblRabbit} onChange={setTblRabbit} />
+        </Dialog>
+      )}
+
+      {handsModalTable && (
+        <Dialog
+          title={handsModalTable.tableName}
+          subtitle={t("{stakes} • last {n} hands", {
+            stakes: formatStakesLabel(
+              handsModalTable.smallBlind,
+              handsModalTable.bigBlind,
+              handsModalTable.ante,
+              handsModalTable.anteType
+            ),
+            n: handsList.length,
+          })}
+          width="md"
+          onClose={() => setHandsModalTable(null)}
+        >
+          {handsLoading ? (
+            <p className="py-10 text-center text-sm text-ink-2">{t("Loading hand history...")}</p>
+          ) : handsError ? (
+            <Notice tone="bad">{ts(handsError)}</Notice>
+          ) : handsList.length === 0 ? (
+            <p className="py-10 text-center text-sm text-ink-2">
+              {t("No hands have been dealt at this table.")}
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {handsList.map((hand) => (
+                <HandRow key={hand.handNumber} hand={hand} onReplay={setReplayHand} />
+              ))}
+            </div>
+          )}
+        </Dialog>
+      )}
+
+      {replayHand && (
+        <HandReplay
+          key={replayHand.handNumber}
+          hand={replayHand}
+          currentUserId={user.userId}
+          showBB={false}
+          fourColorDeck={fourColorDeck}
+          isViewerTurn={false}
+          onClose={() => setReplayHand(null)}
+        />
+      )}
+
+      {profileOpen && (
+        <Dialog title={t("Profile & Security")} onClose={() => setProfileOpen(false)}>
           <form
-            onClick={(e) => e.stopPropagation()}
-            onSubmit={handleCreateTable}
-            className="w-full max-w-lg rounded-2xl paper p-6 space-y-4 max-h-[90dvh] overflow-y-auto"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              await updateProfile(profileName, profileAvatar);
+              setProfileOpen(false);
+            }}
+            className="space-y-4"
           >
-            <div className="flex items-center justify-between">
-              <h3 className="text-xl font-normal leading-tight text-ink">{t("Create Poker Table")}</h3>
-              <button
-                type="button"
-                onClick={() => setCreateTableOpen(false)}
-                className="w-9 h-9 flex items-center justify-center rounded-full hover:bg-well-2 text-ink-2 hover:text-ink cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div>
-              <label className="block text-xs text-ink-2 mb-1">{t("Table Name")}</label>
-              <input
-                type="text"
-                required
-                value={tblName}
-                onChange={(e) => setTblName(e.target.value)}
-                className="w-full rounded-xl bg-well border border-line px-3 py-2.5 text-base sm:text-sm text-ink"
-              />
-            </div>
-
-            {/* Quick Stake Presets */}
-            <div>
-              <label className="block text-xs text-ink-2 mb-1.5">{t("Quick Presets (SB/BB)")}</label>
-              <div className="flex flex-wrap gap-1.5">
-                {STAKE_PRESETS.map((p) => (
+            <TextField
+              label={t("Display Name")}
+              required
+              maxLength={32}
+              value={profileName}
+              onChange={setProfileName}
+            />
+            <div role="group" aria-label={t("Avatar")}>
+              <span className="block text-[13px] leading-4 text-ink-2 mb-1.5">{t("Avatar")}</span>
+              <div className="grid grid-cols-6 gap-2 justify-items-center">
+                {[LETTER_AVATAR, ...AVATAR_EMOJIS.map((e) => `emoji:${e}`)].map((value) => (
                   <button
-                    key={p.label}
+                    key={value}
                     type="button"
-                    onClick={() => {
-                      setTblSb(String(p.sb));
-                      setTblBb(String(p.bb));
-                      setTblMinBuyIn(String(p.min));
-                      setTblMaxBuyIn(String(p.max));
-                    }}
-                    className="min-h-[36px] px-3 py-1 rounded-full bg-well hover:bg-well-2 active:scale-95 text-xs font-mono font-semibold text-good cursor-pointer"
+                    onClick={() => setProfileAvatar(value)}
+                    aria-label={avatarEmoji(value) ?? t("First letter")}
+                    aria-pressed={profileAvatar === value}
+                    className={`rounded-full p-[3px] border-2 cursor-pointer ${
+                      profileAvatar === value ? "border-ink" : "border-transparent"
+                    }`}
                   >
-                    {p.label}
+                    <Portrait name={profileName} avatar={value} className="w-9 h-9 text-xl" />
                   </button>
                 ))}
               </div>
             </div>
-
-            <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
-              <div>
-                <label className="block text-xs text-ink-2 mb-1">Small Blind</label>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  required
-                  value={tblSb}
-                  onChange={(e) => setTblSb(e.target.value)}
-                  className="w-full rounded-xl bg-well border border-line px-3 py-2.5 text-base sm:text-sm text-ink font-mono"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-ink-2 mb-1">Big Blind</label>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  required
-                  value={tblBb}
-                  onChange={(e) => setTblBb(e.target.value)}
-                  className="w-full rounded-xl bg-well border border-line px-3 py-2.5 text-base sm:text-sm text-ink font-mono"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-ink-2 mb-1">{t("Ante (0 = none)")}</label>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  value={tblAnte}
-                  onChange={(e) => setTblAnte(e.target.value)}
-                  className="w-full rounded-xl bg-well border border-line px-3 py-2.5 text-base sm:text-sm text-ink font-mono"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs text-ink-2 mb-1">{t("Ante Mode")}</label>
-              <select
-                value={Number(tblAnte) > 0 && tblAnteType === "none" ? "classic" : tblAnteType}
-                onChange={(e) => setTblAnteType(e.target.value as AnteType)}
-                className="w-full rounded-xl bg-well border border-line px-3 py-2.5 text-base sm:text-sm text-ink"
-              >
-                <option value="none">{t("No Ante")}</option>
-                <option value="classic">{t("Classic Ante (each player posts)")}</option>
-                <option value="bb_ante">{t("Big Blind Ante (BB posts once)")}</option>
-              </select>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
-              <div>
-                <label className="block text-xs text-ink-2 mb-1">{t("Min Buy-In")}</label>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  value={tblMinBuyIn}
-                  onChange={(e) => setTblMinBuyIn(e.target.value)}
-                  className="w-full rounded-xl bg-well border border-line px-3 py-2.5 text-base sm:text-sm text-ink font-mono"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-ink-2 mb-1">{t("Max Buy-In")}</label>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  value={tblMaxBuyIn}
-                  onChange={(e) => setTblMaxBuyIn(e.target.value)}
-                  className="w-full rounded-xl bg-well border border-line px-3 py-2.5 text-base sm:text-sm text-ink font-mono"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-ink-2 mb-1">{t("Seats (2–10)")}</label>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min={2}
-                  max={10}
-                  value={tblMaxSeats}
-                  onChange={(e) => setTblMaxSeats(e.target.value)}
-                  className="w-full rounded-xl bg-well border border-line px-3 py-2.5 text-base sm:text-sm text-ink font-mono"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs text-ink-2 mb-1">{t("Turn Timer (s)")}</label>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min={10}
-                  max={120}
-                  value={tblTimer}
-                  onChange={(e) => setTblTimer(e.target.value)}
-                  className="w-full rounded-xl bg-well border border-line px-3 py-2.5 text-base sm:text-sm text-ink font-mono"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-ink-2 mb-1">{t("Time Bank (s)")}</label>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  max={300}
-                  value={tblBank}
-                  onChange={(e) => setTblBank(e.target.value)}
-                  className="w-full rounded-xl bg-well border border-line px-3 py-2.5 text-base sm:text-sm text-ink font-mono"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs text-ink-2 mb-1">
-                {t("Table Password (optional)")}
-              </label>
-              <input
-                type="password"
-                value={tblPassword}
-                onChange={(e) => setTblPassword(e.target.value)}
-                placeholder={t("Leave blank for open link")}
-                className="w-full rounded-xl bg-well border border-line px-3 py-2.5 text-base sm:text-sm text-ink"
-              />
-            </div>
-
-            <label className="flex items-center gap-2.5 text-xs text-ink-2 cursor-pointer py-1">
-              <input
-                type="checkbox"
-                checked={tblRabbit}
-                onChange={(e) => setTblRabbit(e.target.checked)}
-                className="accent-key w-4 h-4"
-              />
-              {t("Enable Rabbit Hunting")}
-            </label>
-
-            <button
-              type="submit"
-              className="w-full min-h-[46px] py-2.5 rounded-full bg-key hover:bg-key-2 active:scale-[0.98] text-on-key text-sm font-bold cursor-pointer"
-            >
-              {t("Launch Table")}
-            </button>
+            <Button type="submit" size="lg" className="w-full">
+              {t("Save profile")}
+            </Button>
           </form>
-        </div>
-      )}
 
-      {/* Hand History by Table Modal */}
-      {handsModalTable && (
-        <div
-          onClick={() => setHandsModalTable(null)}
-          className="fixed inset-0 z-50 bg-[#061d15]/75 flex items-center justify-center p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl rounded-2xl paper p-5 sm:p-6 space-y-4 max-h-[88dvh] flex flex-col"
-          >
-            <div className="flex items-start justify-between gap-2 shrink-0">
-              <div>
-                <h3 className="text-xl font-normal leading-tight text-ink">
-                  {t("Hand History — {name}", { name: handsModalTable.tableName })}
-                </h3>
-                <p className="text-xs text-ink-2">
-                  {t("{stakes} • last {n} hands", {
-                    stakes: formatStakesLabel(
-                      handsModalTable.smallBlind,
-                      handsModalTable.bigBlind,
-                      handsModalTable.ante,
-                      handsModalTable.anteType
-                    ),
-                    n: handsList.length,
-                  })}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setHandsModalTable(null)}
-                className="w-9 h-9 flex items-center justify-center rounded-full hover:bg-well-2 text-ink-2 hover:text-ink cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1">
-              {handsLoading ? (
-                <div className="py-10 text-center text-xs text-ink-2">
-                  {t("Loading hand history...")}
-                </div>
-              ) : handsError ? (
-                <div className="rounded-xl bg-bad/15 border border-bad/35 p-3 text-xs text-bad">
-                  {ts(handsError)}
-                </div>
-              ) : handsList.length === 0 ? (
-                <div className="py-10 text-center text-xs text-ink-3">
-                  {t("No hands have been dealt at this table.")}
-                </div>
-              ) : (
-                handsList.map((hand) => (
-                  <div
-                    key={hand.handNumber}
-                    className="rounded-xl border border-line bg-well p-3.5 space-y-2 text-xs"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono font-bold text-good">
-                        Hand #{hand.handNumber}
-                      </span>
-                      <span className="font-mono text-warn font-semibold">
-                        Pot: {hand.potTotal.toLocaleString()}
-                      </span>
-                    </div>
-
-                    {hand.board.length > 0 && (
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-ink-3">Board:</span>
-                        <span className="font-mono text-ink bg-well px-2 py-0.5 rounded">
-                          {hand.board.map(formatCard).join(" ")}
-                        </span>
-                      </div>
-                    )}
-
-                    <p className="text-ink font-medium">{ts(hand.summary)}</p>
-
-                    {hand.actions.length > 0 && (
-                      <details className="text-[11px] text-ink-2">
-                        <summary className="cursor-pointer hover:text-ink select-none">
-                          {t("{n} actions", { n: hand.actions.length })}
-                        </summary>
-                        <div className="mt-1.5 space-y-0.5 pl-2 border-l border-line font-mono">
-                          {hand.actions.map((a, idx) => (
-                            <div key={idx}>
-                              <span className="text-ink-3 uppercase">[{a.street}]</span>{" "}
-                              <span className="text-ink">{a.displayName}</span>:{" "}
-                              <span className="text-good">{a.action}</span>
-                              {a.amount > 0 ? ` ${a.amount}` : ""}
-                            </div>
-                          ))}
-                        </div>
-                      </details>
-                    )}
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Edit Profile & Change Password Modal */}
-      {profileOpen && (
-        <div
-          onClick={() => setProfileOpen(false)}
-          className="fixed inset-0 z-50 bg-[#061d15]/75 flex items-center justify-center p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-2xl paper p-6 space-y-5 max-h-[92dvh] overflow-y-auto"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-xl font-normal leading-tight text-ink">{t("Profile & Security")}</h3>
-              <button
-                type="button"
-                onClick={() => setProfileOpen(false)}
-                className="w-9 h-9 flex items-center justify-center rounded-full hover:bg-well-2 text-ink-2 hover:text-ink cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-
+          {!user.isDev && (
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
-                await updateProfile(profileName);
-                setProfileOpen(false);
+                setPwError(null);
+                setPwSuccess(null);
+                if (newPassword.length < 6) {
+                  setPwError("New password must have at least 6 characters");
+                  return;
+                }
+                if (newPassword !== confirmPassword) {
+                  setPwError("New passwords do not match");
+                  return;
+                }
+                setPwSubmitting(true);
+                try {
+                  await changePassword(currentPassword, newPassword);
+                  setCurrentPassword("");
+                  setNewPassword("");
+                  setConfirmPassword("");
+                  setPwSuccess("Password changed!");
+                } catch (err) {
+                  setPwError(err instanceof Error ? err.message : "Password change failed");
+                } finally {
+                  setPwSubmitting(false);
+                }
               }}
-              className="space-y-3"
+              className="space-y-4 pt-5 border-t border-line"
             >
-              <div>
-                <label className="block text-xs text-ink-2 mb-1">{t("Display Name")}</label>
-                <input
-                  type="text"
-                  required
-                  maxLength={32}
-                  value={profileName}
-                  onChange={(e) => setProfileName(e.target.value)}
-                  className="w-full rounded-xl bg-well border border-line px-3 py-2 text-base sm:text-sm text-ink focus:outline-none focus:border-ink"
-                />
-              </div>
-              <button
-                type="submit"
-                className="w-full min-h-[42px] py-2 rounded-full bg-key hover:bg-key-2 text-on-key text-sm font-bold cursor-pointer"
-              >
-                {t("Save display name")}
-              </button>
+              <h3 className="text-xl leading-tight text-ink">{t("Change password")}</h3>
+              {pwError && <Notice tone="bad">{ts(pwError)}</Notice>}
+              {pwSuccess && <Notice tone="good">{ts(pwSuccess)}</Notice>}
+              <TextField
+                label={t("Current password")}
+                type="password"
+                autoComplete="current-password"
+                required
+                value={currentPassword}
+                onChange={setCurrentPassword}
+              />
+              <TextField
+                label={t("New password (at least 6 characters)")}
+                type="password"
+                autoComplete="new-password"
+                required
+                minLength={6}
+                value={newPassword}
+                onChange={setNewPassword}
+              />
+              <TextField
+                label={t("Confirm new password")}
+                type="password"
+                autoComplete="new-password"
+                required
+                minLength={6}
+                value={confirmPassword}
+                onChange={setConfirmPassword}
+              />
+              <Button type="submit" size="lg" variant="quiet" disabled={pwSubmitting} className="w-full">
+                {pwSubmitting ? t("Updating...") : t("Change password")}
+              </Button>
             </form>
+          )}
 
-            {!user.isDev && (
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  setPwError(null);
-                  setPwSuccess(null);
-                  if (newPassword.length < 6) {
-                    setPwError("New password must have at least 6 characters");
-                    return;
-                  }
-                  if (newPassword !== confirmPassword) {
-                    setPwError("New passwords do not match");
-                    return;
-                  }
-                  setPwSubmitting(true);
-                  try {
-                    await changePassword(currentPassword, newPassword);
-                    setCurrentPassword("");
-                    setNewPassword("");
-                    setConfirmPassword("");
-                    setPwSuccess("Password changed!");
-                  } catch (err) {
-                    setPwError(err instanceof Error ? err.message : "Password change failed");
-                  } finally {
-                    setPwSubmitting(false);
-                  }
-                }}
-                className="space-y-3 pt-4 border-t border-line"
-              >
-                <h4 className="text-sm font-semibold text-ink">{t("Change password")}</h4>
-                {pwError && (
-                  <div className="rounded-lg bg-bad/15 border border-bad/35 px-3 py-2 text-xs text-bad">
-                    {ts(pwError)}
-                  </div>
-                )}
-                {pwSuccess && (
-                  <div className="rounded-lg bg-good/15 border border-good/35 px-3 py-2 text-xs text-good">
-                    {ts(pwSuccess)}
-                  </div>
-                )}
-                <div>
-                  <label className="block text-xs text-ink-2 mb-1">{t("Current password")}</label>
-                  <input
-                    type="password"
-                    required
-                    value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="w-full rounded-xl bg-well border border-line px-3 py-2 text-base sm:text-sm text-ink focus:outline-none focus:border-ink"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs text-ink-2 mb-1">
-                    {t("New password (at least 6 characters)")}
-                  </label>
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="w-full rounded-xl bg-well border border-line px-3 py-2 text-base sm:text-sm text-ink focus:outline-none focus:border-ink"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs text-ink-2 mb-1">{t("Confirm new password")}</label>
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="w-full rounded-xl bg-well border border-line px-3 py-2 text-base sm:text-sm text-ink focus:outline-none focus:border-ink"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={pwSubmitting}
-                  className="w-full min-h-[42px] py-2 rounded-full bg-well hover:bg-well-2 disabled:opacity-50 border border-line text-ink text-sm font-semibold cursor-pointer"
-                >
-                  {pwSubmitting ? t("Updating...") : t("Change password")}
-                </button>
-              </form>
-            )}
-
-            {user.isAdmin && !user.isDev && (
-              <div className="space-y-3 pt-4 border-t border-line">
-                <div className="flex items-center gap-2">
-                  <RotateCcw className="w-4 h-4 text-warn shrink-0" />
-                  <h4 className="text-sm font-semibold text-ink">{t("Admin: reset password")}</h4>
-                </div>
-                <p className="text-[11px] text-ink-2">
-                  {t("Set a member's password back to {password} when they forget it.", {
+          {user.isAdmin && !user.isDev && (
+            <div className="space-y-3 pt-5 border-t border-line">
+              <h3 className="text-xl leading-tight text-ink">{t("Admin: reset password")}</h3>
+              <p className="text-[13px] text-ink-2">
+                {t("Set a member's password back to {password} when they forget it.", {
+                  password: "123456",
+                })}
+              </p>
+              {resetError && <Notice tone="bad">{ts(resetError)}</Notice>}
+              {resetSuccess && (
+                <Notice tone="good">
+                  {t("Password of {name} was reset to {password}", {
+                    name: resetSuccess,
                     password: "123456",
                   })}
-                </p>
-                {resetError && (
-                  <div className="rounded-lg bg-bad/15 border border-bad/35 px-3 py-2 text-xs text-bad">
-                    {ts(resetError)}
-                  </div>
-                )}
-                {resetSuccess && (
-                  <div className="rounded-lg bg-good/15 border border-good/35 px-3 py-2 text-xs text-good">
-                    {t("Password of {name} was reset to {password}", {
-                      name: resetSuccess,
-                      password: "123456",
-                    })}
-                  </div>
-                )}
-                <div className="flex items-center gap-2">
-                  <select
-                    value={resetTarget}
-                    onChange={(e) => setResetTarget(e.target.value)}
-                    aria-label={t("Choose the account to reset")}
-                    className="flex-1 rounded-xl bg-well border border-line px-3 py-2 text-base sm:text-xs font-mono text-ink focus:outline-none focus:border-ink"
-                  >
-                    {PROVISIONED_REPORT_USERNAMES.map((uname) => (
-                      <option key={uname} value={uname}>
-                        {uname}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    disabled={resetSubmitting}
-                    onClick={async () => {
-                      setResetError(null);
-                      setResetSuccess(null);
-                      setResetSubmitting(true);
-                      try {
-                        await apiFetch<{ ok: boolean }>("/api/admin/reset-password", user.token, {
-                          method: "POST",
-                          body: JSON.stringify({ targetUsername: resetTarget }),
-                        });
-                        setResetSuccess(resetTarget);
-                      } catch (err) {
-                        setResetError(
-                          err instanceof Error ? err.message : "Password reset failed"
-                        );
-                      } finally {
-                        setResetSubmitting(false);
-                      }
-                    }}
-                    className="px-3 py-2 min-h-[38px] rounded-full bg-chip hover:bg-chip-2 disabled:opacity-50 text-chip-ink text-xs font-bold shrink-0 cursor-pointer"
-                  >
-                    {resetSubmitting ? t("Resetting...") : t("Reset to {password}", { password: "123456" })}
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
+                </Notice>
+              )}
+              <Select
+                label={t("Choose the account to reset")}
+                value={resetTarget}
+                options={PROVISIONED_REPORT_USERNAMES.map((name) => ({ value: name, label: name }))}
+                onChange={setResetTarget}
+              />
+              <Button
+                variant="chip"
+                size="lg"
+                className="w-full"
+                disabled={resetSubmitting}
+                onClick={async () => {
+                  setResetError(null);
+                  setResetSuccess(null);
+                  setResetSubmitting(true);
+                  try {
+                    await apiFetch<{ ok: boolean }>("/api/admin/reset-password", user.token, {
+                      method: "POST",
+                      body: JSON.stringify({ targetUsername: resetTarget }),
+                    });
+                    setResetSuccess(resetTarget);
+                  } catch (err) {
+                    setResetError(
+                      err instanceof Error ? err.message : "Password reset failed"
+                    );
+                  } finally {
+                    setResetSubmitting(false);
+                  }
+                }}
+              >
+                {resetSubmitting ? t("Resetting...") : t("Reset to {password}", { password: "123456" })}
+              </Button>
+            </div>
+          )}
+        </Dialog>
       )}
     </div>
   );

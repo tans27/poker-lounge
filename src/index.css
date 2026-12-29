@@ -98,6 +98,16 @@ html[data-theme="light"] .paper,
     font-family: var(--font-display);
   }
 
+  /* Numbers are typed; the browser's tiny arrows only take room */
+  input[type="number"] {
+    appearance: textfield;
+  }
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    appearance: none;
+    margin: 0;
+  }
+
   /* Fingers need bigger targets than a mouse pointer */
   @media (pointer: coarse) {
     button,

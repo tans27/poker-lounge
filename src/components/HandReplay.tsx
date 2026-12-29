@@ -110,9 +110,9 @@ export function HandReplay({
       <div className="shrink-0 w-full max-w-2xl mx-auto px-3 pt-2 space-y-2">
         <p
           aria-live="polite"
-          className="h-10 flex items-center justify-center text-center text-sm font-semibold text-ink line-clamp-2"
+          className="h-8 leading-8 text-center text-sm font-semibold text-ink truncate"
         >
-          {ts(frame.caption)}
+          {atEnd ? t("Result") : ts(frame.caption)}
         </p>
         <div className="flex items-center gap-2">
           <button

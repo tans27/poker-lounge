@@ -8,6 +8,8 @@ export const SHOWDOWN_INTRO_MS = 300;
 export const SHOWDOWN_CARD_STEP_MS = 450;
 export const SHOWDOWN_STREET_STEP_MS = 2000;
 export const SHOWDOWN_WINNER_PAUSE_MS = 600;
+/** All cards are face up, the board is not complete: time to read the win percentages. */
+export const SHOWDOWN_ODDS_PAUSE_MS = 2000;
 
 /** Board sizes reached by flop / turn / river. */
 const STREET_BOARD_SIZES = [3, 4, 5] as const;
@@ -23,6 +25,7 @@ export function computeShowdownRevealMs(
   return (
     SHOWDOWN_INTRO_MS +
     hiddenCardSlots * SHOWDOWN_CARD_STEP_MS +
+    (runoutStages > 0 ? SHOWDOWN_ODDS_PAUSE_MS : 0) +
     runoutStages * SHOWDOWN_STREET_STEP_MS +
     SHOWDOWN_WINNER_PAUSE_MS
   );
@@ -50,13 +53,16 @@ export function getShowdownProgress(
       Math.floor((elapsedMs - SHOWDOWN_INTRO_MS) / SHOWDOWN_CARD_STEP_MS) + 1
     )
   );
-  const holePhaseEnd = SHOWDOWN_INTRO_MS + hiddenCardSlots * SHOWDOWN_CARD_STEP_MS;
-
-  let boardCount = baseBoardLength;
-  let stagesDone = 0;
   const missingSizes = STREET_BOARD_SIZES.filter(
     (n) => baseBoardLength < n && n <= finalBoardLength
   );
+  const holePhaseEnd =
+    SHOWDOWN_INTRO_MS +
+    hiddenCardSlots * SHOWDOWN_CARD_STEP_MS +
+    (missingSizes.length > 0 ? SHOWDOWN_ODDS_PAUSE_MS : 0);
+
+  let boardCount = baseBoardLength;
+  let stagesDone = 0;
   if (elapsedMs >= holePhaseEnd) {
     stagesDone = Math.floor((elapsedMs - holePhaseEnd) / SHOWDOWN_STREET_STEP_MS) + 1;
     stagesDone = Math.min(stagesDone, missingSizes.length);

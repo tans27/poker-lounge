@@ -630,6 +630,7 @@ export function startHand(state: TableEngineState, callbacks: EngineCallbacks = 
         seatIndex: seat.seatIndex,
         userId: seat.userId,
         displayName: seat.displayName,
+        avatarUrl: seat.avatarUrl,
         startStack: seat.stack,
       });
       const ledgerEntry = ensureLedgerEntry(state, seat.userId, seat.displayName);

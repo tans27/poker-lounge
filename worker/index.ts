@@ -1,3 +1,4 @@
+import { cleanAvatar } from "../shared/avatar.ts";
 import { PROVISIONED_REPORT_USERNAMES, type AnteType, type TableConfig } from "../shared/types.ts";
 import { DEFAULT_NEXT_HAND_DELAY_SECONDS } from "../shared/pacing.ts";
 import {
@@ -143,7 +144,7 @@ export default {
         const updated = await localStore.upsertProfileOverride(
           user.userId,
           cleanName,
-          body.avatarUrl
+          cleanAvatar(body.avatarUrl)
         );
 
         const refreshedToken = await signUsernameToken(
