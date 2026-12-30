@@ -198,7 +198,8 @@ html[data-theme="light"] .paper,
   width: 100%;
   height: 100%;
   transform-style: preserve-3d;
-  transition: transform 440ms cubic-bezier(0.22, 1, 0.36, 1);
+  /* Same speed both ways, so the edge is seen exactly halfway */
+  transition: transform 420ms cubic-bezier(0.45, 0, 0.55, 1);
 }
 
 .card-3d-inner.is-face-down {
@@ -216,11 +217,11 @@ html[data-theme="light"] .paper,
   transform: rotateY(180deg);
 }
 
-/* Really hide the far side, halfway through the turn: Safari can draw it on top
+/* Really hide the far side, exactly halfway through the turn: Safari can draw it on top
    when it only depends on backface-visibility. */
 .card-3d-front,
 .card-3d-back {
-  transition: visibility 0s 60ms;
+  transition: visibility 0s 210ms;
 }
 
 .card-3d-back,
@@ -233,22 +234,22 @@ html[data-theme="light"] .paper,
 }
 
 @keyframes cardSideAway {
-  0%, 44% { visibility: visible; }
-  44.1%, 100% { visibility: hidden; }
+  0%, 65% { visibility: visible; }
+  65.1%, 100% { visibility: hidden; }
 }
 
 @keyframes cardSideIn {
-  0%, 44% { visibility: hidden; }
-  44.1%, 100% { visibility: visible; }
+  0%, 65% { visibility: hidden; }
+  65.1%, 100% { visibility: visible; }
 }
 
 .animate-card-flip-in > .card-3d-back {
-  animation: cardSideAway 560ms linear both;
+  animation: cardSideAway 600ms linear backwards;
   animation-delay: inherit;
 }
 
 .animate-card-flip-in > .card-3d-front {
-  animation: cardSideIn 560ms linear both;
+  animation: cardSideIn 600ms linear backwards;
   animation-delay: inherit;
 }
 
@@ -266,14 +267,15 @@ html[data-theme="light"] .paper,
 }
 
 .animate-card-deal-fly {
-  animation: cardDealFly 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  /* "backwards": a card that has landed is an ordinary element again, not a layer to keep */
+  animation: cardDealFly 400ms cubic-bezier(0.25, 0.75, 0.3, 1) backwards;
 }
 
 @keyframes cardFlipIn {
   0% {
     transform: rotateY(180deg);
   }
-  35% {
+  30% {
     transform: rotateY(180deg);
   }
   100% {
@@ -282,7 +284,7 @@ html[data-theme="light"] .paper,
 }
 
 .animate-card-flip-in {
-  animation: cardFlipIn 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: cardFlipIn 600ms cubic-bezier(0.45, 0, 0.55, 1) backwards;
 }
 
 .card-winner-glow {
@@ -290,84 +292,90 @@ html[data-theme="light"] .paper,
   border-color: var(--color-chip);
 }
 
+/* Everything that crosses the table moves with transform only: no new layout per frame */
 @keyframes chipFly {
   0% {
-    left: 50%;
-    top: 46%;
     opacity: 0;
-    transform: translate(-50%, -50%) scale(0.7);
+    transform: translate(var(--from)) translate(-50%, -50%) scale(0.7);
   }
-  15% {
+  15%,
+  70% {
     opacity: 1;
   }
   100% {
-    left: var(--to-left, 50%);
-    top: var(--to-top, 50%);
     opacity: 0;
-    transform: translate(-50%, -50%) scale(1);
+    transform: translate(var(--to)) translate(-50%, -50%) scale(1);
   }
 }
 
 .animate-chip-fly {
-  animation: chipFly 1500ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: chipFly 1500ms cubic-bezier(0.45, 0, 0.2, 1) both;
 }
 
 /* A reaction thrown from one seat to another; it lands and stays for a moment */
 @keyframes reactionThrow {
   0% {
-    left: var(--from-left);
-    top: var(--from-top);
     opacity: 0;
-    transform: translate(-50%, -50%) scale(0.5);
+    transform: translate(var(--from)) translate(-50%, -50%) scale(0.5) rotate(0deg);
   }
   10% {
     opacity: 1;
   }
   35% {
-    left: var(--to-left);
-    top: var(--to-top);
-    transform: translate(-50%, -50%) scale(1.35) rotate(360deg);
+    transform: translate(var(--to)) translate(-50%, -50%) scale(1.35) rotate(360deg);
   }
   45%,
   88% {
-    left: var(--to-left);
-    top: var(--to-top);
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1) rotate(360deg);
+    transform: translate(var(--to)) translate(-50%, -50%) scale(1) rotate(360deg);
   }
   100% {
-    left: var(--to-left);
-    top: var(--to-top);
     opacity: 0;
-    transform: translate(-50%, -50%) scale(0.9) rotate(360deg);
+    transform: translate(var(--to)) translate(-50%, -50%) scale(0.9) rotate(360deg);
   }
 }
 
 .animate-reaction-throw {
-  left: var(--to-left);
-  top: var(--to-top);
-  transform: translate(-50%, -50%);
+  transform: translate(var(--to)) translate(-50%, -50%);
   animation: reactionThrow 2.4s ease-out both;
+}
+
+@keyframes turnBar {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+.animate-turn-bar {
+  animation: turnBar linear both;
 }
 
 @keyframes turnGlow {
   0%,
   100% {
-    box-shadow: 0 0 0 2px var(--color-chip);
+    opacity: 0;
   }
   50% {
-    box-shadow: 0 0 0 5px var(--color-chip);
+    opacity: 1;
   }
 }
 
-/* Only for the viewer's own turn */
+/* Only for the viewer's own turn; needs a positioned element. The wide ring is always
+   drawn and only fades: growing a shadow would paint it again on every frame. */
 .turn-glow {
-  box-shadow: 0 0 0 3px var(--color-chip);
+  box-shadow: 0 0 0 2px var(--color-chip);
+}
+.turn-glow::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  box-shadow: 0 0 0 5px var(--color-chip);
+  pointer-events: none;
   animation: turnGlow 1.4s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .turn-glow,
+  .turn-glow::after,
   .animate-chip-fly,
   .animate-card-deal-fly,
   .animate-card-flip-in,

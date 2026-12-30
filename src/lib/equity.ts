@@ -76,6 +76,7 @@ export function score7(cards: ArrayLike<number>): number {
 }
 
 const SAMPLES = 20_000;
+const SAMPLES_PER_STEP = 200;
 
 /**
  * Share of the pot each hand wins on average (0-1, sums to 1; a split counts for its part).
@@ -83,6 +84,15 @@ const SAMPLES = 20_000;
  * ones for the same cards, so everyone at the table sees the same number.
  */
 export function computeEquity(hands: Card[][], board: Card[]): number[] {
+  const steps = equitySteps(hands, board);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+/** The same in small steps, for callers that must not block the screen. */
+export function* equitySteps(hands: Card[][], board: Card[]): Generator<undefined, number[]> {
   const holes = hands.map((h) => h.map(toInt));
   const known = board.map(toInt);
   const used = new Set([...known, ...holes.flat()]);
@@ -141,6 +151,7 @@ export function computeEquity(hands: Card[][], board: Card[]): number[] {
         seven[known.length + i] = card;
       }
       play();
+      if (n % SAMPLES_PER_STEP === SAMPLES_PER_STEP - 1) yield;
     }
   }
   return shares.map((s) => s / boards);

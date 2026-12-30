@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { PublicTableState } from "../../shared/types.ts";
-import { getShowdownProgress } from "../../shared/showdown.ts";
+import { getShowdownProgress, type ShowdownProgress } from "../../shared/showdown.ts";
 import { hideUnrevealed } from "./hideUnrevealed.ts";
 import { speedFactor } from "../../shared/pacing.ts";
 
@@ -34,6 +34,20 @@ function buildHiddenSlots(table: PublicTableState, viewerUserId: string): Reveal
   return slots;
 }
 
+function progressAt(
+  table: PublicTableState,
+  session: ShowdownRevealSession,
+  slotCount: number,
+  elapsed: number
+): ShowdownProgress {
+  return getShowdownProgress(
+    elapsed / speedFactor(table.config.gameSpeed),
+    slotCount,
+    Math.min(session.baseBoard, table.board.length),
+    table.board.length
+  );
+}
+
 /**
  * Turns the instantly-revealed server showdown into a staged presentation:
  * opponent hole cards flip one by one, then the remaining board streets,
@@ -44,8 +58,9 @@ export function useShowdownReveal(
   session: ShowdownRevealSession | null,
   viewerUserId: string
 ): { displayTable: PublicTableState | null; revealing: boolean } {
-  const factor = speedFactor(table?.config.gameSpeed);
-  const [now, setNow] = useState(() => Date.now());
+  // Only changes when another card is due: the page is not drawn again in between,
+  // which would make the cards that are turning over stutter
+  const [shown, setShown] = useState<(ShowdownProgress & { startedAt: number }) | null>(null);
   const [finishedAt, setFinishedAt] = useState<number | null>(null);
 
   const active =
@@ -56,11 +71,24 @@ export function useShowdownReveal(
     finishedAt !== session.startedAt;
 
   useEffect(() => {
-    if (!active) return;
-    setNow(Date.now());
-    const id = window.setInterval(() => setNow(Date.now()), 80);
+    if (!active || !table || !session) return;
+    const slotCount = buildHiddenSlots(table, viewerUserId).length;
+    const tick = () => {
+      const next = progressAt(table, session, slotCount, Date.now() - session.startedAt);
+      setShown((old) =>
+        old &&
+        old.startedAt === session.startedAt &&
+        old.revealedSlots === next.revealedSlots &&
+        old.boardCount === next.boardCount &&
+        old.done === next.done
+          ? old
+          : { ...next, startedAt: session.startedAt }
+      );
+    };
+    tick();
+    const id = window.setInterval(tick, 50);
     return () => window.clearInterval(id);
-  }, [active, session?.startedAt]);
+  }, [active, table, session, viewerUserId]);
 
   const result = useMemo(() => {
     if (!table || !session || !active) {
@@ -68,13 +96,8 @@ export function useShowdownReveal(
     }
 
     const slots = buildHiddenSlots(table, viewerUserId);
-    const elapsed = now - session.startedAt;
-    const progress = getShowdownProgress(
-      elapsed / factor,
-      slots.length,
-      Math.min(session.baseBoard, table.board.length),
-      table.board.length
-    );
+    const progress =
+      shown?.startedAt === session.startedAt ? shown : progressAt(table, session, slots.length, 0);
 
     if (progress.done) {
       return { displayTable: table, revealing: false, done: true };
@@ -86,7 +109,7 @@ export function useShowdownReveal(
     const displayTable = hideUnrevealed(table, hiddenCards, progress.boardCount);
 
     return { displayTable, revealing: true, done: false };
-  }, [table, session, active, now, viewerUserId, factor]);
+  }, [table, session, active, shown, viewerUserId]);
 
   useEffect(() => {
     if (result.done && session) {

@@ -130,7 +130,7 @@ function Bar({
         wide ? "gap-1 sm:gap-1.5 short:gap-1.5" : "gap-1.5 sm:gap-2"
       } ${
         active
-          ? "paper border-transparent turn-glow"
+          ? "relative paper border-transparent turn-glow"
           : children
             ? "bg-seat border-transparent"
             : "border-transparent"

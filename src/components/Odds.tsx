@@ -5,9 +5,9 @@ import { formatEquity } from "../lib/equity.ts";
 /** Shorter than the pause between the last card and the winner. */
 const COUNT_MS = 500;
 
-/** Counts from the number on screen to the new one. */
-function useCounting(target: number): number {
-  const [shown, setShown] = useState(target);
+/** Counts from the number on screen to the new one. Only a new text is drawn, not every frame. */
+function useCounting(target: number): string {
+  const [shown, setShown] = useState(() => formatEquity(target));
   const current = useRef(target);
 
   useEffect(() => {
@@ -15,7 +15,7 @@ function useCounting(target: number): number {
     if (from === target) return;
     const show = (value: number) => {
       current.current = value;
-      setShown(value);
+      setShown(formatEquity(value));
     };
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       show(target);
@@ -41,7 +41,7 @@ export function Odds({ share, className }: { share: number; className: string })
       title={t("Chance to win")}
       className={`rounded-full text-center font-extrabold tabular-nums whitespace-nowrap transition-colors duration-500 ${className}`}
     >
-      {formatEquity(useCounting(share))}
+      {useCounting(share)}
     </span>
   );
 }

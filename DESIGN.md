@@ -45,6 +45,7 @@ changes what `.paper` looks like.
   away, pause and end are in the top bar; chat, log and reactions are in the action bar, which has one height in every
   state, also while choosing a bet.
 - Once every live hand is face up, each one shows its chance to win (`src/lib/equity.ts`) until the next hand, also next to the result; yellow marks the favourite. The number counts to its new value. Replays use the same badge in the same place, at every step.
+- Things that move only change `transform` and `opacity`, and timers never draw the whole table again. A timer or a moving `left`/`top` makes phones stutter.
 - Reactions show for about 2 seconds and never cover the viewer's own cards. Tap another player to throw one at them.
 
 ## Shared components (`src/components/ui`)

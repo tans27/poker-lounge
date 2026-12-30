@@ -15,7 +15,9 @@ import {
   type SeatAnchor,
   type TableLayout,
 } from "../lib/tableLayout.ts";
-import { computeEquity, getAllInHands, getReplayHands } from "../lib/equity.ts";
+import { getAllInHands, getReplayHands } from "../lib/equity.ts";
+import { useEquity } from "../lib/useEquity.ts";
+import { useSecondsLeft } from "../lib/useSecondsLeft.ts";
 import { Portrait } from "./Cover.tsx";
 import { FitText } from "./FitText.tsx";
 import { Odds } from "./Odds.tsx";
@@ -75,10 +77,18 @@ function useAvailableSize() {
 const isMirrored = (pos: SeatAnchor) => pos.left > 55;
 const isMiddle = (pos: SeatAnchor) => pos.left >= 45 && pos.left <= 55;
 
+/** A place on the table as "x, y" in px, for a transform. */
+const onTable = (pos: SeatAnchor, layout: TableLayout, dx = 0, dy = 0) =>
+  `${Math.round((pos.left / 100) * layout.width + dx)}px, ${Math.round((pos.top / 100) * layout.height + dy)}px`;
+
+/** Room for the odds at the outer edge under a phone seat. */
+const ODDS_WIDTH = 42;
+
 /**
  * Where a seat's bet sits. On phones every seat has its own spot beside its cards, right
  * above the name box, so bets never land on another player. Face-up cards are as wide as
  * the seat: then the bet goes below the name box, next to the odds.
+ * In px and as a transform, so the browser can slide it without a new layout.
  */
 function getBetPosition(
   pos: SeatAnchor,
@@ -87,9 +97,7 @@ function getBetPosition(
   layout: TableLayout
 ): CSSProperties {
   const at = (dx: number, dy: number, align = "-50%") => ({
-    left: `calc(${pos.left}% + ${Math.round(dx)}px)`,
-    top: `calc(${pos.top}% + ${Math.round(dy)}px)`,
-    transform: `translate(${align}, -50%)`,
+    transform: `translate(${onTable(pos, layout, dx, dy)}) translate(${align}, -50%)`,
   });
   if (isHero) {
     return at(0, layout.compact ? -(layout.heroSeat.panel + layout.heroSeat.peek) / 2 - 12 : -112);
@@ -99,8 +107,8 @@ function getBetPosition(
     const half = (panel + peek) / 2;
     if (cardsUp) {
       return isMirrored(pos)
-        ? at(-width / 2, half + 10, "0%")
-        : at(width / 2, half + 10, "-100%");
+        ? at(width / 2 - ODDS_WIDTH, half + 10, "-100%")
+        : at(ODDS_WIDTH - width / 2, half + 10, "0%");
     }
     // Sideways the pot is close below that seat
     if (isMiddle(pos) && pos.top < 50) return at(0, half + (layout.mode === "portrait" ? 18 : 10));
@@ -112,21 +120,22 @@ function getBetPosition(
   const vy = layout.center.top - pos.top;
   const length = Math.hypot(vx, vy) || 1;
   // Face-up cards come with a row of badges below the seat
-  return at((vx / length) * 125, (vy / length) * (cardsUp ? 90 : 72));
+  return at((vx / length) * 146, (vy / length) * (cardsUp ? 90 : 72));
 }
 
 /** A bet in front of a player. When the street ends it slides into the pot. */
 function BetPill({
   amount,
   position,
-  center,
+  pot,
   compact,
   tight,
   label,
 }: {
   amount: number;
   position: CSSProperties;
-  center: SeatAnchor;
+  /** Where the pot is, as "x, y". */
+  pot: string;
   compact: boolean;
   /** Little room to the next player: long amounts get smaller sooner. */
   tight: boolean;
@@ -152,12 +161,12 @@ function BetPill({
   const style: CSSProperties =
     amount > 0
       ? position
-      : { left: `${center.left}%`, top: `calc(${center.top}% - 60px)`, transform: "translate(-50%, -50%)", opacity: 0 };
+      : { transform: `translate(${pot}) translate(-50%, -50%)`, opacity: 0 };
 
   return (
     <div
       style={style}
-      className="absolute z-30 pointer-events-none transition-all duration-[420ms] ease-in"
+      className="absolute left-0 top-0 z-30 pointer-events-none transition-[transform,opacity] duration-[420ms] ease-in-out"
     >
       <span
         className={`flex items-center gap-1 rounded-full bg-chip text-chip-ink font-mono font-bold whitespace-nowrap ${
@@ -171,6 +180,48 @@ function BetPill({
       </span>
     </div>
   );
+}
+
+/** Time left to act. The browser runs it by itself, without drawing the table again. */
+function TurnBar({
+  deadline,
+  totalMs,
+  timeBank,
+  compact,
+}: {
+  deadline: number;
+  totalMs: number;
+  timeBank: boolean;
+  compact: boolean;
+}) {
+  const [low, setLow] = useState(false);
+  const delay = useMemo(() => Math.min(0, deadline - totalMs - Date.now()), [deadline, totalMs]);
+
+  useEffect(() => {
+    const msUntilLow = deadline - totalMs / 4 - Date.now();
+    setLow(msUntilLow <= 0);
+    if (msUntilLow <= 0) return;
+    const timer = window.setTimeout(() => setLow(true), msUntilLow);
+    return () => window.clearTimeout(timer);
+  }, [deadline, totalMs]);
+
+  return (
+    <div
+      className={`absolute inset-x-1 rounded-full bg-well-2 overflow-hidden ${
+        compact ? "bottom-0 h-[3px]" : "bottom-0.5 h-1"
+      }`}
+    >
+      <div
+        className={`h-full origin-left animate-turn-bar ${timeBank || low ? "bg-danger" : "bg-[#0e3b2c]"}`}
+        style={{ animationDuration: `${totalMs}ms`, animationDelay: `${delay}ms` }}
+      />
+    </div>
+  );
+}
+
+/** Counts down on its own, without drawing the table again. */
+function SecondsLeft({ deadline, text }: { deadline: number; text: (n: number) => string }) {
+  return <>{text(Math.max(1, useSecondsLeft(deadline) ?? 1))}</>;
 }
 
 function actionChipClass(action: string): string {
@@ -197,7 +248,8 @@ function SeatCard({
   isActing,
   winAmount,
   winningCards,
-  turnProgress,
+  turnDeadline,
+  turnMs,
   usingTimeBank,
   bigBlind,
   showBB,
@@ -225,7 +277,9 @@ function SeatCard({
   isActing: boolean;
   winAmount: number | null;
   winningCards: Set<string> | null;
-  turnProgress: number | null;
+  /** Only for the player who has to act. */
+  turnDeadline: number | null;
+  turnMs: number;
   usingTimeBank: boolean;
   bigBlind: number;
   showBB: boolean;
@@ -534,19 +588,8 @@ function SeatCard({
               className={`${compact && !isViewer ? "min-w-9 px-1" : "min-w-11 px-2"} ${oddsColor}`}
             />
           </span>
-        ) : isActing && turnProgress !== null ? (
-          <div
-            className={`absolute inset-x-1 rounded-full bg-well-2 overflow-hidden ${
-              compact ? "bottom-0 h-[3px]" : "bottom-0.5 h-1"
-            }`}
-          >
-            <div
-              className={`h-full transition-[width] duration-150 ease-linear ${
-                usingTimeBank || turnProgress < 0.25 ? "bg-danger" : "bg-[#0e3b2c]"
-              }`}
-              style={{ width: `${Math.min(1, turnProgress) * 100}%` }}
-            />
-          </div>
+        ) : isActing && turnDeadline !== null ? (
+          <TurnBar deadline={turnDeadline} totalMs={turnMs} timeBank={usingTimeBank} compact={compact} />
         ) : (
           action &&
           !compact && (
@@ -613,7 +656,6 @@ export function PokerTable({
   isReplay = false,
 }: PokerTableProps) {
   const { t, ts } = useLang();
-  const [now, setNow] = useState(() => Date.now());
   const speed = table.config.gameSpeed;
   const dealStepMs = pacing("dealCardMs", speed);
   const flopStaggerMs = pacing("flopCardStaggerMs", speed);
@@ -621,13 +663,6 @@ export function PokerTable({
   const { ref: areaRef, size } = useAvailableSize();
   const { open: pickerOpen, setOpen: setPickerOpen, rootRef: pickerRef } = usePopover<HTMLDivElement>();
   const [pickerSeat, setPickerSeat] = useState(0);
-
-  useEffect(() => {
-    if (table.turnDeadline === null && table.showWindowDeadline === null) return;
-    setNow(Date.now());
-    const id = setInterval(() => setNow(Date.now()), 150);
-    return () => clearInterval(id);
-  }, [table.turnDeadline, table.showWindowDeadline]);
 
   const viewerSeatIdx = table.seats.findIndex((s) => s?.userId === currentUserId);
   const viewerSeat = viewerSeatIdx >= 0 ? table.seats[viewerSeatIdx] : null;
@@ -683,27 +718,13 @@ export function PokerTable({
     (s) => s !== null && !s.sittingOut && s.stack > 0
   ).length;
 
-  const turnProgress = (() => {
-    if (table.turnDeadline === null) return null;
-    const totalMs =
-      (table.usingTimeBank
-        ? Math.max(1, table.config.timeBankSeconds)
-        : Math.max(1, table.config.turnTimerSeconds)) * 1000;
-    return Math.max(0, (table.turnDeadline - now) / totalMs);
-  })();
-
-  const nextHandCountdown = (() => {
-    if (
-      table.street !== "showdown" ||
-      table.showWindowDeadline === null ||
-      table.paused ||
-      !table.gameStarted ||
-      readyPlayersCount < 2
-    ) {
-      return null;
-    }
-    return Math.max(1, Math.ceil((table.showWindowDeadline - now) / 1000));
-  })();
+  const turnMs =
+    Math.max(1, table.usingTimeBank ? table.config.timeBankSeconds : table.config.turnTimerSeconds) *
+    1000;
+  const nextHandAt =
+    table.street === "showdown" && !table.paused && table.gameStarted && readyPlayersCount >= 2
+      ? table.showWindowDeadline
+      : null;
 
   const winningCards = useMemo(() => getWinningCards(table), [table]);
   const winnerPayouts = new Map<number, number>();
@@ -728,13 +749,7 @@ export function PokerTable({
   })();
 
   const allIn = isReplay ? getReplayHands(table) : getAllInHands(table);
-  const allInKey = allIn && JSON.stringify([allIn.hands, table.board]);
-  const equities = useMemo(
-    () => (allIn ? computeEquity(allIn.hands, table.board) : null),
-    // Same cards, same answer: the table object changes many times a second
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [allInKey]
-  );
+  const equities = useEquity(allIn, table.board);
   const equityAt = (seatIndex: number) => {
     const i = allIn?.seats.indexOf(seatIndex) ?? -1;
     return i >= 0 && equities ? equities[i] : null;
@@ -978,20 +993,23 @@ export function PokerTable({
                 </div>
               )}
 
-              {nextHandCountdown !== null && compact && isViewerHost && (
+              {nextHandAt !== null && compact && isViewerHost && (
                 <button
                   type="button"
                   onClick={onStartGame}
                   className="min-h-9 flex items-center gap-1.5 px-3.5 rounded-full bg-key hover:bg-key-2 text-on-key text-xs font-bold whitespace-nowrap cursor-pointer"
                 >
                   {t("Deal Now")}
-                  <span className="min-w-[2.5ch] tabular-nums font-medium opacity-80">{nextHandCountdown}s</span>
+                  <span className="min-w-[2.5ch] tabular-nums font-medium opacity-80"><SecondsLeft deadline={nextHandAt} text={(n) => `${n}s`} /></span>
                 </button>
               )}
-              {nextHandCountdown !== null && !(compact && isViewerHost) && (
+              {nextHandAt !== null && !(compact && isViewerHost) && (
                 <div className={`flex items-center ${compact ? "gap-1.5 px-1.5" : "gap-2 px-2.5"} ${layout.mode === "landscape" ? "py-0" : "py-1"} rounded-lg bg-well border border-line text-xs text-ink`}>
                   <span className="tabular-nums whitespace-nowrap">
-                      {t(compact ? "Next in {n}s" : "Next hand in {n}s", { n: nextHandCountdown })}
+                      <SecondsLeft
+                        deadline={nextHandAt}
+                        text={(n) => t(compact ? "Next in {n}s" : "Next hand in {n}s", { n })}
+                      />
                     </span>
                   {isViewerHost && (
                     <button
@@ -1038,11 +1056,11 @@ export function PokerTable({
           return (
             <div
               key={`fly-${table.handNumber}-${w.seatIndex}`}
-              className="absolute z-30 pointer-events-none animate-chip-fly"
+              className="absolute left-0 top-0 z-30 pointer-events-none animate-chip-fly"
               style={
                 {
-                  "--to-left": `${wp.left}%`,
-                  "--to-top": `${wp.top}%`,
+                  "--from": onTable({ left: 50, top: 46 }, layout),
+                  "--to": onTable(wp, layout),
                   animationDuration: `${potFlyMs}ms`,
                 } as CSSProperties
               }
@@ -1070,7 +1088,7 @@ export function PokerTable({
                 key={table.handNumber}
                 amount={seat?.betThisStreet ?? 0}
                 position={getBetPosition(pos, isViewer, Boolean(seat?.visibleCards?.some(Boolean)), layout)}
-                center={center}
+                pot={onTable(center, layout, 0, -60)}
                 compact={compact}
                 tight={layout.mode === "landscape"}
                 label={(amount) => formatChips(amount, bb, showBB)}
@@ -1093,7 +1111,8 @@ export function PokerTable({
                   equity={equityAt(seatIdx)}
                   isReplay={isReplay}
                   isFavourite={equityAt(seatIdx) === bestEquity}
-                  turnProgress={table.actingSeat === seatIdx ? turnProgress : null}
+                  turnDeadline={table.actingSeat === seatIdx ? table.turnDeadline : null}
+                  turnMs={turnMs}
                   usingTimeBank={table.usingTimeBank}
                   bigBlind={bb}
                   showBB={showBB}
@@ -1143,13 +1162,11 @@ export function PokerTable({
               key={r.id}
               style={
                 {
-                  "--from-left": `${from.left}%`,
-                  "--from-top": `${from.top}%`,
-                  "--to-left": `calc(${to.left}% + ${beside.x}px)`,
-                  "--to-top": `calc(${to.top}% + ${beside.y}px)`,
+                  "--from": onTable(from, layout),
+                  "--to": onTable(to, layout, beside.x, beside.y),
                 } as CSSProperties
               }
-              className="absolute z-40 w-11 h-11 rounded-full bg-white flex items-center justify-center text-[28px] leading-none animate-reaction-throw pointer-events-none"
+              className="absolute left-0 top-0 z-40 w-11 h-11 rounded-full bg-white flex items-center justify-center text-[28px] leading-none animate-reaction-throw pointer-events-none"
             >
               {r.emoji}
             </div>
