@@ -45,14 +45,14 @@ describe("translations", () => {
     expect(missing).toEqual([]);
   });
 
-  it("translates hand names, log lines and results", () => {
-    expect(vi("Full House, As full of 10s")).toBe("Cù lũ A và 10");
-    expect(vi("Pair of Ks")).toBe("Đôi K");
+  it("translates log lines and results, but keeps the hand names", () => {
+    expect(vi("Full House, As full of 10s")).toBe("Full House, As full of 10s");
+    expect(vi("Pair of Ks")).toBe("Pair of Ks");
     expect(vi("An Le raised to 600 (All-In)")).toBe("An Le raise lên 600 (All-In)");
     expect(vi("An folded (stood up)")).toBe("An fold (rời ghế)");
     expect(vi("An was removed by host with 40 chips")).toBe("An bị chủ bàn đuổi với 40 chip");
-    expect(vi("An won 90 with Two Pair, As & 8s")).toBe("An thắng 90 với Hai đôi A & 8");
-    expect(vi("An won 90 (Flush, 9 high); Bo won 20")).toBe("An thắng 90 (Thùng, cao nhất 9); Bo thắng 20");
+    expect(vi("An won 90 with Two Pair, As & 8s")).toBe("An thắng 90 với Two Pair, As & 8s");
+    expect(vi("An won 90 (Flush, 9 high); Bo won 20")).toBe("An thắng 90 (Flush, 9 high); Bo thắng 20");
     expect(translateServerText("en", "Pair of Ks")).toBe("Pair of Ks");
   });
 });

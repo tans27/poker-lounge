@@ -312,6 +312,44 @@ html[data-theme="light"] .paper,
   animation: chipFly 1500ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* A reaction thrown from one seat to another; it lands and stays for a moment */
+@keyframes reactionThrow {
+  0% {
+    left: var(--from-left);
+    top: var(--from-top);
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.5);
+  }
+  10% {
+    opacity: 1;
+  }
+  35% {
+    left: var(--to-left);
+    top: var(--to-top);
+    transform: translate(-50%, -50%) scale(1.35) rotate(360deg);
+  }
+  45%,
+  88% {
+    left: var(--to-left);
+    top: var(--to-top);
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1) rotate(360deg);
+  }
+  100% {
+    left: var(--to-left);
+    top: var(--to-top);
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.9) rotate(360deg);
+  }
+}
+
+.animate-reaction-throw {
+  left: var(--to-left);
+  top: var(--to-top);
+  transform: translate(-50%, -50%);
+  animation: reactionThrow 2.4s ease-out both;
+}
+
 @keyframes turnGlow {
   0%,
   100% {
@@ -335,7 +373,8 @@ html[data-theme="light"] .paper,
   .animate-card-flip-in,
   .animate-card-flip-in > *,
   .animate-payout-float,
-  .animate-reaction-float {
+  .animate-reaction-float,
+  .animate-reaction-throw {
     animation: none !important;
   }
   .card-3d-inner {

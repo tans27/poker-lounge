@@ -18,7 +18,8 @@ import {
   canStartHand,
   createInitialTableState,
   getRebuyEligibility,
-  freezeClock,
+  requestEndTable,
+  requestPause,
   resumeClock,
   revealRabbitHunt,
   runPendingStep,
@@ -153,7 +154,7 @@ export class PokerTableDO extends DurableObject<Env> {
     const seatedCount = this.state ? this.state.seats.filter((s) => s !== null).length : 0;
     const status = computeTableLifecycleStatus(
       {
-        status: this.archived ? "inactive" : "active",
+        status: this.archived || this.state?.endedByHost ? "inactive" : "active",
         createdAt: this.createdAt,
         lastActivityAt: this.lastActivityAt,
         emptySince: this.emptySince,
@@ -624,6 +625,9 @@ export class PokerTableDO extends DurableObject<Env> {
   ): Promise<void> {
     const state = this.state!;
     if (this.getLifecycleStatus(now) === "inactive") {
+      if (state.endedByHost) {
+        throw new Error("The host ended this table. You can still view its history.");
+      }
       throw new Error("This table closed after 24 hours without activity. You can still view its history.");
     }
     this.lastActivityAt = now;
@@ -654,9 +658,13 @@ export class PokerTableDO extends DurableObject<Env> {
       case "emoji_reaction": {
         const seat = state.seats.find((s) => s?.userId === user.userId);
         if (!seat) return;
+        const target = state.seats.find((s) => s?.seatIndex === msg.targetSeatIndex);
+        // The player just left: nobody to throw it at
+        if (msg.targetSeatIndex !== undefined && !target) return;
         const reaction: EmojiReaction = {
           id: crypto.randomUUID(),
           seatIndex: seat.seatIndex,
+          ...(target && target !== seat && { targetSeatIndex: target.seatIndex }),
           userId: user.userId,
           emoji: msg.emoji.slice(0, 8),
           timestamp: now,
@@ -771,8 +779,14 @@ export class PokerTableDO extends DurableObject<Env> {
 
       case "approve_request": {
         if (!isHost) throw new Error("Only the host can approve requests");
-        const req = state.pendingRequests.find((r) => r.id === msg.requestId);
-        if (!req) throw new Error("Request not found");
+        const asked = state.pendingRequests.find((r) => r.id === msg.requestId);
+        if (!asked) throw new Error("Request not found");
+        const req = { ...asked, amount: Math.floor(msg.amount ?? asked.amount) };
+        if (!(req.amount >= state.config.minBuyIn && req.amount <= state.config.maxBuyIn)) {
+          throw new Error(
+            `Buy-in must be between ${state.config.minBuyIn} and ${state.config.maxBuyIn}`
+          );
+        }
 
         const result = this.processSingleApproval(state, req, now);
         if (!result.ok) {
@@ -909,10 +923,11 @@ export class PokerTableDO extends DurableObject<Env> {
 
       case "host_pause": {
         if (!isHost) throw new Error("Only the host can pause or resume");
-        state.paused = msg.paused;
-        if (state.paused) {
-          freezeClock(state, now);
+        if (msg.paused) {
+          requestPause(state, now);
         } else {
+          state.paused = false;
+          state.pauseAfterHand = false;
           const resumed = resumeClock(state, now);
           if (
             !resumed &&
@@ -935,10 +950,23 @@ export class PokerTableDO extends DurableObject<Env> {
         return;
       }
 
+      case "host_end_table": {
+        if (!isHost) throw new Error("Only the host can end the table");
+        if (msg.ended) requestEndTable(state, now);
+        else state.endAfterHand = false;
+        this.saveEngineState();
+        // Also archives the table when it has just ended
+        this.broadcastState();
+        await this.scheduleNextAlarm();
+        this.syncExternalStores();
+        return;
+      }
+
       case "host_start_hand": {
         if (!isHost) throw new Error("Only the host can start the game");
         state.gameStarted = true;
         state.paused = false;
+        state.pauseAfterHand = false;
         if (state.street !== "idle" && state.street !== "showdown") {
           // Hand already running: "start" only un-pauses it
           resumeClock(state, now);

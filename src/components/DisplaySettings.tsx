@@ -63,7 +63,7 @@ export interface DisplaySettingsProps {
   onToggleMute: () => void;
 }
 
-/** Personal display options, shared by the desktop menu and the mobile bubble. */
+/** Personal display options, shared by the desktop and the phone menu. */
 export function DisplaySettings(props: DisplaySettingsProps) {
   const { theme, toggleTheme } = useTheme();
   const { t, lang, toggleLang } = useLang();

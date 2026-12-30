@@ -30,9 +30,18 @@ changes what `.paper` looks like.
 - Buttons are capsules or circles. Sheets have 18px corners, inputs 12px.
 - No shadows, gradients, glass or glow on surfaces. A sheet has no border.
 - Covers and portraits come from `Cover.tsx`.
-- At a seat the portrait sits beside the cards (20px, exactly the free gap), never on the name.
-- While an all-in is run out, each live hand shows its chance to win (`src/lib/equity.ts`); yellow marks the favourite. Replays show it all the time, next to the stack.
-- Reactions show for about 2 seconds and never cover the viewer's own cards.
+- On phones the table is a tall rounded rectangle with the seats on its rim: one or two at the top, the rest down both
+  sides, the board across the full width in the middle. An opponent's cards are tucked in behind the name box and their
+  bet has its own spot beside the cards (`src/lib/tableLayout.ts`).
+- Nothing that arrives by itself (a request, a message, a notice) may move or resize the table. Put it in the top bar
+  or let it float. A seat keeps its place when its cards come and go.
+- The portrait never covers the name.
+- On phones a player never moves because somebody else joins: every seat number has its fixed place.
+- Compact, but nothing goes missing: on phones the table's name, stakes and hand number are on the felt; menu, leave,
+  away, pause and end are in the top bar; chat, log and reactions are in the action bar, which has one height in every
+  state, also while choosing a bet.
+- Once every live hand is face up, each one shows its chance to win (`src/lib/equity.ts`) until the next hand, also next to the result; yellow marks the favourite. Replays show it all the time, next to the stack.
+- Reactions show for about 2 seconds and never cover the viewer's own cards. Tap another player to throw one at them.
 
 ## Shared components (`src/components/ui`)
 

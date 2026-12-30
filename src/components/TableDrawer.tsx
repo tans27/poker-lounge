@@ -7,6 +7,7 @@ import {
   Send,
   Download,
   Check,
+  CircleStop,
   X,
   Pause,
   Play,
@@ -55,6 +56,7 @@ interface TableDrawerProps {
   onApproveAllRequests: () => void;
   onRejectRequest: (requestId: string) => void;
   onPauseToggle: (paused: boolean) => void;
+  onEndTable: (ended: boolean) => void;
   onStartHand: () => void;
   onEditStack: (seatIndex: number, stack: number) => void;
   onStandUpSeat: (seatIndex: number) => void;
@@ -81,6 +83,7 @@ export function TableDrawer({
   onApproveAllRequests,
   onRejectRequest,
   onPauseToggle,
+  onEndTable,
   onStartHand,
   onEditStack,
   onStandUpSeat,
@@ -91,6 +94,8 @@ export function TableDrawer({
 }: TableDrawerProps) {
   const { t, ts } = useLang();
   const isHost = table.hostId === currentUserId;
+  const isClosed = table.tableStatus === "inactive" || Boolean(table.endedByHost);
+  const pauseOn = table.paused || Boolean(table.pauseAfterHand);
   const bb = table.config.bigBlind;
   const [chatText, setChatText] = useState("");
   const [logSubTab, setLogSubTab] = useState<"live" | "hands">("hands");
@@ -433,45 +438,78 @@ export function TableDrawer({
         {activeTab === "host" && isHost && (
           <div className="space-y-4">
             {/* Start / Pause / Deal Controls */}
-            <div className="flex gap-2">
-              {!table.gameStarted ? (
-                <button
-                  type="button"
-                  disabled={
-                    table.seats.filter((s) => s !== null && !s.sittingOut && s.stack > 0).length < 2
-                  }
-                  onClick={onStartHand}
-                  className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-full bg-key hover:bg-key-2 disabled:opacity-40 disabled:cursor-not-allowed text-on-key text-xs font-bold cursor-pointer transition"
-                >
-                  <Play className="w-3.5 h-3.5" />
-                  {t("Start Game")}
-                </button>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => onPauseToggle(!table.paused)}
-                    className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-full text-xs font-semibold cursor-pointer transition ${
-                      table.paused
-                        ? "bg-key hover:bg-key-2 text-on-key"
-                        : "bg-chip hover:bg-chip-2 text-chip-ink"
-                    }`}
-                  >
-                    {table.paused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
-                    {table.paused ? t("Resume Game") : t("Pause Game")}
-                  </button>
-                  {table.street === "idle" && (
+            {!isClosed && (
+              <div className="space-y-2">
+                <div className="flex gap-2">
+                  {table.endAfterHand ? null : !table.gameStarted ? (
                     <button
                       type="button"
+                      disabled={
+                        table.seats.filter((s) => s !== null && !s.sittingOut && s.stack > 0).length < 2
+                      }
                       onClick={onStartHand}
-                      className="px-3 py-2 rounded-full bg-key hover:bg-key-2 text-on-key text-xs font-semibold cursor-pointer"
+                      className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-full bg-key hover:bg-key-2 disabled:opacity-40 disabled:cursor-not-allowed text-on-key text-xs font-bold cursor-pointer transition"
                     >
-                      {t("Deal Now")}
+                      <Play className="w-3.5 h-3.5" />
+                      {t("Start Game")}
                     </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => onPauseToggle(!pauseOn)}
+                        className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-full text-xs font-semibold cursor-pointer transition ${
+                          pauseOn
+                            ? "bg-key hover:bg-key-2 text-on-key"
+                            : "bg-chip hover:bg-chip-2 text-chip-ink"
+                        }`}
+                      >
+                        {pauseOn ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
+                        {table.paused
+                          ? t("Resume Game")
+                          : pauseOn
+                            ? t("Cancel pause")
+                            : t("Pause Game")}
+                      </button>
+                      {table.street === "idle" && (
+                        <button
+                          type="button"
+                          onClick={onStartHand}
+                          className="px-3 py-2 rounded-full bg-key hover:bg-key-2 text-on-key text-xs font-semibold cursor-pointer"
+                        >
+                          {t("Deal Now")}
+                        </button>
+                      )}
+                    </>
                   )}
-                </>
-              )}
-            </div>
+                  {table.endAfterHand ? (
+                    <button
+                      type="button"
+                      onClick={() => onEndTable(false)}
+                      className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-full bg-key hover:bg-key-2 text-on-key text-xs font-bold cursor-pointer transition"
+                    >
+                      <Play className="w-3.5 h-3.5" />
+                      {t("Keep playing")}
+                    </button>
+                  ) : (
+                    <ConfirmButton
+                      onConfirm={() => onEndTable(true)}
+                      className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-full border border-bad/35 bg-well hover:bg-bad/15 text-bad text-xs font-semibold cursor-pointer transition"
+                    >
+                      <CircleStop className="w-3.5 h-3.5" />
+                      {t("End table")}
+                    </ConfirmButton>
+                  )}
+                </div>
+                <p className="text-[11px] text-ink-3">
+                  {table.endAfterHand
+                    ? t("Table ends after this hand")
+                    : table.pauseAfterHand
+                      ? t("Pausing after this hand")
+                      : t("Ends after the current hand and moves the table to History.")}
+                </p>
+              </div>
+            )}
 
             {/* Pending Seat / Rebuy Requests */}
             <div className="space-y-2">

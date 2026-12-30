@@ -42,6 +42,12 @@ export interface TableEngineState {
   gameStarted: boolean;
   paused: boolean;
   pausedRemainingMs: number | null;
+  /** Pause as soon as the current hand is over. */
+  pauseAfterHand?: boolean;
+  /** End the table as soon as the current hand is over. */
+  endAfterHand?: boolean;
+  /** Set once the host has ended the table. Never goes back. */
+  endedByHost?: boolean;
   handNumber: number;
   street: HandStreet;
   dealerSeat: number | null;
@@ -728,11 +734,8 @@ export function startHand(state: TableEngineState, callbacks: EngineCallbacks = 
   });
   appendLog(state, `${bbPlayer.displayName} posted BB ${bbAmt}`, "action", now);
 
-  state.currentBet = Math.max(sbPlayer.betThisStreet, bbPlayer.betThisStreet, state.config.bigBlind);
-  // If both blinds are short-stacked below bigBlind, currentBet is max posted
-  if (sbPlayer.betThisStreet < state.config.bigBlind && bbPlayer.betThisStreet < state.config.bigBlind) {
-    state.currentBet = Math.max(sbPlayer.betThisStreet, bbPlayer.betThisStreet);
-  }
+  // The price to play is the full big blind, also when the big blind is all-in for less
+  state.currentBet = state.config.bigBlind;
   state.lastFullRaiseSize = state.config.bigBlind;
   state.minReopenSeatTracker = state.currentBet;
   state.actedSeatsInRound = [];
@@ -746,7 +749,7 @@ export function startHand(state: TableEngineState, callbacks: EngineCallbacks = 
   if (activeWithChips.length <= 1) {
     // Check if the 1 active player still faces a higher bet
     const loneActive = activeWithChips[0];
-    if (!loneActive || loneActive.betThisStreet >= state.currentBet) {
+    if (!loneActive || coversEveryone(state, loneActive)) {
       state.actingSeat = null;
       state.turnDeadline = null;
       scheduleStep(state, { type: "runout" }, dealMs, now);
@@ -1103,6 +1106,56 @@ export function resumeClock(state: TableEngineState, now: number): boolean {
   return true;
 }
 
+function isHandRunning(state: TableEngineState): boolean {
+  return state.street !== "idle" && state.street !== "showdown";
+}
+
+/** Pauses the table. A running hand is always played to its end first. */
+export function requestPause(state: TableEngineState, now: number): void {
+  if (state.paused) return;
+  if (isHandRunning(state)) {
+    state.pauseAfterHand = true;
+    return;
+  }
+  state.pauseAfterHand = false;
+  state.paused = true;
+  freezeClock(state, now);
+}
+
+/** Ends the table for good. A running hand is always played to its end first. */
+export function requestEndTable(state: TableEngineState, now: number): void {
+  if (!isHandRunning(state)) {
+    endTable(state, now);
+    return;
+  }
+  state.endAfterHand = true;
+  // A hand frozen by an older version has to run again to reach its end
+  if (state.paused) {
+    state.paused = false;
+    resumeClock(state, now);
+  }
+}
+
+function endTable(state: TableEngineState, now: number): void {
+  state.endedByHost = true;
+  state.endAfterHand = false;
+  state.pauseAfterHand = false;
+  state.gameStarted = false;
+  state.paused = false;
+  state.pausedRemainingMs = null;
+  state.showWindowDeadline = null;
+  state.pendingRequests = [];
+  state.pendingConfig = null;
+  syncLedgerStacks(state);
+  appendLog(state, "The host ended the table", "system", now);
+}
+
+/** Carries out what the host asked for while the hand was still running. */
+function applyHandEndRequests(state: TableEngineState, now: number): void {
+  if (state.endAfterHand) endTable(state, now);
+  else if (state.pauseAfterHand) requestPause(state, now);
+}
+
 function getNextHandDeadline(state: TableEngineState, now: number): number | null {
   const readyCount = state.seats.filter(
     (s) => s !== null && !s.sittingOut && s.stack > 0
@@ -1110,6 +1163,16 @@ function getNextHandDeadline(state: TableEngineState, now: number): number | nul
   if (readyCount < 2) return null;
   const delaySec = nextHandDelaySeconds(state.config, state.uncontestedWinnerSeat !== null);
   return now + (state.showdownRevealMs ?? 0) + delaySec * 1000;
+}
+
+/** Nobody still in the hand has put in more than this player: there is nothing left to call. */
+function coversEveryone(state: TableEngineState, player: SeatState): boolean {
+  return state.seats.every(
+    (s) =>
+      !s ||
+      (s.status !== "active" && s.status !== "all_in") ||
+      s.betThisStreet <= player.betThisStreet
+  );
 }
 
 function advanceAfterAction(
@@ -1137,7 +1200,7 @@ function advanceAfterAction(
   // Also handle case where 1 active player remains and all others are all-in, and that 1 player has matched currentBet
   const canAnyBettingContinue =
     activePlayers.length > 1 ||
-    (activePlayers.length === 1 && activePlayers[0]!.betThisStreet < state.currentBet);
+    (activePlayers.length === 1 && !coversEveryone(state, activePlayers[0]!));
 
   if (!allActiveMatchedAndActed && canAnyBettingContinue) {
     // Move to next active player who still needs to act or match
@@ -1419,6 +1482,7 @@ function finalizeHandStatsAndHistory(
     }),
   };
 
+  applyHandEndRequests(state, now);
   callbacks.onHandComplete?.(record);
 }
 
@@ -1522,21 +1586,14 @@ export function revealRabbitHunt(
     return state.rabbitHuntCards;
   }
 
-  // Reveal next street (flop=3, turn=1, river=1) or all remaining cards at once
-  const remainingNeeded = 5 - totalAlreadyShown;
-  let toReveal = 1;
-  if (totalAlreadyShown === 0) {
-    toReveal = Math.min(3, remainingNeeded);
+  // All missing cards at once, burning one per street like a real deal
+  const cards: Card[] = [];
+  for (let shown = totalAlreadyShown; shown < 5; ) {
+    const count = shown < 3 ? 3 - shown : 1;
+    if (state.deck.length > count) (state.burnCards ??= []).push(state.deck.shift()!);
+    cards.push(...state.deck.splice(0, count));
+    shown += count;
   }
-
-  // Burn 1 card if available
-  if (state.deck.length > toReveal) {
-    const burned = state.deck.shift();
-    if (burned) {
-      (state.burnCards ??= []).push(burned);
-    }
-  }
-  const cards = state.deck.splice(0, toReveal);
   state.rabbitHuntCards.push(...cards);
   appendLog(
     state,
@@ -1634,6 +1691,9 @@ export function sanitizeStateForViewer(
     hostId: state.hostId,
     gameStarted: Boolean(state.gameStarted),
     paused: state.paused,
+    pauseAfterHand: Boolean(state.pauseAfterHand),
+    endAfterHand: Boolean(state.endAfterHand),
+    endedByHost: Boolean(state.endedByHost),
     handNumber: state.handNumber,
     street: state.street,
     dealerSeat: state.dealerSeat,

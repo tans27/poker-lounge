@@ -3,10 +3,15 @@ import { Link, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   Check,
+  CircleStop,
   Copy,
+  DoorOpen,
+  LogOut,
+  MessageSquare,
   Pause,
   Play,
   PlusCircle,
+  ScrollText,
   UserMinus,
   X,
 } from "lucide-react";
@@ -33,18 +38,25 @@ import { Button, IconButton } from "../components/ui/Button.tsx";
 import { Dialog } from "../components/ui/Dialog.tsx";
 import { TextField } from "../components/ui/Field.tsx";
 import { NightSummaryDialog } from "../components/NightSummaryDialog.tsx";
+import { RequestsButton } from "../components/RequestsButton.tsx";
 import { QuickReactions } from "../components/QuickReactions.tsx";
-import { BubbleMenu } from "../components/BubbleMenu.tsx";
+import { TableMenu, TopButton } from "../components/TableMenu.tsx";
 import { PokerTable } from "../components/PokerTable.tsx";
 import { HandReplay } from "../components/HandReplay.tsx";
 import { ActionBar } from "../components/ActionBar.tsx";
 import type { PreAction } from "../lib/preAction.ts";
 import { usePersistedFlag } from "../lib/usePersistedFlag.ts";
+import { useConfirmTap } from "../lib/useConfirmTap.ts";
 import { ConfirmButton } from "../components/ConfirmButton.tsx";
 import { useWakeLock } from "../lib/useWakeLock.ts";
 import { SettingsMenu } from "../components/DisplaySettings.tsx";
 import { TableDrawer, type DrawerTab } from "../components/TableDrawer.tsx";
 import { useLang } from "../contexts/LanguageContext.tsx";
+
+/** Shortest time between two reactions. */
+const REACTION_GAP_MS = 800;
+const TOOL_BUTTON =
+  "relative w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-well hover:bg-well-2 text-ink flex items-center justify-center cursor-pointer active:scale-95 transition";
 
 export function TablePage() {
   const { tableId } = useParams<{ tableId: string }>();
@@ -55,6 +67,7 @@ export function TablePage() {
   const [handHistories, setHandHistories] = useState<HandHistoryRecord[]>([]);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [reactions, setReactions] = useState<EmojiReaction[]>([]);
+  const lastReactionAt = useRef(0);
   const [errorToast, setErrorToast] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
 
@@ -370,6 +383,7 @@ export function TablePage() {
     };
   }, [isMyTurn, t]);
 
+  const standUpTap = useConfirmTap(() => sendMessage({ type: "stand_up" }));
   const isSeated = Boolean(user && table?.seats.some((s) => s?.userId === user.userId));
   useWakeLock(isSeated && table?.tableStatus !== "inactive");
 
@@ -435,8 +449,16 @@ export function TablePage() {
   const visibleHistories = revealing
     ? handHistories.filter((h) => h.handNumber !== table.handNumber)
     : handHistories;
-  const isInactive = table.tableStatus === "inactive";
-  const sendReaction = (emoji: string) => sendMessage({ type: "emoji_reaction", emoji });
+  // A table that ends with a showdown still plays that showdown out first
+  const isInactive = table.tableStatus === "inactive" && !revealing;
+  const pauseOn = table.paused || Boolean(table.pauseAfterHand);
+  const togglePause = () => sendMessage({ type: "host_pause", paused: !pauseOn });
+  const endTable = (ended: boolean) => sendMessage({ type: "host_end_table", ended });
+  const sendReaction = (emoji: string, targetSeatIndex?: number) => {
+    if (Date.now() - lastReactionAt.current < REACTION_GAP_MS) return;
+    lastReactionAt.current = Date.now();
+    sendMessage({ type: "emoji_reaction", emoji, targetSeatIndex });
+  };
   const openSummary = () => {
     setMobileDrawerOpen(false);
     setSummaryOpen(true);
@@ -466,16 +488,54 @@ export function TablePage() {
     <div className="h-[100dvh] bg-ground felt-ground flex flex-col overflow-hidden overscroll-none-table pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
       {/* Top Bar */}
       <header className="shrink-0 min-h-12 sm:min-h-14 short:min-h-11 pt-[env(safe-area-inset-top)] px-2 sm:px-5 py-1 flex items-center justify-between gap-1.5 sm:gap-2">
-        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+        <div className="flex items-center gap-1 lg:gap-2.5 min-w-0">
+          <div className="lg:hidden flex shrink-0">
+            <TableMenu
+              hostPendingCount={table.pendingRequests.length}
+              isHost={isHost}
+              connected={connected}
+              canRebuy={canRebuy}
+              showBB={showBB}
+              fourColorDeck={fourColorDeck}
+              muted={muted}
+              copiedLink={copiedLink}
+              onOpenTab={openDrawerTab}
+              onOpenSummary={openSummary}
+              onRebuy={openRebuy}
+              onToggleBB={toggleBB}
+              onToggleFourColor={toggleFourColor}
+              onToggleMute={handleToggleMute}
+              onCopyInvite={handleCopyInvite}
+            />
+            {!isInactive && viewerSeat && (
+              <>
+                <TopButton
+                  icon={<LogOut className={`w-5 h-5 ${standUpTap.asking ? "text-warn" : ""}`} />}
+                  label={standUpTap.asking ? t("Sure?") : t("Leave")}
+                  title={t("Stand Up")}
+                  onClick={standUpTap.press}
+                />
+                {canToggleSitOut && (
+                  <TopButton
+                    icon={<DoorOpen className={`w-5 h-5 ${viewerSeat.sittingOut ? "text-warn" : ""}`} />}
+                    label={viewerSeat.sittingOut ? t("Return") : t("Away")}
+                    title={viewerSeat.sittingOut ? t("I'm Back") : t("Sit Out")}
+                    onClick={toggleSitOut}
+                  />
+                )}
+              </>
+            )}
+          </div>
           <Link
             to="/"
-            className="w-10 h-10 flex items-center justify-center rounded-full bg-well hover:bg-well-2 text-ink-2 transition shrink-0"
+            className="hidden lg:flex w-10 h-10 items-center justify-center rounded-full bg-well hover:bg-well-2 text-ink-2 transition shrink-0"
             title={t("Back to Lobby")}
             aria-label={t("Back to Lobby")}
           >
             <ArrowLeft className="w-4 h-4" />
           </Link>
-          <div className="min-w-0">
+          {/* Upright phones show this on the felt */}
+          <div className="min-w-0 hidden sm:block short:block">
             <div className="flex items-center gap-1.5 sm:gap-2">
               <h1 className="text-lg sm:text-xl font-normal leading-tight text-ink truncate">
                 {table.config.name}
@@ -498,7 +558,7 @@ export function TablePage() {
               </span>
               {table.handNumber > 0 && <span className="inline">• #{table.handNumber}</span>}
               {table.spectatorCount > 0 && (
-                <span className="sm:hidden text-ink-2">• 👁 {table.spectatorCount}</span>
+                <span className="lg:hidden text-ink-2">• 👁 {table.spectatorCount}</span>
               )}
               {table.pendingConfig && (
                 <span className="hidden sm:inline text-warn">• {t("Stakes changing next hand")}</span>
@@ -507,81 +567,137 @@ export function TablePage() {
           </div>
         </div>
 
-        {/* Utility Controls: desktop only. Mobile/tablet use the bubble menu. */}
-        <div className="hidden lg:flex items-center gap-2 shrink-0">
-          {!isInactive && isHost && table.gameStarted && (
-            <button
-              type="button"
-              onClick={() => sendMessage({ type: "host_pause", paused: !table.paused })}
-              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer ${
-                table.paused
-                  ? "bg-key hover:bg-key-2 border-good/35 text-on-key"
-                  : "bg-warn/12 hover:bg-warn/12 border-warn/35 text-warn"
-              }`}
-              title={table.paused ? t("Resume game") : t("Pause game")}
-            >
-              {table.paused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
-              <span>{table.paused ? t("Resume") : t("Pause")}</span>
-            </button>
+        <div className="flex items-center gap-1.5 lg:gap-2 shrink-0">
+          {!isInactive && isHost && (
+            <RequestsButton
+              requests={table.pendingRequests}
+              config={table.config}
+              quiet={table.legalActions !== null}
+              onApprove={(requestId, amount) =>
+                sendMessage({ type: "approve_request", requestId, amount })
+              }
+              onApproveAll={() => sendMessage({ type: "approve_all_requests" })}
+              onReject={(requestId) => sendMessage({ type: "reject_request", requestId })}
+            />
           )}
-
-          <button
-            type="button"
-            onClick={handleCopyInvite}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-well hover:bg-well-2 text-xs font-medium text-ink cursor-pointer"
-            title={t("Copy invite link")}
-          >
-            {copiedLink ? (
-              <Check className="w-3.5 h-3.5 text-good" />
-            ) : (
-              <Copy className="w-3.5 h-3.5" />
-            )}
-            <span>{copiedLink ? t("Copied") : t("Invite")}</span>
-          </button>
-
-          {!isInactive && viewerSeat && (
-            <div className="flex items-center gap-2">
-              {canRebuy && (
+          {!isInactive && isHost && (
+            <div className="lg:hidden flex gap-1.5">
+              {table.gameStarted && !table.endAfterHand && (
                 <button
                   type="button"
-                  onClick={openRebuy}
-                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-good/15 hover:bg-good/25 border border-good/35 text-xs font-semibold text-good cursor-pointer"
-                >
-                  <PlusCircle className="w-3.5 h-3.5" />
-                  <span>{t("Rebuy")}</span>
-                </button>
-              )}
-              {canToggleSitOut && (
-                <button
-                  type="button"
-                  onClick={toggleSitOut}
-                  className={`px-2.5 py-1.5 rounded-full text-xs font-medium border cursor-pointer ${
-                    viewerSeat.sittingOut
-                      ? "bg-warn/12 border-warn/35 text-warn"
-                      : "bg-well border-line text-ink-2 hover:bg-well-2"
+                  onClick={togglePause}
+                  aria-pressed={pauseOn}
+                  aria-label={table.paused ? t("Resume") : pauseOn ? t("Cancel pause") : t("Pause")}
+                  className={`w-10 h-10 rounded-lg border flex items-center justify-center cursor-pointer ${
+                    pauseOn ? "bg-key border-transparent text-on-key" : "bg-well border-line text-ink"
                   }`}
                 >
-                  {viewerSeat.sittingOut ? t("I'm Back") : t("Sit Out")}
+                  {pauseOn ? <Play className="w-5 h-5" /> : <Pause className="w-5 h-5" />}
                 </button>
               )}
-              <ConfirmButton
-                onConfirm={() => sendMessage({ type: "stand_up" })}
-                className="inline-flex items-center justify-center p-2 rounded-full bg-well hover:bg-bad/15 text-ink-2 hover:text-bad cursor-pointer"
-                title={t("Stand Up")}
-              >
-                <UserMinus className="w-4 h-4" />
-              </ConfirmButton>
+              {table.endAfterHand ? (
+                <button
+                  type="button"
+                  onClick={() => endTable(false)}
+                  className="h-10 px-3 rounded-lg bg-key text-on-key text-xs font-bold whitespace-nowrap cursor-pointer"
+                >
+                  {t("Keep playing")}
+                </button>
+              ) : (
+                <ConfirmButton
+                  onConfirm={() => endTable(true)}
+                  title={t("End table")}
+                  className="w-10 h-10 rounded-lg border border-line bg-well text-ink flex items-center justify-center cursor-pointer"
+                >
+                  <CircleStop className="w-5 h-5" />
+                </ConfirmButton>
+              )}
             </div>
           )}
+          {/* Utility Controls: desktop only. Phones and tablets have the buttons above and the menu. */}
+          <div className="hidden lg:flex items-center gap-2 shrink-0">
+            {!isInactive && isHost && table.gameStarted && !table.endAfterHand && (
+              <button
+                type="button"
+                onClick={togglePause}
+                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer ${
+                  pauseOn
+                    ? "bg-key hover:bg-key-2 border-good/35 text-on-key"
+                    : "bg-warn/12 hover:bg-warn/12 border-warn/35 text-warn"
+                }`}
+                title={
+                  table.paused
+                    ? t("Resume game")
+                    : pauseOn
+                      ? t("Pausing after this hand")
+                      : t("Pause game")
+                }
+              >
+                {pauseOn ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
+                <span>
+                  {table.paused ? t("Resume") : pauseOn ? t("Cancel pause") : t("Pause")}
+                </span>
+              </button>
+            )}
 
-          <SettingsMenu
-            showBB={showBB}
-            fourColorDeck={fourColorDeck}
-            muted={muted}
-            onToggleBB={toggleBB}
-            onToggleFourColor={toggleFourColor}
-            onToggleMute={handleToggleMute}
-          />
+            <button
+              type="button"
+              onClick={handleCopyInvite}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-well hover:bg-well-2 text-xs font-medium text-ink cursor-pointer"
+              title={t("Copy invite link")}
+            >
+              {copiedLink ? (
+                <Check className="w-3.5 h-3.5 text-good" />
+              ) : (
+                <Copy className="w-3.5 h-3.5" />
+              )}
+              <span>{copiedLink ? t("Copied") : t("Invite")}</span>
+            </button>
+
+            {!isInactive && viewerSeat && (
+              <div className="flex items-center gap-2">
+                {canRebuy && (
+                  <button
+                    type="button"
+                    onClick={openRebuy}
+                    className="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-good/15 hover:bg-good/25 border border-good/35 text-xs font-semibold text-good cursor-pointer"
+                  >
+                    <PlusCircle className="w-3.5 h-3.5" />
+                    <span>{t("Rebuy")}</span>
+                  </button>
+                )}
+                {canToggleSitOut && (
+                  <button
+                    type="button"
+                    onClick={toggleSitOut}
+                    className={`px-2.5 py-1.5 rounded-full text-xs font-medium border cursor-pointer ${
+                      viewerSeat.sittingOut
+                        ? "bg-warn/12 border-warn/35 text-warn"
+                        : "bg-well border-line text-ink-2 hover:bg-well-2"
+                    }`}
+                  >
+                    {viewerSeat.sittingOut ? t("I'm Back") : t("Sit Out")}
+                  </button>
+                )}
+                <ConfirmButton
+                  onConfirm={() => sendMessage({ type: "stand_up" })}
+                  className="inline-flex items-center justify-center p-2 rounded-full bg-well hover:bg-bad/15 text-ink-2 hover:text-bad cursor-pointer"
+                  title={t("Stand Up")}
+                >
+                  <UserMinus className="w-4 h-4" />
+                </ConfirmButton>
+              </div>
+            )}
+
+            <SettingsMenu
+              showBB={showBB}
+              fourColorDeck={fourColorDeck}
+              muted={muted}
+              onToggleBB={toggleBB}
+              onToggleFourColor={toggleFourColor}
+              onToggleMute={handleToggleMute}
+            />
+          </div>
         </div>
       </header>
 
@@ -595,39 +711,6 @@ export function TablePage() {
             </div>
           )}
 
-          {isInactive && (
-            <div className="max-w-2xl mx-auto w-full short:absolute short:z-40 short:left-2 short:top-1 short:w-[calc(100%-260px)] rounded-xl bg-warn/12 border border-warn/35 px-3 py-1.5 text-center text-[11px] sm:text-xs text-warn shrink-0">
-              {t("This table closed after 24 hours without activity. You can still view its history.")}
-            </div>
-          )}
-
-          {!isInactive && isHost && table.pendingRequests.length > 0 && (
-            <div className="max-w-xl mx-auto w-full short:absolute short:z-40 short:left-2 short:bottom-1 short:w-[calc(100%-260px)] rounded-xl short:bg-sheet bg-warn/12 border border-warn/35 px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] sm:text-xs text-warn shrink-0">
-              <span className="truncate">
-                {t("{n} pending seat/rebuy request(s)", { n: table.pendingRequests.length })}
-              </span>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => sendMessage({ type: "approve_all_requests" })}
-                  className="px-2.5 py-1 rounded-full bg-key hover:bg-key-2 text-on-key font-semibold cursor-pointer"
-                >
-                  {t("Approve All")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDrawerTab("host");
-                    setMobileDrawerOpen(true);
-                  }}
-                  className="px-2.5 py-1 rounded-full bg-chip text-chip-ink font-semibold cursor-pointer"
-                >
-                  {t("Review")}
-                </button>
-              </div>
-            </div>
-          )}
-
           <div className="flex-1 min-h-0 min-w-0 flex items-center justify-center">
             <PokerTable
               table={displayTable ?? table}
@@ -635,6 +718,7 @@ export function TablePage() {
               showBB={showBB}
               fourColorDeck={fourColorDeck}
               reactions={reactions}
+              onReactTo={viewerSeat && !isInactive ? (seat, emoji) => sendReaction(emoji, seat) : undefined}
               onClickEmptySeat={(idx) => {
                 if (isInactive) return;
                 setSeatModalIdx(idx);
@@ -645,14 +729,20 @@ export function TablePage() {
               onRabbitHunt={() => sendMessage({ type: "rabbit_hunt" })}
               onStartGame={() => sendMessage({ type: "host_start_hand" })}
               onTogglePause={(paused) => sendMessage({ type: "host_pause", paused })}
+              onInvite={handleCopyInvite}
+              inviteCopied={copiedLink}
               myHoleCards={myHoleCards}
             />
           </div>
 
-          <div className="group/bar shrink-0 pt-2 relative pr-[60px] lg:pr-0 short:w-[236px] short:pt-0 short:pr-0 short:pb-[58px] short:has-[[data-bet-panel]]:pb-0 flex flex-col justify-end">
+          <div className="shrink-0 pt-1 lg:pt-2 short:w-[236px] short:pt-0 flex flex-col justify-end">
             {isInactive ? (
-              <div className="w-full max-w-3xl mx-auto rounded-2xl border border-warn/35 paper px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-2">
-                <span>{t("History only: betting and seating are closed.")}</span>
+              <div className="w-full h-[120px] short:h-auto max-w-2xl mx-auto rounded-[22px] paper p-2 flex flex-wrap content-center items-center justify-center gap-2 text-xs text-ink-2 text-center">
+                <p className="w-full">
+                  {table.endedByHost
+                    ? t("The host ended this table. You can still view its history.")
+                    : t("This table closed after 24 hours without activity. You can still view its history.")}
+                </p>
                 <button
                   type="button"
                   onClick={() => {
@@ -673,6 +763,33 @@ export function TablePage() {
               </div>
             ) : (
               <ActionBar
+                tools={
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => openDrawerTab("chat")}
+                      aria-label={unreadChat > 0 ? t("Chat, {n} unread", { n: unreadChat }) : t("Chat")}
+                      className={TOOL_BUTTON}
+                    >
+                      <MessageSquare className="w-5 h-5" />
+                      {unreadChat > 0 && (
+                        <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-chip text-chip-ink text-[10px] font-bold flex items-center justify-center">
+                          {unreadChat > 9 ? "9+" : unreadChat}
+                        </span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openDrawerTab("log")}
+                      aria-label={t("Log")}
+                      title={t("Log")}
+                      className={TOOL_BUTTON}
+                    >
+                      <ScrollText className="w-5 h-5" />
+                    </button>
+                    {viewerSeat && <QuickReactions onSend={sendReaction} />}
+                  </>
+                }
                 table={displayTable ?? table}
                 currentUserId={user.userId}
                 showBB={showBB}
@@ -689,36 +806,6 @@ export function TablePage() {
               />
             )}
 
-            {/* Single floating bubble menu (bottom-right, own column so it never covers actions) */}
-            <div className="lg:hidden absolute right-0 bottom-0 flex flex-col short:flex-row gap-2 group-has-[[data-bet-panel]]/bar:hidden">
-              {!isInactive && viewerSeat && <QuickReactions onSend={sendReaction} />}
-              <BubbleMenu
-                unreadChat={unreadChat}
-                hostPendingCount={table.pendingRequests.length}
-                isHost={isHost}
-                isInactive={isInactive}
-                gameStarted={table.gameStarted}
-                paused={table.paused}
-                seated={viewerSeat !== null}
-                sittingOut={viewerSeat?.sittingOut ?? false}
-                canRebuy={canRebuy}
-                showBB={showBB}
-                fourColorDeck={fourColorDeck}
-                muted={muted}
-                copiedLink={copiedLink}
-                onOpenTab={openDrawerTab}
-                onOpenSummary={openSummary}
-                onRebuy={openRebuy}
-                canToggleSitOut={canToggleSitOut}
-                onToggleSitOut={toggleSitOut}
-                onStandUp={() => sendMessage({ type: "stand_up" })}
-                onTogglePause={() => sendMessage({ type: "host_pause", paused: !table.paused })}
-                onToggleBB={toggleBB}
-                onToggleFourColor={toggleFourColor}
-                onToggleMute={handleToggleMute}
-                onCopyInvite={handleCopyInvite}
-              />
-            </div>
           </div>
         </main>
 
@@ -744,6 +831,7 @@ export function TablePage() {
               sendMessage({ type: "reject_request", requestId })
             }
             onPauseToggle={(paused) => sendMessage({ type: "host_pause", paused })}
+            onEndTable={endTable}
             onStartHand={() => sendMessage({ type: "host_start_hand" })}
             onEditStack={(seatIndex, stack) =>
               sendMessage({ type: "host_edit_stack", seatIndex, stack })
@@ -798,6 +886,7 @@ export function TablePage() {
                     sendMessage({ type: "reject_request", requestId })
                   }
                   onPauseToggle={(paused) => sendMessage({ type: "host_pause", paused })}
+                  onEndTable={endTable}
                   onStartHand={() => sendMessage({ type: "host_start_hand" })}
                   onEditStack={(seatIndex, stack) =>
                     sendMessage({ type: "host_edit_stack", seatIndex, stack })

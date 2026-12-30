@@ -190,7 +190,10 @@ export interface ChatMessage {
 
 export interface EmojiReaction {
   id: string;
+  /** Who sent it. */
   seatIndex: number;
+  /** The player it is thrown at; missing when it is for the whole table. */
+  targetSeatIndex?: number;
   userId: string;
   emoji: string;
   timestamp: number;
@@ -217,6 +220,12 @@ export interface PublicTableState {
   hostId: string;
   gameStarted: boolean;
   paused: boolean;
+  /** The host asked for a pause: it starts once the current hand is over. */
+  pauseAfterHand?: boolean;
+  /** The host is ending the table: it closes once the current hand is over. */
+  endAfterHand?: boolean;
+  /** The host ended the table for good (it did not just expire). */
+  endedByHost?: boolean;
   handNumber: number;
   street: HandStreet;
   dealerSeat: number | null;
@@ -363,7 +372,8 @@ export interface MonthlyUserReportRow {
 export type ClientMessage =
   | { type: "request_seat"; seatIndex: number; amount: number; password?: string }
   | { type: "request_rebuy"; amount: number }
-  | { type: "approve_request"; requestId: string }
+  /** The host may give a different number of chips than asked for. */
+  | { type: "approve_request"; requestId: string; amount?: number }
   | { type: "approve_all_requests" }
   | { type: "reject_request"; requestId: string }
   | { type: "player_action"; action: ActionType; amount?: number }
@@ -373,7 +383,10 @@ export type ClientMessage =
   | { type: "set_show_option"; option: ShowOption }
   | { type: "show_cards"; cardIndexes: number[] }
   | { type: "rabbit_hunt" }
+  /** During a hand the pause waits until that hand is over. */
   | { type: "host_pause"; paused: boolean }
+  /** During a hand the table ends once that hand is over; `false` calls that off. */
+  | { type: "host_end_table"; ended: boolean }
   | { type: "host_edit_stack"; seatIndex: number; stack: number }
   | { type: "host_kick_seat"; seatIndex: number }
   | { type: "host_stand_up_seat"; seatIndex: number }
@@ -381,7 +394,7 @@ export type ClientMessage =
   | { type: "host_update_settings"; settings: EditableTableSettings }
   | { type: "host_start_hand" }
   | { type: "chat"; text: string }
-  | { type: "emoji_reaction"; emoji: string };
+  | { type: "emoji_reaction"; emoji: string; targetSeatIndex?: number };
 
 export type ServerMessage =
   | { type: "state"; state: PublicTableState }

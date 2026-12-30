@@ -1,4 +1,4 @@
-import { HAND_NAME, SERVER_PATTERNS, VI } from "./i18n.vi.ts";
+import { SERVER_PATTERNS, VI } from "./i18n.vi.ts";
 
 export type Lang = "en" | "vi";
 
@@ -17,7 +17,7 @@ export function translate(lang: Lang, key: TextKey, params: TextParams = {}): st
 export function translateServerText(lang: Lang, text: string): string {
   if (lang === "en") return text;
   if (Object.hasOwn(VI, text)) return VI[text as TextKey];
-  for (const [pattern, build] of [...HAND_NAME, ...SERVER_PATTERNS]) {
+  for (const [pattern, build] of SERVER_PATTERNS) {
     const match = pattern.exec(text);
     if (match) return build(match, (inner) => translateServerText(lang, inner));
   }

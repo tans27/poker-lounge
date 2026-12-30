@@ -163,11 +163,14 @@ function faceUpHands(table: PublicTableState) {
   return { live, known };
 }
 
-/** The hands to compare while an all-in is run out: betting is over and every card is face up. */
+/**
+ * The hands to compare once nobody has to act and every live hand is face up: from the call
+ * of an all-in, or from the showdown, until the next hand.
+ */
 export function getAllInHands(table: PublicTableState): AllInHands | null {
-  if (table.actingSeat !== null || table.board.length >= 5 || table.winners.length > 0) return null;
+  if (table.actingSeat !== null) return null;
   const { live, known } = faceUpHands(table);
-  if (live.length < 2 || live.filter((s) => s!.status === "active").length > 1) return null;
+  if (live.length < 2) return null;
   return known.seats.length === live.length ? known : null;
 }
 

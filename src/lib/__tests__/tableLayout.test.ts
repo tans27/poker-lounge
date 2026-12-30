@@ -3,7 +3,9 @@ import { CARD_WIDTHS, computeTableLayout } from "../tableLayout.ts";
 
 // Space left for the table: small phone, phone, phone sideways, tablet with side panel
 const SPACES: Array<[string, number, number]> = [
-  ["320x568", 308, 390],
+  ["320x568", 308, 385],
+  ["iPhone X in Safari", 363, 455],
+  ["iPhone X full screen", 363, 626],
   ["390x844", 378, 660],
   ["667x375 sideways", 420, 315],
   ["844x390 sideways", 580, 330],
@@ -28,9 +30,11 @@ describe("computeTableLayout", () => {
 
         const md = CARD_WIDTHS.compact.md;
         const boxes = layout.seats.map((s, i) => {
-          const hero: [number, number] = layout.mode === "landscape" ? [268, 88] : [132, 160];
-          const [bw, bh] = i === 0 ? hero : [84, 88];
-          return box((s.left / 100) * layout.width, (s.top / 100) * layout.height, bw, bh);
+          // Winnings and odds hang 16px below the name box
+          const { width, panel, peek } = i === 0 ? layout.heroSeat : layout.seat;
+          const [bw, bh] = [width, panel + peek + 16];
+          const y = (s.top / 100) * layout.height + 8;
+          return box((s.left / 100) * layout.width, y, bw, bh);
         });
         boxes.push(
           box(layout.width / 2, (layout.center.top / 100) * layout.height, md * 5 + 16, md * 1.4)
@@ -44,6 +48,14 @@ describe("computeTableLayout", () => {
       }
     });
   }
+
+  it("fills the width of an iPhone X with ten players", () => {
+    const layout = computeTableLayout(363, 455, 10);
+    expect(layout.width * layout.scale).toBeGreaterThan(355);
+    // One across from the viewer and four down each side
+    expect(layout.seats.filter((s) => s.left < 20)).toHaveLength(4);
+    expect(layout.seats.filter((s) => s.left > 80)).toHaveLength(4);
+  });
 
   it("keeps the full-size table when there is room", () => {
     expect(computeTableLayout(980, 560, 9)).toMatchObject({ mode: "regular", scale: 1 });

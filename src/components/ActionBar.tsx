@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { ArrowLeft, Minus, Plus } from "lucide-react";
 import type {
   ActionType,
@@ -19,6 +27,9 @@ import {
 } from "../lib/preAction.ts";
 import { useLang } from "../contexts/LanguageContext.tsx";
 
+/** Small buttons at the left of the bar (chat, log, reactions) on phones and tablets. */
+const BarTools = createContext<ReactNode>(null);
+
 interface ActionBarProps {
   table: PublicTableState;
   currentUserId: string;
@@ -36,7 +47,7 @@ interface ActionBarProps {
 }
 
 const BUTTON =
-  "min-w-0 h-14 short:w-full short:h-auto short:min-h-10 short:max-h-14 px-1.5 rounded-full text-[15px] sm:text-base font-bold whitespace-nowrap cursor-pointer active:scale-[0.98] transition-transform";
+  "min-w-0 h-12 sm:h-14 short:w-full short:h-auto short:min-h-10 short:max-h-14 px-1.5 rounded-full text-[15px] sm:text-base font-bold whitespace-nowrap cursor-pointer active:scale-[0.98] transition-transform";
 const TONES = {
   fold: "bg-well hover:bg-well-2 text-bad",
   call: "bg-key hover:bg-key-2 text-on-key",
@@ -107,16 +118,16 @@ function Bar({
 }: {
   info: ReactNode;
   active?: boolean;
-  /** Also use the menu bubble's column. */
+  /** The info row is needed for controls: no tools. */
   wide?: boolean;
   children?: ReactNode;
 }) {
+  const tools = useContext(BarTools);
+  const withTools = tools !== null && !wide;
   return (
     <div
-      className={`short:h-full rounded-[24px] border p-2 flex flex-col gap-2 ${
-        wide
-          ? "h-[168px] sm:h-[120px] -mr-[60px] lg:mx-auto lg:w-full lg:max-w-2xl short:mr-0"
-          : "h-[120px] w-full max-w-2xl mx-auto"
+      className={`${wide ? "h-[130px] sm:h-[120px]" : "h-[120px]"} short:h-full w-full max-w-2xl mx-auto rounded-[22px] sm:rounded-[24px] border p-1.5 sm:p-2 short:p-2 flex flex-col ${
+        wide ? "gap-1 sm:gap-1.5 short:gap-1.5" : "gap-1.5 sm:gap-2"
       } ${
         active
           ? "paper border-transparent turn-glow"
@@ -126,7 +137,14 @@ function Bar({
       }`}
     >
       <div className="flex-1 min-h-0 short:min-h-fit flex short:flex-wrap items-center justify-center gap-2 short:gap-y-0 text-[13px] sm:text-sm text-ink-2 text-center">
-        {typeof info === "string" ? <span className="min-w-0 truncate">{info}</span> : info}
+        {withTools && (
+          <div className="lg:hidden shrink-0 mr-auto short:basis-full flex gap-1.5">{tools}</div>
+        )}
+        {typeof info === "string" ? (
+          <span className={`min-w-0 line-clamp-2 ${withTools ? "mx-auto" : ""}`}>{info}</span>
+        ) : (
+          info
+        )}
       </div>
       {children && (
         <div className="flex gap-2 short:flex-[4] short:min-h-0 short:flex-col short:justify-end">
@@ -166,12 +184,12 @@ function RaiseControls({
 
   const presets = getBetPresets(table, legal);
   const nudge = (by: number) => setText(String(clamp(amount + by)));
-  const nudgeClass = `shrink-0 w-11 h-10 rounded-full flex items-center justify-center cursor-pointer disabled:opacity-40 ${TONES.neutral}`;
+  const nudgeClass = `shrink-0 w-11 min-h-0! h-[34px] sm:h-10 short:h-10 rounded-full flex items-center justify-center cursor-pointer disabled:opacity-40 ${TONES.neutral}`;
 
-  // Takes the menu bubble's place (TablePage hides it). On phones it is one row taller,
-  // so the table above shrinks a little instead of being covered.
+  // Three rows on phones. The extra height goes up into the free strip below the table,
+  // so the table keeps its size
   return (
-    <div data-bet-panel className="short:h-full">
+    <div data-bet-panel className="max-sm:-mt-2.5 short:mt-0 short:h-full">
       <Bar
         active
         wide
@@ -183,7 +201,7 @@ function RaiseControls({
                 type="button"
                 disabled={!p.available}
                 onClick={() => setText(String(p.value))}
-                className={`h-10 rounded-full text-xs sm:text-sm font-semibold leading-4 whitespace-nowrap cursor-pointer disabled:opacity-35 disabled:cursor-default ${
+                className={`min-h-0! h-[34px] sm:h-10 short:h-9 rounded-full text-xs sm:text-sm font-semibold leading-4 whitespace-nowrap cursor-pointer disabled:opacity-35 disabled:cursor-default ${
                   p.available && amount === p.value ? TONES.selected : TONES.neutral
                 }`}
               >
@@ -193,12 +211,12 @@ function RaiseControls({
           </div>
         }
       >
-        <div className="w-full flex flex-wrap sm:flex-nowrap short:flex-wrap items-center gap-2">
+        <div className="w-full flex flex-wrap sm:flex-nowrap short:flex-wrap items-center gap-x-2 gap-y-1 short:gap-y-2">
           <button
             type="button"
             onClick={onCancel}
             aria-label={t("Back")}
-            className={`order-2 sm:order-1 short:order-2 shrink-0 w-11 h-14 short:h-11 rounded-full flex flex-col items-center justify-center text-xs leading-4 cursor-pointer ${TONES.neutral}`}
+            className={`order-2 sm:order-1 short:order-2 shrink-0 w-16 sm:w-11 short:w-11 h-10 sm:h-14 short:h-11 rounded-full flex sm:flex-col short:flex-col gap-1 sm:gap-0 short:gap-0 items-center justify-center text-xs leading-4 cursor-pointer ${TONES.neutral}`}
           >
             <ArrowLeft className="w-5 h-5" />
             <TurnSeconds deadline={table.turnDeadline} />
@@ -250,12 +268,12 @@ function RaiseControls({
               if (e.key === "Enter") onSubmit(amount);
               if (e.key === "Escape") onCancel();
             }}
-            className="order-3 flex-1 sm:flex-none short:flex-1 min-w-0 sm:w-24 h-14 short:h-11 rounded-xl bg-well border border-line text-center font-mono font-bold text-base text-ink focus:outline-none focus:border-ink"
+            className="order-3 flex-1 sm:flex-none short:flex-1 min-w-0 sm:w-24 h-10 sm:h-14 short:h-11 rounded-xl bg-well border border-line text-center font-mono font-bold text-base text-ink focus:outline-none focus:border-ink"
           />
           <button
             type="button"
             onClick={() => onSubmit(amount)}
-            className={`order-4 flex-[1.6] sm:flex-none short:flex-auto short:basis-full sm:w-40 h-14 short:h-12 px-1 rounded-full text-[15px] sm:text-base font-bold whitespace-nowrap cursor-pointer ${TONES.raise}`}
+            className={`order-4 flex-[1.6] sm:flex-none short:flex-auto short:basis-full sm:w-40 h-10 sm:h-14 short:h-12 px-1 rounded-full text-[15px] sm:text-base font-bold whitespace-nowrap cursor-pointer ${TONES.raise}`}
           >
             {amount >= max ? "All-In" : legal.canBet ? "Bet" : t("Raise to")}{" "}
             {formatChips(amount, bb, showBB)}
@@ -266,7 +284,15 @@ function RaiseControls({
   );
 }
 
-export function ActionBar({
+export function ActionBar({ tools = null, ...props }: ActionBarProps & { tools?: ReactNode }) {
+  return (
+    <BarTools.Provider value={tools}>
+      <ActionBarContent {...props} />
+    </BarTools.Provider>
+  );
+}
+
+function ActionBarContent({
   table,
   currentUserId,
   showBB,

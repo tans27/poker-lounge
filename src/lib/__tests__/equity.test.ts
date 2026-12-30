@@ -86,7 +86,16 @@ describe("getAllInHands", () => {
     expect(getAllInHands(table({ seats: [a, null, b, seat(3, "folded", null)] }))?.seats).toEqual([0, 2]);
     expect(getAllInHands(table({ seats: [a, seat(1, "all_in", [cards("2s")[0], null])] }))).toBeNull();
     expect(getAllInHands(table({ seats: [a, b], actingSeat: 2 }))).toBeNull();
-    expect(getAllInHands(table({ seats: [b, seat(4, "active", cards("2s 2d"))] }))).toBeNull();
-    expect(getAllInHands(table({ seats: [a, b], board: cards("2s 3s 4s 5s 6s") }))).toBeNull();
+    // Two players with chips left: their cards are down until the showdown
+    expect(getAllInHands(table({ seats: [a, b, seat(4, "active", null)] }))).toBeNull();
+    expect(getAllInHands(table({ seats: [a, b, seat(4, "active", cards("2s 2d"))] }))?.seats).toEqual([0, 2, 4]);
+    expect(getAllInHands(table({ seats: [a, seat(1, "folded", null)] }))).toBeNull();
+  });
+
+  it("keeps the odds through the river and the result", () => {
+    const over = table({ seats: [a, null, b], board: cards("2s 3d 4c 9h Ts"), winners: [{ seatIndex: 0 }] });
+    const known = getAllInHands(over)!;
+    expect(known.seats).toEqual([0, 2]);
+    expect(computeEquity(known.hands, over.board)).toEqual([1, 0]);
   });
 });

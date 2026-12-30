@@ -111,13 +111,11 @@ describe("Poker Table Engine", () => {
     const bobViewAfterShow = sanitizeStateForViewer(state, "u2");
     expect(bobViewAfterShow.seats[0]?.visibleCards).toEqual([c(14, "s"), null]);
 
-    // Rabbit hunt reveals flop (3 cards), then turn, then river
-    const flop = revealRabbitHunt(state, 5000);
-    expect(flop).toHaveLength(3);
-    const turn = revealRabbitHunt(state, 5100);
-    expect(turn).toHaveLength(4);
-    const river = revealRabbitHunt(state, 5200);
-    expect(river).toHaveLength(5);
+    // One rabbit hunt shows the whole board that would have come, with one burn per street
+    const next = [...state.deck];
+    expect(revealRabbitHunt(state, 5000)).toEqual([...next.slice(1, 4), next[5], next[7]]);
+    expect(sanitizeStateForViewer(state, "u2").canRabbitHunt).toBe(false);
+    expect(revealRabbitHunt(state, 5100)).toHaveLength(5);
   });
 
   it("supports classic ante and big blind ante without affecting preflop call price", () => {
