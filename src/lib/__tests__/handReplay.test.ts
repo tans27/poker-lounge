@@ -56,6 +56,7 @@ describe("hand replay", () => {
       }
       const end = frames.at(-1)!.table;
       expect(end.board).toEqual(state.board);
+      expect(end.seats.every((s) => !s?.betThisStreet)).toBe(true);
       expect(end.seats.map((s) => s?.stack)).toEqual(state.seats.map((s) => s?.stack));
     }
   });

@@ -15,8 +15,11 @@ import {
   type SeatAnchor,
   type TableLayout,
 } from "../lib/tableLayout.ts";
-import { computeEquity, formatEquity, getAllInHands, getReplayHands } from "../lib/equity.ts";
+import { computeEquity, getAllInHands, getReplayHands } from "../lib/equity.ts";
 import { Portrait } from "./Cover.tsx";
+import { FitText } from "./FitText.tsx";
+import { Odds } from "./Odds.tsx";
+import { shortName } from "../lib/shortName.ts";
 import { PlayingCard } from "./PlayingCard.tsx";
 import { ReactionGrid } from "./QuickReactions.tsx";
 import { usePopover } from "../lib/usePopover.ts";
@@ -74,9 +77,15 @@ const isMiddle = (pos: SeatAnchor) => pos.left >= 45 && pos.left <= 55;
 
 /**
  * Where a seat's bet sits. On phones every seat has its own spot beside its cards, right
- * above the name box, so bets never land on another player.
+ * above the name box, so bets never land on another player. Face-up cards are as wide as
+ * the seat: then the bet goes below the name box, next to the odds.
  */
-function getBetPosition(pos: SeatAnchor, isHero: boolean, layout: TableLayout): CSSProperties {
+function getBetPosition(
+  pos: SeatAnchor,
+  isHero: boolean,
+  cardsUp: boolean,
+  layout: TableLayout
+): CSSProperties {
   const at = (dx: number, dy: number, align = "-50%") => ({
     left: `calc(${pos.left}% + ${Math.round(dx)}px)`,
     top: `calc(${pos.top}% + ${Math.round(dy)}px)`,
@@ -88,7 +97,13 @@ function getBetPosition(pos: SeatAnchor, isHero: boolean, layout: TableLayout): 
   if (layout.compact) {
     const { width, panel, peek, card } = layout.seat;
     const half = (panel + peek) / 2;
-    if (isMiddle(pos) && pos.top < 50) return at(0, half + 18);
+    if (cardsUp) {
+      return isMirrored(pos)
+        ? at(-width / 2, half + 10, "0%")
+        : at(width / 2, half + 10, "-100%");
+    }
+    // Sideways the pot is close below that seat
+    if (isMiddle(pos) && pos.top < 50) return at(0, half + (layout.mode === "portrait" ? 18 : 10));
     const dx = card * 2 - 8 + 6 - width / 2;
     const dy = peek / 2 - half - 1;
     return isMirrored(pos) ? at(-dx, dy, "-100%") : at(dx, dy, "0%");
@@ -96,7 +111,8 @@ function getBetPosition(pos: SeatAnchor, isHero: boolean, layout: TableLayout): 
   const vx = (layout.center.left - pos.left) * 1.7;
   const vy = layout.center.top - pos.top;
   const length = Math.hypot(vx, vy) || 1;
-  return at((vx / length) * 125, (vy / length) * 72);
+  // Face-up cards come with a row of badges below the seat
+  return at((vx / length) * 125, (vy / length) * (cardsUp ? 90 : 72));
 }
 
 /** A bet in front of a player. When the street ends it slides into the pot. */
@@ -105,12 +121,15 @@ function BetPill({
   position,
   center,
   compact,
+  tight,
   label,
 }: {
   amount: number;
   position: CSSProperties;
   center: SeatAnchor;
   compact: boolean;
+  /** Little room to the next player: long amounts get smaller sooner. */
+  tight: boolean;
   label: (amount: number) => string;
 }) {
   const [collecting, setCollecting] = useState<number | null>(null);
@@ -141,8 +160,10 @@ function BetPill({
       className="absolute z-30 pointer-events-none transition-all duration-[420ms] ease-in"
     >
       <span
-        className={`flex items-center gap-1 rounded-full bg-chip text-chip-ink text-xs font-mono font-bold whitespace-nowrap ${
-          compact ? "px-1.5 leading-[18px]" : "px-2 py-0.5"
+        className={`flex items-center gap-1 rounded-full bg-chip text-chip-ink font-mono font-bold whitespace-nowrap ${
+          compact
+            ? `leading-[18px] ${label(shown).length > (tight ? 5 : 7) ? "px-1 text-[9px] tracking-tight" : "px-1.5 text-xs"}`
+            : "px-2 py-0.5 text-xs"
         }`}
       >
         {!compact && <span className="w-2 h-2 rounded-full bg-danger" />}
@@ -183,14 +204,13 @@ function SeatCard({
   fourColorDeck,
   liveHand,
   handTag,
-  showOutline,
   mirrored,
   dealOffset,
   dealSeatOrder,
   reaction,
   equity,
   isFavourite,
-  oddsInline,
+  isReplay,
   onClickEmpty,
   heroCards,
   dealStepMs,
@@ -213,8 +233,6 @@ function SeatCard({
   liveHand: LiveHandStrength | null;
   /** The viewer's hand in words, for the tag on a compact seat. */
   handTag: string | null;
-  /** Mark a free seat that the viewer cannot take. */
-  showOutline: boolean;
   /** Cards at the right edge instead of the left. */
   mirrored: boolean;
   dealOffset: { x: number; y: number };
@@ -223,8 +241,7 @@ function SeatCard({
   /** Chance to win, from the moment an all-in is called until the next hand. */
   equity: number | null;
   isFavourite: boolean;
-  /** Replays: next to the stack, so the action label below the seat stays visible. */
-  oddsInline: boolean;
+  isReplay: boolean;
   /** Null when the viewer cannot take this seat. */
   onClickEmpty: (() => void) | null;
   heroCards: Card[] | null;
@@ -233,19 +250,7 @@ function SeatCard({
 }) {
   const { t, ts } = useLang();
   if (!seat) {
-    if (!onClickEmpty) {
-      if (!showOutline) return null;
-      const { width, panel, peek } = layout.seat;
-      return (
-        <div
-          aria-hidden="true"
-          style={{ width, height: panel, transform: `translateY(${peek / 2}px)` }}
-          className="rounded-lg border border-dashed border-line px-1.5 text-xs text-ink-3"
-        >
-          {seatIndex + 1}
-        </div>
-      );
-    }
+    if (!onClickEmpty) return null;
     return (
       <button
         type="button"
@@ -288,6 +293,7 @@ function SeatCard({
         : (seat.lastActionLabel?.split(" ")[0] ?? null);
 
   const stackText = formatChips(seat.stack, bigBlind, showBB);
+  const winText = `+${formatChips(winAmount ?? 0, bigBlind, showBB)}`;
   const oddsColor = isFavourite
     ? "bg-chip text-chip-ink"
     : isActing
@@ -299,7 +305,7 @@ function SeatCard({
     : layout.seat;
 
   // On phones both belong under the seat
-  const oddsInPayout = compact && isWinner && !isViewer && equity !== null && !oddsInline;
+  const oddsInPayout = compact && isWinner && !isViewer && equity !== null;
 
   // Never over the viewer's own cards
   const reactionPlace = isViewer
@@ -318,23 +324,27 @@ function SeatCard({
       style={compact ? { width: seatWidth, height: panelHeight + peek } : undefined}
     >
       {isWinner && !isViewer && (
-        // With the odds in the same row it grows towards the middle of the table
+        // The odds stay where they were; the row grows towards the middle of the table
         <div
           className={`absolute z-40 flex gap-0.5 font-extrabold pointer-events-none whitespace-nowrap ${
-            compact ? `-bottom-4 text-xs leading-4 ${oddsInPayout ? (mirrored ? "right-0" : "left-0") : ""}` : "-top-6 text-sm"
+            compact ? `-bottom-4 text-xs leading-4 ${oddsInPayout ? (mirrored ? "right-0 flex-row-reverse" : "left-0") : ""}` : "-top-6 text-sm"
           }`}
         >
           {oddsInPayout && (
-            <span title={t("Chance to win")} className={`px-1.5 rounded-full tabular-nums ${oddsColor}`}>
-              {formatEquity(equity)}
-            </span>
+            <Odds share={equity} className={`min-w-9 px-1 ${oddsColor}`} />
           )}
           <span
             className={`rounded-full bg-chip text-chip-ink font-mono animate-payout-float ${
-              compact ? (oddsInPayout ? "px-1.5" : "px-2") : "px-2 py-0.5"
+              !compact
+                ? "px-2 py-0.5"
+                : !oddsInPayout
+                  ? "px-2"
+                  : winText.length > 7
+                    ? "px-1 text-[9px] tracking-tight"
+                    : "px-1.5"
             }`}
           >
-            +{formatChips(winAmount, bigBlind, showBB)}
+            {winText}
           </span>
         </div>
       )}
@@ -438,47 +448,47 @@ function SeatCard({
           {!seat.isConnected && (
             <span title={t("Disconnected")} className="shrink-0 w-2 h-2 rounded-full bg-danger" />
           )}
-          <span
-            className={`truncate font-semibold text-ink ${
-              compact
-                ? seat.displayName.length > (isViewer ? 18 : 12)
-                  ? "text-[10px] leading-4 tracking-tighter"
-                  : seat.displayName.length > (isViewer ? 14 : 10)
-                  ? "text-[11px] leading-4 tracking-tight"
-                  : "text-xs leading-4"
-                : "text-sm leading-5"
-            }`}
-          >
-            {seat.displayName}
-          </span>
+          {compact ? (
+            <FitText
+              text={shortName(seat.displayName, isViewer ? 20 : 14)}
+              title={seat.displayName}
+              width={seatWidth - 16 - (seat.isConnected ? 0 : 12)}
+              size={12}
+              min={9}
+              className="font-semibold text-ink leading-4 tracking-tight"
+            />
+          ) : (
+            <span className="truncate font-semibold text-ink text-sm leading-5">
+              {seat.displayName}
+            </span>
+          )}
         </div>
         <div
           className={`flex items-center gap-1 font-mono font-bold text-ink leading-tight whitespace-nowrap ${
-            !compact
-              ? equity !== null && oddsInline && stackText.length + formatEquity(equity).length > 9
-                ? "text-sm leading-5"
-                : "text-base"
-              : equity === null || !oddsInline
-                ? "text-sm leading-4"
-                : stackText.length + formatEquity(equity).length > 9
-                  ? "text-[10px] tracking-tight leading-[17.5px]"
-                  : "text-xs leading-[17.5px]"
+            compact ? "text-sm leading-4" : "text-base"
           } ${compact ? "" : "justify-center"}`}
         >
-          {stackText}
-          {isWinner && ownCompact && (
-            <span className="px-1 rounded bg-chip text-chip-ink text-xs leading-4 font-extrabold">
-              +{formatChips(winAmount, bigBlind, showBB)}
-            </span>
+          {compact ? (
+            <FitText
+              text={stackText}
+              // Up to the portrait, or to the winnings
+              width={ownCompact ? (isWinner ? 46 : 70) : seatWidth - 36}
+              size={14}
+              min={8}
+              className="leading-4"
+            />
+          ) : (
+            stackText
           )}
-          {equity !== null && oddsInline && (
-            <span
-              title={t("Chance to win")}
-              className={`rounded-full font-extrabold tabular-nums ${oddsColor} ${
-                compact ? "px-[3px] text-[10px] leading-[14px]" : "px-1 text-xs leading-[18px]"
-              }`}
-            >
-              {formatEquity(equity)}
+          {isWinner && ownCompact && (
+            <span className="px-1 rounded bg-chip text-chip-ink leading-4 font-extrabold">
+              <FitText
+                text={winText}
+                width={42}
+                size={12}
+                min={8}
+                className="leading-4"
+              />
             </span>
           )}
         </div>
@@ -500,14 +510,29 @@ function SeatCard({
           </div>
         )}
 
-        {equity !== null && !oddsInline && !oddsInPayout ? (
+        {equity !== null && !oddsInPayout ? (
           <span
-            title={t("Chance to win")}
-            className={`absolute left-1/2 -translate-x-1/2 ${
-              compact ? "-bottom-[18px] text-xs leading-4" : "-bottom-3 text-[13px] leading-5"
-            } min-w-11 px-2 rounded-full text-center font-extrabold tabular-nums whitespace-nowrap ${oddsColor}`}
+            className={`absolute flex items-center gap-0.5 ${
+              compact ? "-bottom-[20px] text-xs leading-4" : "-bottom-3 text-[13px] leading-5"
+            } ${
+              // On phones a bet can come next to it, at the inner edge
+              !compact || isViewer
+                ? "left-1/2 -translate-x-1/2"
+                : mirrored
+                  ? "-right-0.5"
+                  : "-left-0.5 flex-row-reverse"
+            }`}
           >
-            {formatEquity(equity)}
+            {/* A replay has odds at every step: the action goes next to them */}
+            {isReplay && action && (!compact || isViewer ? !ownCompact || handTag : seat.betThisStreet === 0) && (
+              <span className={`px-1.5 rounded text-[11px] leading-4 font-bold whitespace-nowrap ${actionChipClass(action)}`}>
+                {action}
+              </span>
+            )}
+            <Odds
+              share={equity}
+              className={`${compact && !isViewer ? "min-w-9 px-1" : "min-w-11 px-2"} ${oddsColor}`}
+            />
           </span>
         ) : isActing && turnProgress !== null ? (
           <div
@@ -542,13 +567,13 @@ function SeatCard({
             {reaction.emoji}
           </div>
         )}
-        {/* Clear of the name. In a replay the odds are there. */}
-        {!(compact && oddsInline && equity !== null) && !(ownCompact && isWinner) && (
+        {!(ownCompact && isWinner) && (
           <span className={`absolute ${compact ? "right-1 bottom-[3px]" : isViewer ? "top-1/2 -translate-y-1/2 -left-3.5" : "-top-[18px] -left-1"}`}>
             <Portrait
               name={seat.displayName}
               avatar={seat.avatarUrl}
-              className={ownCompact ? "w-6 h-6 text-sm" : isViewer ? "w-7 h-7 text-base" : compact ? "w-[17px] h-[17px] text-[10px]" : "w-5 h-5 text-xs"}
+              // The ring keeps dark pictures visible on the dark seat
+              className={`ring-1 ring-white/45 ${ownCompact ? "w-6 h-6 text-sm" : isViewer ? "w-7 h-7 text-base" : compact ? "w-[17px] h-[17px] text-[10px]" : "w-5 h-5 text-xs"}`}
             />
           </span>
         )}
@@ -629,15 +654,14 @@ export function PokerTable({
       ? ts(viewerLiveHand.detail)
       : null;
 
-  // Seat order from the bottom, clockwise. On phones every seat has its fixed place, so
-  // nobody moves when somebody joins. On a big table a seated player only sees taken
-  // seats, spread evenly; everyone else also sees the free seats they can pick.
+  // Seat order from the bottom, clockwise. A seated player only sees taken seats, spread
+  // evenly around the table; everyone else also sees the free seats they can pick.
   const allSeats = table.seats.map(
     (_, i) => (i + Math.max(0, viewerSeatIdx)) % table.seats.length
   );
   const fixedLayout = computeTableLayout(size.width, size.height, allSeats.length);
   const seatOrder =
-    fixedLayout.compact || viewerSeatIdx === -1
+    viewerSeatIdx === -1
       ? allSeats
       : allSeats.filter((i) => table.seats[i] !== null);
   const layout =
@@ -694,7 +718,7 @@ export function PokerTable({
     const handName = names.size === 1 ? table.winners[0].handName : undefined;
     const lines = [...winnerPayouts].map(([seatIndex, amount]) =>
       t("{name} wins {amount}", {
-        name: table.winners.find((w) => w.seatIndex === seatIndex)!.displayName,
+        name: shortName(table.winners.find((w) => w.seatIndex === seatIndex)!.displayName),
         amount: formatChips(amount, bb, showBB),
       })
     );
@@ -799,14 +823,15 @@ export function PokerTable({
           style={{ left: `${center.left}%`, top: `${center.top}%` }}
         >
           {resultAbove && (
-            <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2" style={{ maxWidth: messageWidth }}>
+            <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2" style={{ maxWidth: messageWidth - 14 }}>
               {result}
             </div>
           )}
           {totalPot > 0 && !resultAbove && (
             <div
-              className={`absolute bottom-full left-1/2 -translate-x-1/2 flex flex-col items-center whitespace-nowrap ${
-                compact ? "mb-1" : "mb-1 gap-0.5"
+              className={`absolute bottom-full left-1/2 -translate-x-1/2 flex items-center whitespace-nowrap mb-1 ${
+                // Sideways there is only room for one line
+                layout.mode === "landscape" ? "gap-2" : compact ? "flex-col" : "flex-col gap-0.5"
               }`}
             >
               <span
@@ -1044,14 +1069,16 @@ export function PokerTable({
               <BetPill
                 key={table.handNumber}
                 amount={seat?.betThisStreet ?? 0}
-                position={getBetPosition(pos, isViewer, layout)}
+                position={getBetPosition(pos, isViewer, Boolean(seat?.visibleCards?.some(Boolean)), layout)}
                 center={center}
                 compact={compact}
+                tight={layout.mode === "landscape"}
                 label={(amount) => formatChips(amount, bb, showBB)}
               />
               <div
                 style={{ left: `${pos.left}%`, top: `${pos.top}%` }}
-                className="absolute -translate-x-1/2 -translate-y-1/2 z-20"
+                // Glides to its new place when somebody joins or leaves
+                className="absolute -translate-x-1/2 -translate-y-1/2 z-20 transition-[left,top] duration-500 motion-reduce:transition-none"
               >
                 <SeatCard
                   seat={seat}
@@ -1064,7 +1091,7 @@ export function PokerTable({
                   winAmount={winnerPayouts.get(seatIdx) ?? null}
                   winningCards={winningCards}
                   equity={equityAt(seatIdx)}
-                  oddsInline={isReplay}
+                  isReplay={isReplay}
                   isFavourite={equityAt(seatIdx) === bestEquity}
                   turnProgress={table.actingSeat === seatIdx ? turnProgress : null}
                   usingTimeBank={table.usingTimeBank}
@@ -1073,9 +1100,6 @@ export function PokerTable({
                   fourColorDeck={fourColorDeck}
                   liveHand={isViewer ? viewerLiveHand : null}
                   handTag={isViewer ? handTag : null}
-                  showOutline={
-                    compact && !isReplay && !table.gameStarted && table.tableStatus !== "inactive"
-                  }
                   mirrored={compact && isMirrored(pos)}
                   dealOffset={{
                     x: Math.round((50 - pos.left) * (compact ? 2.4 : 4.2)),

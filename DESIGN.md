@@ -35,12 +35,16 @@ changes what `.paper` looks like.
   bet has its own spot beside the cards (`src/lib/tableLayout.ts`).
 - Nothing that arrives by itself (a request, a message, a notice) may move or resize the table. Put it in the top bar
   or let it float. A seat keeps its place when its cards come and go.
+- Players at the table are spread evenly on every screen size; free seats only show to somebody who can sit. Seats glide
+  to their new place when a player joins or leaves.
+- On phones a name, a stack and the portrait never cover each other: text shrinks to fit (`FitText.tsx`) and long names
+  start with initials (`shortName.ts`).
 - The portrait never covers the name.
 - On phones a player never moves because somebody else joins: every seat number has its fixed place.
 - Compact, but nothing goes missing: on phones the table's name, stakes and hand number are on the felt; menu, leave,
   away, pause and end are in the top bar; chat, log and reactions are in the action bar, which has one height in every
   state, also while choosing a bet.
-- Once every live hand is face up, each one shows its chance to win (`src/lib/equity.ts`) until the next hand, also next to the result; yellow marks the favourite. Replays show it all the time, next to the stack.
+- Once every live hand is face up, each one shows its chance to win (`src/lib/equity.ts`) until the next hand, also next to the result; yellow marks the favourite. The number counts to its new value. Replays use the same badge in the same place, at every step.
 - Reactions show for about 2 seconds and never cover the viewer's own cards. Tap another player to throw one at them.
 
 ## Shared components (`src/components/ui`)

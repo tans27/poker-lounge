@@ -329,6 +329,8 @@ export const VI = {
   "Replay: hand #{n}": "Xem lại: hand #{n}",
   "Close replay": "Đóng xem lại",
   "It's your turn. Back to the table": "Đến lượt bạn. Quay lại bàn",
+  "Previous hand": "Hand trước",
+  "Next hand": "Hand sau",
   "Previous step": "Bước trước",
   "Next step": "Bước sau",
   "Play again": "Phát lại",

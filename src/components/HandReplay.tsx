@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw, SkipBack, SkipForward, X } from "lucide-react";
 import type { HandHistoryRecord } from "../../shared/types.ts";
-import { buildReplay } from "../lib/handReplay.ts";
+import { buildReplay, canReplay } from "../lib/handReplay.ts";
+import { formatChips } from "../lib/format.ts";
 import { PokerTable } from "./PokerTable.tsx";
 import { useLang } from "../contexts/LanguageContext.tsx";
 
@@ -10,6 +11,9 @@ const noop = () => {};
 
 interface HandReplayProps {
   hand: HandHistoryRecord;
+  /** The list the hand comes from, in any order. */
+  hands: HandHistoryRecord[];
+  onChangeHand: (hand: HandHistoryRecord) => void;
   currentUserId: string;
   showBB: boolean;
   fourColorDeck: boolean;
@@ -20,6 +24,8 @@ interface HandReplayProps {
 
 export function HandReplay({
   hand,
+  hands,
+  onChangeHand,
   currentUserId,
   showBB,
   fourColorDeck,
@@ -53,10 +59,16 @@ export function HandReplay({
     setPlaying(atEnd || !playing);
   };
 
+  const playable = hands
+    .filter(canReplay)
+    .sort((a, b) => a.handNumber - b.handNumber);
+  const previousHand = playable.filter((h) => h.handNumber < hand.handNumber).at(-1);
+  const nextHand = playable.find((h) => h.handNumber > hand.handNumber);
+
   const frame = frames[index];
   if (!frame) return null;
   const control =
-    "w-12 h-12 shrink-0 rounded-full bg-well hover:bg-well-2 text-ink flex items-center justify-center cursor-pointer disabled:opacity-40 disabled:cursor-default";
+    "w-12 h-12 short:w-11 short:h-11 shrink-0 rounded-full bg-well hover:bg-well-2 text-ink flex items-center justify-center cursor-pointer disabled:opacity-40 disabled:cursor-default";
 
   return (
     <div
@@ -72,12 +84,34 @@ export function HandReplay({
         else return;
         e.preventDefault();
       }}
-      className="fixed inset-0 z-[60] bg-ground felt-ground flex flex-col outline-none pt-[env(safe-area-inset-top)] pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+      className="fixed inset-0 z-[60] bg-ground felt-ground flex flex-col outline-none short:grid short:grid-cols-[minmax(0,1fr)_236px] short:grid-rows-[auto_auto_minmax(0,1fr)] short:gap-x-2 short:pl-[env(safe-area-inset-left)] short:pr-[max(0.5rem,env(safe-area-inset-right))] pt-[env(safe-area-inset-top)] pb-[max(0.5rem,env(safe-area-inset-bottom))]"
     >
-      <div className="shrink-0 flex items-center justify-between gap-2 px-3 py-2">
-        <h2 className="text-lg sm:text-xl font-normal leading-tight text-ink">
-          {t("Replay: hand #{n}", { n: hand.handNumber })}
-        </h2>
+      <div className="shrink-0 flex items-center justify-between gap-2 px-3 py-2 short:px-0 short:col-start-2 short:row-start-1">
+        <div className="flex items-center gap-1 min-w-0">
+          <button
+            type="button"
+            onClick={() => previousHand && onChangeHand(previousHand)}
+            disabled={!previousHand}
+            aria-label={t("Previous hand")}
+            title={t("Previous hand")}
+            className={control}
+          >
+            <SkipBack className="w-5 h-5" />
+          </button>
+          <h2 className="min-w-0 px-1.5 text-base sm:text-xl short:px-0 short:text-sm font-normal leading-tight text-ink text-center tabular-nums">
+            {t("Replay: hand #{n}", { n: hand.handNumber })}
+          </h2>
+          <button
+            type="button"
+            onClick={() => nextHand && onChangeHand(nextHand)}
+            disabled={!nextHand}
+            aria-label={t("Next hand")}
+            title={t("Next hand")}
+            className={control}
+          >
+            <SkipForward className="w-5 h-5" />
+          </button>
+        </div>
         <button type="button" onClick={onClose} aria-label={t("Close replay")} className={control}>
           <X className="w-5 h-5" />
         </button>
@@ -87,13 +121,14 @@ export function HandReplay({
         <button
           type="button"
           onClick={onClose}
-          className="shrink-0 mx-3 mb-2 min-h-[44px] rounded-full bg-chip text-chip-ink text-sm font-bold cursor-pointer"
+          className="shrink-0 mx-3 mb-2 short:mx-0 short:col-start-2 short:row-start-2 min-h-[44px] rounded-full bg-chip text-chip-ink text-sm font-bold cursor-pointer"
         >
           {t("It's your turn. Back to the table")}
         </button>
       )}
 
-      <div className="flex-1 min-h-0 px-2 flex items-center justify-center">
+      {/* On a phone held sideways the controls are beside the table, like the action bar */}
+      <div className="flex-1 min-h-0 px-2 flex items-center justify-center short:h-full short:col-start-1 short:row-start-1 short:row-span-3 short:py-1">
         <PokerTable
           table={frame.table}
           currentUserId={currentUserId}
@@ -108,14 +143,14 @@ export function HandReplay({
         />
       </div>
 
-      <div className="shrink-0 w-full max-w-2xl mx-auto px-3 pt-2 space-y-2">
+      <div className="shrink-0 w-full max-w-2xl mx-auto px-3 pt-2 space-y-2 short:px-0 short:self-end short:col-start-2 short:row-start-3">
         <p
           aria-live="polite"
           className="h-8 leading-8 text-center text-sm font-semibold text-ink truncate"
         >
-          {atEnd ? t("Result") : ts(frame.caption)}
+          {atEnd ? t("Result") : ts(frame.caption).replace(/\d+$/, (n) => formatChips(Number(n), hand.bigBlind, showBB))}
         </p>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 short:flex-wrap short:justify-between">
           <button
             type="button"
             onClick={() => goTo(index - 1)}
@@ -155,7 +190,7 @@ export function HandReplay({
             max={last}
             value={index}
             onChange={(e) => goTo(Number(e.target.value))}
-            className="poker-slider flex-1 min-w-0 cursor-pointer"
+            className="poker-slider flex-1 short:order-first short:basis-full min-w-0 cursor-pointer"
           />
           <span className="shrink-0 text-xs font-mono text-ink-2">
             {index + 1}/{frames.length}

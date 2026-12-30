@@ -912,6 +912,8 @@ export function TablePage() {
         <HandReplay
           key={replayHand.handNumber}
           hand={replayHand}
+          hands={visibleHistories}
+          onChangeHand={setReplayHand}
           currentUserId={user.userId}
           showBB={showBB}
           fourColorDeck={fourColorDeck}

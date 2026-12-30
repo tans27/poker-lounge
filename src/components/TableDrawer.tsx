@@ -181,8 +181,10 @@ export function TableDrawer({
     });
   };
 
+  // Biggest winner first
+  const ledgerRows = [...table.ledger].sort((a, b) => b.netChips - a.netChips);
   const transfers = computeMinimalTransfers(
-    table.ledger.map((e) => ({
+    ledgerRows.map((e) => ({
       userId: e.userId,
       displayName: e.displayName,
       net: e.netChips,
@@ -377,7 +379,7 @@ export function TableDrawer({
                   </tr>
                 </thead>
                 <tbody>
-                  {table.ledger.map((row) => (
+                  {ledgerRows.map((row) => (
                     <tr key={row.userId} className="border-b border-line">
                       <td className="py-2 font-medium text-ink">
                         <div>{row.displayName}</div>

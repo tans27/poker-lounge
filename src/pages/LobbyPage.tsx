@@ -795,6 +795,8 @@ export function LobbyPage() {
         <HandReplay
           key={replayHand.handNumber}
           hand={replayHand}
+          hands={handsList}
+          onChangeHand={setReplayHand}
           currentUserId={user.userId}
           showBB={false}
           fourColorDeck={fourColorDeck}
