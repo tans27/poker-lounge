@@ -63,9 +63,7 @@ async function getSigningSecret(env: Env): Promise<string> {
   if (env.AUTH_TOKEN_SECRET) {
     return env.AUTH_TOKEN_SECRET;
   }
-  if (env.SUPABASE_SERVICE_ROLE_KEY) {
-    return env.SUPABASE_SERVICE_ROLE_KEY;
-  }
+  // Not the Supabase key: adding or changing that must not sign everyone out
   const localStore = env.LOCAL_STORE.getByName("global");
   return await localStore.getOrCreateAuthSecret();
 }

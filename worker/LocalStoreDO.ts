@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import type {
   ActiveTableSummary,
+  HandHistoryRecord,
   MonthlyUserReportRow,
   SessionLedgerEntry,
   TableConfig,
@@ -8,8 +9,15 @@ import type {
   UserTableHistoryItem,
 } from "../shared/types.ts";
 import { computeTableLifecycleStatus } from "../shared/tableStatus.ts";
+import { SupabaseCopy, type CopyStatus } from "./supabaseSync.ts";
+
+/** Groups the changes of one moment into one save. */
+const COPY_DELAY_MS = 2000;
 
 export class LocalStoreDO extends DurableObject<Env> {
+  /** Null until the Supabase service key is set. */
+  private copy: SupabaseCopy | null = null;
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
@@ -109,7 +117,63 @@ export class LocalStoreDO extends DurableObject<Env> {
           // Column already exists
         }
       }
+      if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
+        this.copy = new SupabaseCopy(
+          this.ctx.storage.sql,
+          env.SUPABASE_URL,
+          env.SUPABASE_SERVICE_ROLE_KEY
+        );
+        await this.scheduleCopy();
+      }
     });
+  }
+
+  private async scheduleCopy(): Promise<void> {
+    const dueAt = this.copy?.nextFlushAt() ?? null;
+    if (dueAt === null) return;
+    const at = Math.max(dueAt, Date.now() + COPY_DELAY_MS);
+    const current = await this.ctx.storage.getAlarm();
+    if (current === null || current > at) await this.ctx.storage.setAlarm(at);
+  }
+
+  /** The only alarm of this object: it sends the queued changes to Supabase. */
+  async alarm(): Promise<void> {
+    try {
+      await this.copy?.flush();
+    } finally {
+      await this.scheduleCopy();
+    }
+  }
+
+  async queueHandCopies(tableId: string, hands: HandHistoryRecord[]): Promise<void> {
+    for (const hand of hands) this.copy?.queueHand(tableId, hand);
+    await this.scheduleCopy();
+  }
+
+  /** Queues a stored table and its ledgers. Null when this table cannot be copied. */
+  async queueTableCopy(tableId: string): Promise<{ ledgers: number } | null> {
+    if (!this.copy?.queueTable(tableId)) return null;
+    const userIds = this.ctx.storage.sql
+      .exec<{ user_id: string }>(
+        `SELECT user_id FROM session_ledgers WHERE table_id = ?`,
+        tableId
+      )
+      .toArray()
+      .map((r) => r.user_id);
+    this.copy.queueLedgers(tableId, userIds);
+    await this.scheduleCopy();
+    return { ledgers: userIds.length };
+  }
+
+  listTableIds(after: string, limit: number): string[] {
+    return this.ctx.storage.sql
+      .exec<{ id: string }>(`SELECT id FROM tables WHERE id > ? ORDER BY id LIMIT ?`, after, limit)
+      .toArray()
+      .map((r) => r.id);
+  }
+
+  getCopyStatus(): CopyStatus | null {
+    return this.copy?.status() ?? null;
   }
 
   async upsertTable(
@@ -164,6 +228,8 @@ export class LocalStoreDO extends DurableObject<Env> {
       lastActivityAt,
       emptySince
     );
+    this.copy?.queueTable(tableId);
+    await this.scheduleCopy();
   }
 
   async listTables(clubId?: string): Promise<ActiveTableSummary[]> {
@@ -234,6 +300,7 @@ export class LocalStoreDO extends DurableObject<Env> {
             `UPDATE tables SET status = 'inactive' WHERE id = ?`,
             r.id
           );
+          this.copy?.queueTable(r.id);
         }
         continue;
       }
@@ -267,6 +334,7 @@ export class LocalStoreDO extends DurableObject<Env> {
       });
     }
 
+    await this.scheduleCopy();
     results.sort((a, b) => {
       if (a.status !== b.status) return a.status === "active" ? -1 : 1;
       return (b.lastActivityAt ?? b.createdAt).localeCompare(a.lastActivityAt ?? a.createdAt);
@@ -319,7 +387,7 @@ export class LocalStoreDO extends DurableObject<Env> {
       )
       .toArray();
 
-    return rows.map((r) => {
+    const items = rows.map((r) => {
       const cfg = JSON.parse(r.config_json) as TableConfig;
       const effectiveStatus = computeTableLifecycleStatus(
         {
@@ -338,6 +406,7 @@ export class LocalStoreDO extends DurableObject<Env> {
           `UPDATE tables SET status = 'inactive' WHERE id = ?`,
           r.id
         );
+        this.copy?.queueTable(r.id);
       }
 
       return {
@@ -361,6 +430,8 @@ export class LocalStoreDO extends DurableObject<Env> {
         pfrHands: r.pfr_hands,
       };
     });
+    await this.scheduleCopy();
+    return items;
   }
 
   async upsertSessionLedgers(
@@ -389,6 +460,11 @@ export class LocalStoreDO extends DurableObject<Env> {
         sessionMonth
       );
     }
+    this.copy?.queueLedgers(
+      tableId,
+      entries.map((e) => e.userId)
+    );
+    await this.scheduleCopy();
   }
 
   checkLoginRateLimit(key: string): { allowed: boolean; retryAfterSec: number } {
@@ -606,7 +682,7 @@ export class LocalStoreDO extends DurableObject<Env> {
     return report;
   }
 
-  resetAllGameData(): { deletedTableIds: string[] } {
+  async resetAllGameData(): Promise<{ deletedTableIds: string[] }> {
     const tableIds = this.ctx.storage.sql
       .exec<{ id: string }>(`SELECT id FROM tables`)
       .toArray()
@@ -621,6 +697,9 @@ export class LocalStoreDO extends DurableObject<Env> {
       DELETE FROM user_profile_overrides;
       DELETE FROM avatar_images;
     `);
+
+    for (const tableId of tableIds) this.copy?.queueDelete(tableId);
+    await this.scheduleCopy();
 
     return { deletedTableIds: tableIds };
   }

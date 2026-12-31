@@ -39,12 +39,7 @@ import {
   nextHandDelaySeconds,
   normalizeGameSpeed,
 } from "../shared/pacing.ts";
-import { authenticateRequest, isSupabaseConfigured, type AuthUser } from "./auth.ts";
-import {
-  syncHandHistoryToSupabase,
-  syncLedgerToSupabase,
-  syncTableRecordToSupabase,
-} from "./supabaseSync.ts";
+import { authenticateRequest, type AuthUser } from "./auth.ts";
 
 interface WsAttachment {
   userId: string;
@@ -429,38 +424,9 @@ export class PokerTableDO extends DurableObject<Env> {
       );
     }
 
-    // Sync to Supabase when configured
-    if (isSupabaseConfigured(this.env)) {
-      tasks.push(
-        syncTableRecordToSupabase(
-          this.env,
-          snapshot.tableId,
-          snapshot.hostId,
-          snapshot.config,
-          status === "inactive" ? "closed" : "active"
-        )
-      );
-      if (entries.length > 0) {
-        tasks.push(
-          syncLedgerToSupabase(
-            this.env,
-            snapshot.tableId,
-            snapshot.config.clubId,
-            entries,
-            this.sessionMonth
-          )
-        );
-      }
-      if (completedHand) {
-        tasks.push(
-          syncHandHistoryToSupabase(
-            this.env,
-            snapshot.tableId,
-            snapshot.config.clubId,
-            completedHand
-          )
-        );
-      }
+    // The store copies tables and ledgers to Supabase itself; hands only pass through it
+    if (completedHand) {
+      tasks.push(localStore.queueHandCopies(snapshot.tableId, [completedHand]));
     }
 
     this.ctx.waitUntil(Promise.allSettled(tasks));

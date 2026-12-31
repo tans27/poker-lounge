@@ -6,19 +6,16 @@ import {
   authenticateRequest,
   changeUsernamePassword,
   isSupabaseAuthConfigured,
-  isSupabaseConfigured,
   listProvisionedMembers,
   signUsernameToken,
   verifyUsernamePassword,
 } from "./auth.ts";
 import { LocalStoreDO } from "./LocalStoreDO.ts";
 import { PokerTableDO } from "./PokerTableDO.ts";
-import {
-  listActiveTablesFromSupabase,
-  syncTableRecordToSupabase,
-} from "./supabaseSync.ts";
 
 export { PokerTableDO, LocalStoreDO };
+
+const IMPORT_TABLES_PER_CALL = 5;
 
 function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
@@ -141,7 +138,6 @@ export default {
       return json({ error: "Unauthorized" }, 401);
     }
 
-    const useSupabase = isSupabaseConfigured(env) && !user.isDev;
     const localStore = env.LOCAL_STORE.getByName("global");
 
     try {
@@ -278,6 +274,41 @@ export default {
         return json({ month, rows });
       }
 
+      if (path === "/api/admin/supabase-copy" && request.method === "GET") {
+        if (!user.isAdmin) return json({ error: "Forbidden" }, 403);
+        return json({ status: await localStore.getCopyStatus() });
+      }
+
+      // Queues games played before the copy existed, a few tables per call.
+      // Send `next` back as `after` until it is null. Safe to repeat.
+      if (path === "/api/admin/supabase-copy" && request.method === "POST") {
+        if (!user.isAdmin) return json({ error: "Forbidden" }, 403);
+        if ((await localStore.getCopyStatus()) === null) {
+          return json({ error: "Supabase saving is not set up" }, 400);
+        }
+        const body = (await request.json().catch(() => ({}))) as { after?: string };
+        const tableIds = await localStore.listTableIds(body.after ?? "", IMPORT_TABLES_PER_CALL);
+        const queued = { tables: 0, ledgers: 0, hands: 0 };
+        const skippedTableIds: string[] = [];
+        for (const tableId of tableIds) {
+          const copied = await localStore.queueTableCopy(tableId);
+          if (!copied) {
+            skippedTableIds.push(tableId);
+            continue;
+          }
+          const hands = await env.POKER_TABLES.getByName(tableId).getHandHistories(100_000);
+          await localStore.queueHandCopies(tableId, hands);
+          queued.tables += 1;
+          queued.ledgers += copied.ledgers;
+          queued.hands += hands.length;
+        }
+        return json({
+          queued,
+          skippedTableIds,
+          next: tableIds.length === IMPORT_TABLES_PER_CALL ? tableIds.at(-1) : null,
+        });
+      }
+
       if (path === "/api/admin/reset-all" && request.method === "POST") {
         if (user.userId !== "a6fbc662-e9b3-4e36-9e94-f98a593e33fc") {
           return json({ error: "Forbidden" }, 403);
@@ -304,9 +335,7 @@ export default {
       // Tables API
       if (path === "/api/tables" && request.method === "GET") {
         const clubId = url.searchParams.get("clubId") ?? undefined;
-        const tables = useSupabase
-          ? await listActiveTablesFromSupabase(env, clubId)
-          : await localStore.listTables(clubId);
+        const tables = await localStore.listTables(clubId);
         return json({ tables });
       }
 
@@ -378,9 +407,6 @@ export default {
             emptySince: nowIso,
           }
         );
-        if (useSupabase) {
-          await syncTableRecordToSupabase(env, tableId, user.userId, config, "active");
-        }
 
         return json({ table: summary }, 201);
       }

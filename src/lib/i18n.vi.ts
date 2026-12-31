@@ -358,6 +358,7 @@ export const VI = {
   "Invalid request body": "Yêu cầu không hợp lệ",
   "Invalid message payload": "Yêu cầu không hợp lệ",
   "Confirmation required": "Cần xác nhận",
+  "Supabase saving is not set up": "Chưa thiết lập lưu vào Supabase",
   Unauthorized: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
   Forbidden: "Bạn không có quyền làm việc này",
   "Table not found": "Không tìm thấy bàn",

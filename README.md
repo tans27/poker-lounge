@@ -56,3 +56,13 @@ To deploy, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` before th
 npm run build
 npx wrangler deploy
 ```
+
+### Saving games to Supabase
+
+Games run and are stored in Cloudflare. To also copy every table, ledger and hand to Supabase, apply `supabase/migrations/`, deploy, then set the service key:
+
+```sh
+npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
+```
+
+Without the key nothing is copied and admins cannot reset passwords. Failed saves are retried; an admin can see what is waiting at `GET /api/admin/supabase-copy`. `POST` to the same path copies older games. Chat, photos and the hand in progress stay in Cloudflare.
