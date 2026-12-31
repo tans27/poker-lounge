@@ -46,6 +46,8 @@ changes what `.paper` looks like.
   state, also while choosing a bet.
 - Once every live hand is face up, each one shows its chance to win (`src/lib/equity.ts`) until the next hand, also next to the result; yellow marks the favourite. The number counts to its new value. Replays use the same badge in the same place, at every step.
 - Things that move only change `transform` and `opacity`, and timers never draw the whole table again. A timer or a moving `left`/`top` makes phones stutter.
+- A companion (`Companion.tsx`, one PNG sheet each in `src/assets/companions`) stands behind the name box, beside the cards. With face-up cards she takes the portrait's
+  place, and grows for about 2 seconds at the result. Her mood comes only from what everyone can see (`shared/companion.ts`).
 - Reactions show for about 2 seconds and never cover the viewer's own cards. Tap another player to throw one at them.
 
 ## Shared components (`src/components/ui`)

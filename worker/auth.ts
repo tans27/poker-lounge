@@ -7,6 +7,7 @@ export interface AuthUser {
   email: string | null;
   displayName: string;
   avatarUrl: string | null;
+  companion?: string | null;
   isDev: boolean;
   username?: string;
   mustChangePassword?: boolean;
@@ -121,6 +122,7 @@ export async function verifyUsernameToken(
 
   let displayName = (payload.displayName || payload.username || "Player").slice(0, 32);
   let avatarUrl = payload.avatarUrl ?? null;
+  let companion: string | null = null;
 
   try {
     const localStore = env.LOCAL_STORE.getByName("global");
@@ -128,6 +130,7 @@ export async function verifyUsernameToken(
     if (override) {
       displayName = override.displayName.slice(0, 32);
       avatarUrl = override.avatarUrl;
+      companion = override.companion;
     }
   } catch {
     // Fallback to token payload
@@ -138,6 +141,7 @@ export async function verifyUsernameToken(
     email: null,
     displayName,
     avatarUrl,
+    companion,
     isDev: false,
     username: payload.username,
     mustChangePassword: Boolean(payload.mustChangePassword),
@@ -154,6 +158,7 @@ export async function verifyUsernamePassword(
   username: string;
   displayName: string;
   avatarUrl: string | null;
+  companion: string | null;
   mustChangePassword: boolean;
   isAdmin: boolean;
 } | null> {
@@ -191,6 +196,7 @@ export async function verifyUsernamePassword(
 
   let displayName = (row.display_name || row.username).slice(0, 32);
   let avatarUrl = row.avatar_url ?? null;
+  let companion: string | null = null;
 
   try {
     const localStore = env.LOCAL_STORE.getByName("global");
@@ -198,6 +204,7 @@ export async function verifyUsernamePassword(
     if (override) {
       displayName = override.displayName.slice(0, 32);
       avatarUrl = override.avatarUrl;
+      companion = override.companion;
     }
   } catch {
     // Use Supabase profile row
@@ -208,6 +215,7 @@ export async function verifyUsernamePassword(
     username: row.username,
     displayName,
     avatarUrl,
+    companion,
     mustChangePassword: Boolean(row.must_change_password),
     isAdmin: ADMIN_USERNAMES.has(row.username.toLowerCase()),
   };

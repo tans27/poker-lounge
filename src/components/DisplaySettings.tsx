@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Coins, Languages, Layers, Moon, Settings, Sun, Volume2, VolumeX } from "lucide-react";
+import { Coins, HeartHandshake, Languages, Layers, Moon, Settings, Sun, Volume2, VolumeX } from "lucide-react";
 import { useTheme } from "../contexts/ThemeContext.tsx";
 import { useConfirmTap } from "../lib/useConfirmTap.ts";
 import { usePopover } from "../lib/usePopover.ts";
@@ -58,9 +58,11 @@ export interface DisplaySettingsProps {
   showBB: boolean;
   fourColorDeck: boolean;
   muted: boolean;
+  hideCompanions: boolean;
   onToggleBB: () => void;
   onToggleFourColor: () => void;
   onToggleMute: () => void;
+  onToggleCompanions: () => void;
 }
 
 /** Personal display options, shared by the desktop and the phone menu. */
@@ -86,6 +88,12 @@ export function DisplaySettings(props: DisplaySettingsProps) {
         label={t("Sound")}
         pressed={!props.muted}
         onClick={props.onToggleMute}
+      />
+      <MenuItem
+        icon={<HeartHandshake className={ICON} />}
+        label={t("Companions")}
+        pressed={!props.hideCompanions}
+        onClick={props.onToggleCompanions}
       />
       <MenuItem
         icon={theme === "light" ? <Moon className={ICON} /> : <Sun className={ICON} />}

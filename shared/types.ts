@@ -51,6 +51,8 @@ export interface SeatState {
   userId: string;
   displayName: string;
   avatarUrl: string | null;
+  /** The character beside this player (shared/companion.ts). */
+  companion?: string | null;
   stack: number;
   pendingRebuyChips?: number;
   betThisStreet: number;
@@ -73,6 +75,8 @@ export interface PublicSeatState {
   userId: string;
   displayName: string;
   avatarUrl: string | null;
+  /** The character beside this player (shared/companion.ts). */
+  companion?: string | null;
   stack: number;
   pendingRebuyChips?: number;
   betThisStreet: number;
@@ -94,6 +98,8 @@ export interface PendingRequest {
   userId: string;
   displayName: string;
   avatarUrl: string | null;
+  /** The character beside this player (shared/companion.ts). */
+  companion?: string | null;
   seatIndex: number;
   amount: number;
   createdAt: number;

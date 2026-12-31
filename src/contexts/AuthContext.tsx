@@ -13,6 +13,7 @@ export interface AppUser {
   email: string | null;
   displayName: string;
   avatarUrl: string | null;
+  companion?: string | null;
   token: string;
   isDev: boolean;
   username?: string;
@@ -34,7 +35,11 @@ interface AuthContextValue {
   signInWithUsername: (username: string, password: string) => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   signInDev: (displayName: string) => void;
-  updateProfile: (displayName: string, avatarUrl?: string | null) => Promise<void>;
+  updateProfile: (
+    displayName: string,
+    avatarUrl?: string | null,
+    companion?: string | null
+  ) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -59,6 +64,7 @@ function readStoredUsernameSession(): AppUser | null {
         email: parsed.email ?? null,
         displayName: parsed.displayName,
         avatarUrl: parsed.avatarUrl ?? null,
+        companion: parsed.companion ?? null,
         token: parsed.token,
         isDev: false,
         username: parsed.username,
@@ -242,6 +248,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         email: string | null;
         displayName: string;
         avatarUrl: string | null;
+        companion?: string | null;
         username?: string;
         mustChangePassword?: boolean;
         isAdmin?: boolean;
@@ -255,6 +262,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       email: data.user.email ?? null,
       displayName: data.user.displayName,
       avatarUrl: data.user.avatarUrl ?? null,
+      companion: data.user.companion ?? null,
       token: data.token,
       isDev: false,
       username: data.user.username,
@@ -311,7 +319,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   };
 
-  const updateProfile = async (displayName: string, avatarUrl?: string | null) => {
+  const updateProfile = async (
+    displayName: string,
+    avatarUrl?: string | null,
+    companion?: string | null
+  ) => {
     if (!user) return;
     const cleanName = displayName.trim().slice(0, 32) || user.displayName;
     if (user.isDev) {
@@ -323,6 +335,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         ...user,
         displayName: cleanName,
         avatarUrl: avatarUrl ?? user.avatarUrl,
+        companion,
         token: buildDevToken(user.userId, cleanName),
       });
       return;
@@ -335,7 +348,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           "Content-Type": "application/json",
           Authorization: `Bearer ${user.token}`,
         },
-        body: JSON.stringify({ displayName: cleanName, avatarUrl }),
+        body: JSON.stringify({ displayName: cleanName, avatarUrl, companion }),
       });
       const data = (await res.json().catch(() => ({}))) as {
         error?: string;
@@ -343,6 +356,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user?: {
           displayName: string;
           avatarUrl: string | null;
+          companion?: string | null;
           username?: string;
           mustChangePassword?: boolean;
           isAdmin?: boolean;
@@ -355,6 +369,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         ...user,
         displayName: data.user?.displayName ?? cleanName,
         avatarUrl: data.user?.avatarUrl ?? avatarUrl ?? user.avatarUrl,
+        companion: data.user?.companion ?? null,
         token: data.token ?? user.token,
         username: data.user?.username ?? user.username,
         mustChangePassword: data.user?.mustChangePassword ?? user.mustChangePassword,

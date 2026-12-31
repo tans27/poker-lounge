@@ -7,10 +7,12 @@ import type {
   PublicTableState,
 } from "../../shared/types.ts";
 import { evaluateLiveHand, type LiveHandStrength } from "../../shared/evaluator.ts";
+import { companionId, companionMood, type CompanionMood } from "../../shared/companion.ts";
 import { formatChips, formatStakesLabel } from "../lib/format.ts";
 import { cardKey, getWinningCards } from "../lib/winningCards.ts";
 import {
   CARD_WIDTHS,
+  companionPlace,
   computeTableLayout,
   type SeatAnchor,
   type TableLayout,
@@ -18,6 +20,7 @@ import {
 import { getAllInHands, getReplayHands } from "../lib/equity.ts";
 import { useEquity } from "../lib/useEquity.ts";
 import { useSecondsLeft } from "../lib/useSecondsLeft.ts";
+import { Companion } from "./Companion.tsx";
 import { Portrait } from "./Cover.tsx";
 import { FitText } from "./FitText.tsx";
 import { Odds } from "./Odds.tsx";
@@ -38,6 +41,7 @@ interface PokerTableProps {
   showBB: boolean;
   fourColorDeck: boolean;
   reactions: EmojiReaction[];
+  hideCompanions?: boolean;
   /** Set when the viewer may tap another player to throw a reaction at them. */
   onReactTo?: (seatIndex: number, emoji: string) => void;
   onClickEmptySeat: (seatIndex: number) => void;
@@ -87,13 +91,15 @@ const ODDS_WIDTH = 42;
 /**
  * Where a seat's bet sits. On phones every seat has its own spot beside its cards, right
  * above the name box, so bets never land on another player. Face-up cards are as wide as
- * the seat: then the bet goes below the name box, next to the odds.
+ * the seat: then the bet goes below the name box, next to the odds. The same when a
+ * companion stands beside the cards.
  * In px and as a transform, so the browser can slide it without a new layout.
  */
 function getBetPosition(
   pos: SeatAnchor,
   isHero: boolean,
   cardsUp: boolean,
+  hasCompanion: boolean,
   layout: TableLayout
 ): CSSProperties {
   const at = (dx: number, dy: number, align = "-50%") => ({
@@ -105,13 +111,14 @@ function getBetPosition(
   if (layout.compact) {
     const { width, panel, peek, card } = layout.seat;
     const half = (panel + peek) / 2;
-    if (cardsUp) {
+    const topMiddle = isMiddle(pos) && pos.top < 50;
+    if (cardsUp || (hasCompanion && !topMiddle)) {
       return isMirrored(pos)
         ? at(width / 2 - ODDS_WIDTH, half + 10, "-100%")
         : at(ODDS_WIDTH - width / 2, half + 10, "0%");
     }
     // Sideways the pot is close below that seat
-    if (isMiddle(pos) && pos.top < 50) return at(0, half + (layout.mode === "portrait" ? 18 : 10));
+    if (topMiddle) return at(0, half + (layout.mode === "portrait" ? 18 : 10));
     const dx = card * 2 - 8 + 6 - width / 2;
     const dy = peek / 2 - half - 1;
     return isMirrored(pos) ? at(-dx, dy, "-100%") : at(dx, dy, "0%");
@@ -260,6 +267,8 @@ function SeatCard({
   dealOffset,
   dealSeatOrder,
   reaction,
+  mood,
+  pos,
   equity,
   isFavourite,
   isReplay,
@@ -292,6 +301,9 @@ function SeatCard({
   dealOffset: { x: number; y: number };
   dealSeatOrder: number;
   reaction?: EmojiReaction;
+  /** Null when companions are hidden. */
+  mood: CompanionMood | null;
+  pos: SeatAnchor;
   /** Chance to win, from the moment an all-in is called until the next hand. */
   equity: number | null;
   isFavourite: boolean;
@@ -372,6 +384,20 @@ function SeatCard({
         ? "-top-6 -left-6"
         : "-top-10 -left-4";
 
+  const companion = mood && companionId(seat.companion);
+  // Face-up cards need the whole seat: the companion then takes the portrait's place
+  const companionInPanel = compact && !isViewer && anyShown;
+  let companionStyle: CSSProperties | undefined;
+  if (compact && !companionInPanel) {
+    const place = companionPlace(pos, isViewer, layout);
+    companionStyle = {
+      width: place.width,
+      height: place.height,
+      left: seatWidth / 2 + place.x - place.width / 2,
+      top: (panelHeight + peek) / 2 + place.y - place.height / 2,
+    };
+  }
+
   return (
     <div
       className="relative flex items-center select-none flex-col"
@@ -401,6 +427,21 @@ function SeatCard({
             {winText}
           </span>
         </div>
+      )}
+
+      {companion && !companionInPanel && (
+        <Companion
+          id={companion}
+          mood={mood}
+          style={companionStyle}
+          className={`absolute ${
+            compact
+              ? ""
+              : isViewer
+                ? "left-full ml-3 bottom-0 w-[60px] h-[70px]"
+                : "-right-2 top-1.5 w-[42px] h-[49px]"
+          }`}
+        />
       )}
 
       {/* The room for the cards is always there: a seat stays put when they come and go.
@@ -610,7 +651,16 @@ function SeatCard({
             {reaction.emoji}
           </div>
         )}
-        {!(ownCompact && isWinner) && (
+        {companion && companionInPanel && (
+          <Companion
+            id={companion}
+            mood={mood}
+            className={`absolute right-0 bottom-0 w-[21px] h-[25px] ${
+              mood === "win" || mood === "lose" ? "animate-companion-pop" : ""
+            }`}
+          />
+        )}
+        {!(ownCompact && isWinner) && !(companion && companionInPanel) && (
           <span className={`absolute ${compact ? "right-1 bottom-[3px]" : isViewer ? "top-1/2 -translate-y-1/2 -left-3.5" : "-top-[18px] -left-1"}`}>
             <Portrait
               name={seat.displayName}
@@ -645,6 +695,7 @@ export function PokerTable({
   showBB,
   fourColorDeck,
   reactions,
+  hideCompanions = false,
   onReactTo,
   onClickEmptySeat,
   onRabbitHunt,
@@ -1087,7 +1138,13 @@ export function PokerTable({
               <BetPill
                 key={table.handNumber}
                 amount={seat?.betThisStreet ?? 0}
-                position={getBetPosition(pos, isViewer, Boolean(seat?.visibleCards?.some(Boolean)), layout)}
+                position={getBetPosition(
+                  pos,
+                  isViewer,
+                  Boolean(seat?.visibleCards?.some(Boolean)),
+                  !hideCompanions && companionId(seat?.companion) !== null,
+                  layout
+                )}
                 pot={onTable(center, layout, 0, -60)}
                 compact={compact}
                 tight={layout.mode === "landscape"}
@@ -1128,6 +1185,8 @@ export function PokerTable({
                   reaction={reactions
                     .filter((r) => r.seatIndex === seatIdx && r.targetSeatIndex === undefined)
                     .slice(-1)[0]}
+                  mood={seat && !hideCompanions ? companionMood(table, seat) : null}
+                  pos={pos}
                   onClickEmpty={canSit ? () => onClickEmptySeat(seatIdx) : null}
                   heroCards={isViewer ? myHoleCards : null}
                   dealStepMs={dealStepMs}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CARD_WIDTHS, computeTableLayout } from "../tableLayout.ts";
+import { CARD_WIDTHS, companionPlace, computeTableLayout } from "../tableLayout.ts";
 
 // Space left for the table: small phone, phone, phone sideways, tablet with side panel
 const SPACES: Array<[string, number, number]> = [
@@ -43,6 +43,33 @@ describe("computeTableLayout", () => {
           expect(a.l >= 0 && a.t >= 0 && a.r <= layout.width && a.b <= layout.height).toBe(true);
           boxes.slice(i + 1).forEach((b, j) => {
             expect(overlap(a, b), `${n} seats: ${i} and ${i + 1 + j}`).toBe(false);
+          });
+        });
+      }
+    });
+  }
+
+  for (const [name, w, h] of SPACES) {
+    it(`keeps companions off other players, bets and the board: ${name}`, () => {
+      for (let n = 2; n <= 10; n++) {
+        const layout = computeTableLayout(w, h, n);
+        const md = CARD_WIDTHS.compact.md;
+        const at = (i: number) => ({
+          x: (layout.seats[i].left / 100) * layout.width,
+          y: (layout.seats[i].top / 100) * layout.height,
+        });
+        const board = box(layout.width / 2, (layout.center.top / 100) * layout.height, md * 5 + 16, md * 1.4);
+        layout.seats.forEach((pos, i) => {
+          const c = companionPlace(pos, i === 0, layout);
+          const companion = box(at(i).x + c.x, at(i).y + c.y, c.width, c.height);
+          expect(overlap(companion, board), `${n} seats: ${i} and the board`).toBe(false);
+          expect(companion.t, `${n} seats: ${i} inside the table`).toBeGreaterThanOrEqual(0);
+          layout.seats.forEach((_, j) => {
+            if (j === i) return;
+            // A bet hangs up to 19px below the name box
+            const { width, panel, peek } = j === 0 ? layout.heroSeat : layout.seat;
+            const other = box(at(j).x, at(j).y + 9.5, width, panel + peek + 19);
+            expect(overlap(companion, other), `${n} seats: ${i} and ${j}`).toBe(false);
           });
         });
       }

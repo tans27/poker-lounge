@@ -155,3 +155,31 @@ export function computeTableLayout(
     heroSeat: HERO_SEAT,
   };
 }
+
+/** A companion's place, from the centre of the seat, when compact. */
+export interface CompanionPlace {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * On phones a companion stands behind the name box: beside an opponent's cards, on the
+ * side away from them, and to the left of the viewer's own.
+ */
+export function companionPlace(pos: SeatAnchor, isHero: boolean, layout: TableLayout): CompanionPlace {
+  if (isHero) {
+    const { width, panel, peek } = layout.heroSeat;
+    const size = { width: 38, height: 45 };
+    return { x: -(width + size.width) / 2 - 1, y: (panel + peek - size.height) / 2, ...size };
+  }
+  const { width, panel, peek } = layout.seat;
+  const half = (panel + peek) / 2;
+  const behind = 2;
+  // Up to the bet of the player above, or the edge of the table
+  const height = Math.min(peek + behind + 6, (pos.top / 100) * layout.height + half - panel + behind);
+  const size = { width: height * (80 / 94), height };
+  const x = (width - size.width) / 2;
+  return { x: pos.left > 55 ? -x : x, y: half - panel + behind - height / 2, ...size };
+}

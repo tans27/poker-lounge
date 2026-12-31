@@ -1,4 +1,5 @@
 import { cleanAvatar, isJpeg, MAX_AVATAR_BYTES } from "../shared/avatar.ts";
+import { cleanCompanion } from "../shared/companion.ts";
 import { PROVISIONED_REPORT_USERNAMES, type AnteType, type TableConfig } from "../shared/types.ts";
 import { DEFAULT_NEXT_HAND_DELAY_SECONDS } from "../shared/pacing.ts";
 import {
@@ -100,6 +101,7 @@ export default {
           email: null,
           displayName: profile.displayName,
           avatarUrl: profile.avatarUrl,
+          companion: profile.companion,
           username: profile.username,
           mustChangePassword: profile.mustChangePassword,
           isAdmin: profile.isAdmin,
@@ -145,6 +147,7 @@ export default {
         const body = (await request.json()) as {
           displayName?: string;
           avatarUrl?: string | null;
+          companion?: string | null;
         };
         const cleanName = (body.displayName ?? "").trim().slice(0, 32);
         if (!cleanName) {
@@ -154,7 +157,8 @@ export default {
         const updated = await localStore.upsertProfileOverride(
           user.userId,
           cleanName,
-          cleanAvatar(body.avatarUrl)
+          cleanAvatar(body.avatarUrl),
+          cleanCompanion(body.companion)
         );
 
         const refreshedToken = await signUsernameToken(
@@ -177,6 +181,7 @@ export default {
             email: user.email,
             displayName: updated.displayName,
             avatarUrl: updated.avatarUrl,
+            companion: updated.companion,
             username: user.username,
             mustChangePassword: user.mustChangePassword,
             isAdmin: user.isAdmin,

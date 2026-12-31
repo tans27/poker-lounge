@@ -32,6 +32,8 @@ import { InstallPwaButton } from "../components/InstallPwaButton.tsx";
 import { MonthlyReportPanel } from "../components/MonthlyReportPanel.tsx";
 import { LanguageToggleButton } from "../components/LanguageToggleButton.tsx";
 import { AVATAR_EMOJIS, avatarEmoji, cleanAvatar, LETTER_AVATAR } from "../../shared/avatar.ts";
+import { companionId, type CompanionId } from "../../shared/companion.ts";
+import { CompanionPicker } from "../components/Companion.tsx";
 import { makeAvatarImage, uploadAvatarImage } from "../lib/avatarImage.ts";
 import { usePersistedFlag } from "../lib/usePersistedFlag.ts";
 import { ANTE_TYPES, anteForType } from "../lib/anteTypes.ts";
@@ -132,6 +134,7 @@ export function LobbyPage() {
 
   // Profile Edit Form
   const [profileAvatar, setProfileAvatar] = useState(LETTER_AVATAR);
+  const [profileCompanion, setProfileCompanion] = useState<CompanionId | null>(null);
   /** Chosen but not saved yet; wins over `profileAvatar`. */
   const [profilePhoto, setProfilePhoto] = useState<Blob | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
@@ -245,6 +248,7 @@ export function LobbyPage() {
   const openProfile = () => {
     setProfileName(user.displayName);
     setProfileAvatar(cleanAvatar(user.avatarUrl) ?? LETTER_AVATAR);
+    setProfileCompanion(companionId(user.companion));
     setProfilePhoto(null);
     setProfileError(null);
     setCurrentPassword("");
@@ -275,7 +279,7 @@ export function LobbyPage() {
       const avatar = profilePhoto
         ? await uploadAvatarImage(profilePhoto, user.token)
         : profileAvatar;
-      await updateProfile(profileName, avatar);
+      await updateProfile(profileName, avatar, profileCompanion);
       setProfileOpen(false);
     } catch (err) {
       setProfileError(err instanceof Error ? err.message : "Failed to update profile");
@@ -861,6 +865,7 @@ export function LobbyPage() {
                 ))}
               </div>
             </div>
+            <CompanionPicker value={profileCompanion} onChange={setProfileCompanion} />
             <Button type="submit" size="lg" className="w-full" disabled={profileSaving}>
               {t("Save profile")}
             </Button>

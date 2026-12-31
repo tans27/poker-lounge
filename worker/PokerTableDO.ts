@@ -45,6 +45,7 @@ interface WsAttachment {
   userId: string;
   displayName: string;
   avatarUrl: string | null;
+  companion?: string | null;
 }
 
 async function sha256Hex(input: string): Promise<string> {
@@ -280,13 +281,19 @@ export class PokerTableDO extends DurableObject<Env> {
       userId: user.userId,
       displayName: user.displayName,
       avatarUrl: user.avatarUrl,
+      companion: user.companion ?? null,
     };
     server.serializeAttachment(attachment);
 
-    // A new avatar shows as soon as its owner is back at the table
+    // A new avatar or companion shows as soon as its owner is back at the table
     const ownSeat = this.state.seats.find((s) => s?.userId === user.userId);
-    if (ownSeat && ownSeat.avatarUrl !== user.avatarUrl) {
+    const companion = user.companion ?? null;
+    if (
+      ownSeat &&
+      (ownSeat.avatarUrl !== user.avatarUrl || (ownSeat.companion ?? null) !== companion)
+    ) {
       ownSeat.avatarUrl = user.avatarUrl;
+      ownSeat.companion = companion;
       this.saveEngineState();
     }
 
@@ -563,7 +570,8 @@ export class PokerTableDO extends DurableObject<Env> {
         req.displayName,
         req.avatarUrl,
         req.amount,
-        now
+        now,
+        req.companion
       );
       return { ok: true };
     }
@@ -675,7 +683,8 @@ export class PokerTableDO extends DurableObject<Env> {
             user.displayName,
             user.avatarUrl,
             amount,
-            now
+            now,
+            user.companion
           );
           this.maybeStartNextHand(now);
           this.saveEngineState();
@@ -695,6 +704,7 @@ export class PokerTableDO extends DurableObject<Env> {
           userId: user.userId,
           displayName: user.displayName,
           avatarUrl: user.avatarUrl,
+          companion: user.companion ?? null,
           seatIndex: msg.seatIndex,
           amount,
           createdAt: now,

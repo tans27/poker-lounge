@@ -73,6 +73,7 @@ export function TablePage() {
 
   const [showBB, toggleBB] = usePersistedFlag("show_bb");
   const [fourColorDeck, toggleFourColor] = usePersistedFlag("four_color");
+  const [hideCompanions, toggleCompanions] = usePersistedFlag("hide_companions");
   const [muted, setMuted] = useState(() => soundManager.isMuted());
   const [copiedLink, setCopiedLink] = useState(false);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>("chat");
@@ -505,6 +506,8 @@ export function TablePage() {
               onToggleBB={toggleBB}
               onToggleFourColor={toggleFourColor}
               onToggleMute={handleToggleMute}
+              hideCompanions={hideCompanions}
+              onToggleCompanions={toggleCompanions}
               onCopyInvite={handleCopyInvite}
             />
             {!isInactive && viewerSeat && (
@@ -696,6 +699,8 @@ export function TablePage() {
               onToggleBB={toggleBB}
               onToggleFourColor={toggleFourColor}
               onToggleMute={handleToggleMute}
+              hideCompanions={hideCompanions}
+              onToggleCompanions={toggleCompanions}
             />
           </div>
         </div>
@@ -718,6 +723,7 @@ export function TablePage() {
               showBB={showBB}
               fourColorDeck={fourColorDeck}
               reactions={reactions}
+              hideCompanions={hideCompanions}
               onReactTo={viewerSeat && !isInactive ? (seat, emoji) => sendReaction(emoji, seat) : undefined}
               onClickEmptySeat={(idx) => {
                 if (isInactive) return;

@@ -188,6 +188,32 @@ html[data-theme="light"] .paper,
   animation: reactionFloat 2.4s ease-out both;
 }
 
+/* Companions: small movements, each played a few times and then still */
+@keyframes companionJump {
+  0%, 100% { transform: translateY(0) rotate(0); }
+  25% { transform: translateY(-9%) rotate(-5deg); }
+  75% { transform: translateY(-9%) rotate(5deg); }
+}
+@keyframes companionShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-3%); }
+  75% { transform: translateX(3%); }
+}
+@keyframes companionSink {
+  from { transform: translateY(0); }
+  to { transform: translateY(5%) rotate(-3deg); }
+}
+/* Big for about two seconds, so everyone sees it, then out of the way */
+@keyframes companionPop {
+  0% { transform: scale(1); }
+  12%, 82% { transform: scale(1.9); }
+  100% { transform: scale(1); }
+}
+.companion-win { transform-origin: bottom; animation: companionJump 620ms ease-in-out 4; }
+.companion-nervous { animation: companionShake 240ms linear 10; }
+.companion-lose, .companion-fold { transform-origin: bottom; animation: companionSink 400ms ease-out both; }
+.animate-companion-pop { transform-origin: bottom right; animation: companionPop 2.4s ease-out both; }
+
 /* 3D Card Flip & Deal Flight Animations */
 .card-3d-scene {
   perspective: 800px;
@@ -382,7 +408,9 @@ html[data-theme="light"] .paper,
   .animate-card-flip-in > *,
   .animate-payout-float,
   .animate-reaction-float,
-  .animate-reaction-throw {
+  .animate-reaction-throw,
+  .animate-companion-pop,
+  [class*="companion-"] {
     animation: none !important;
   }
   .card-3d-inner {

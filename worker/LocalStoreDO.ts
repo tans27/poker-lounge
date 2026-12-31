@@ -110,6 +110,7 @@ export class LocalStoreDO extends DurableObject<Env> {
         `ALTER TABLE tables ADD COLUMN connected_count INTEGER NOT NULL DEFAULT 0`,
         `ALTER TABLE tables ADD COLUMN last_activity_at TEXT`,
         `ALTER TABLE tables ADD COLUMN empty_since TEXT`,
+        `ALTER TABLE user_profile_overrides ADD COLUMN companion TEXT`,
       ]) {
         try {
           this.ctx.storage.sql.exec(alterSql);
@@ -546,42 +547,49 @@ export class LocalStoreDO extends DurableObject<Env> {
 
   getProfileOverride(
     userId: string
-  ): { displayName: string; avatarUrl: string | null } | null {
-    const rows = this.ctx.storage.sql
-      .exec<{ display_name: string; avatar_url: string | null }>(
-        `SELECT display_name, avatar_url FROM user_profile_overrides WHERE user_id = ? LIMIT 1`,
+  ): { displayName: string; avatarUrl: string | null; companion: string | null } | null {
+    const row = this.ctx.storage.sql
+      .exec<{ display_name: string; avatar_url: string | null; companion: string | null }>(
+        `SELECT display_name, avatar_url, companion FROM user_profile_overrides WHERE user_id = ? LIMIT 1`,
         userId
       )
-      .toArray();
-    if (!rows[0]) return null;
+      .toArray()[0];
+    if (!row) return null;
     return {
-      displayName: rows[0].display_name,
-      avatarUrl: rows[0].avatar_url,
+      displayName: row.display_name,
+      avatarUrl: row.avatar_url,
+      companion: row.companion,
     };
   }
 
+  /** An avatar or companion left out keeps its old value. */
   upsertProfileOverride(
     userId: string,
     displayName: string,
-    avatarUrl?: string | null
-  ): { displayName: string; avatarUrl: string | null } {
+    avatarUrl?: string | null,
+    companion?: string | null
+  ): { displayName: string; avatarUrl: string | null; companion: string | null } {
     const cleanName = displayName.trim().slice(0, 32) || "Player";
     const existing = this.getProfileOverride(userId);
     const nextAvatar =
       avatarUrl !== undefined ? avatarUrl : (existing?.avatarUrl ?? null);
+    const nextCompanion =
+      companion !== undefined ? companion : (existing?.companion ?? null);
     this.ctx.storage.sql.exec(
-      `INSERT INTO user_profile_overrides (user_id, display_name, avatar_url, updated_at)
-       VALUES (?, ?, ?, ?)
+      `INSERT INTO user_profile_overrides (user_id, display_name, avatar_url, companion, updated_at)
+       VALUES (?, ?, ?, ?, ?)
        ON CONFLICT(user_id) DO UPDATE SET
          display_name = excluded.display_name,
          avatar_url = excluded.avatar_url,
+         companion = excluded.companion,
          updated_at = excluded.updated_at`,
       userId,
       cleanName,
       nextAvatar,
+      nextCompanion,
       new Date().toISOString()
     );
-    return { displayName: cleanName, avatarUrl: nextAvatar };
+    return { displayName: cleanName, avatarUrl: nextAvatar, companion: nextCompanion };
   }
 
   /** Keeps a player's last few photos, because older hand replays still show them. */

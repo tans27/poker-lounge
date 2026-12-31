@@ -211,7 +211,8 @@ export function seatPlayer(
   displayName: string,
   avatarUrl: string | null,
   amount: number,
-  timestamp: number
+  timestamp: number,
+  companion: string | null = null
 ): void {
   if (seatIndex < 0 || seatIndex >= state.config.maxSeats) {
     throw new Error("Invalid seat index");
@@ -228,6 +229,7 @@ export function seatPlayer(
     userId,
     displayName,
     avatarUrl,
+    companion,
     stack: amount,
     pendingRebuyChips: 0,
     betThisStreet: 0,
@@ -1657,6 +1659,7 @@ export function sanitizeStateForViewer(
       userId: seat.userId,
       displayName: seat.displayName,
       avatarUrl: seat.avatarUrl,
+      companion: seat.companion ?? null,
       stack: seat.stack,
       pendingRebuyChips: seat.pendingRebuyChips ?? 0,
       betThisStreet: seat.betThisStreet,
