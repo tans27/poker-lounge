@@ -9,6 +9,11 @@ export const COMPANIONS = [
   { id: "sara", name: "Sara" },
   { id: "kim", name: "Kim" },
   { id: "hana", name: "Hana" },
+  { id: "tuan", name: "Tuấn" },
+  { id: "long", name: "Long" },
+  { id: "phong", name: "Anh 7" },
+  { id: "nam", name: "Anh 10" },
+  { id: "ba", name: "Thầy Ba" },
 ] as const;
 
 export type CompanionId = (typeof COMPANIONS)[number]["id"];

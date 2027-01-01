@@ -46,9 +46,9 @@ Test báo lỗi nếu thiếu file, sai tỉ lệ, PNG không có kênh trong su
 
 Khi stack đạt gấp 2 hoặc 3 lần **tổng** buy-in (tính cả rebuy), nhân vật có nền vàng và nhãn `x2` / `x3`. Mức này chỉ đổi khi ván có kết quả, không đổi lúc đang cược. Nhân vật mới tự có hiệu ứng.
 
-Hiện chưa có hình riêng cho x2 / x3, nên lúc chờ nhân vật dùng tạm ô `win` của chính mình. Các trạng thái khác giữ nguyên hình.
+Hiện Tuấn, Long, Anh 7, Anh 10 và Thầy Ba có hình riêng cho x2 / x3. Nhân vật chưa có thì lúc chờ dùng tạm ô `win` của chính mình, các trạng thái khác giữ nguyên hình.
 
-Khi có hình riêng, chỉ cần thêm file, không sửa code:
+Để thêm hình riêng, chỉ cần thêm file, không sửa code:
 
 - `src/assets/companions/<id>-x2.png`
 - `src/assets/companions/<id>-x3.png`
