@@ -1,0 +1,45 @@
+name: Test and deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # A newer push replaces an older pull request run, but never stops a deploy.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test-and-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm test
+
+      # Both values are public and ship in the browser bundle.
+      # Keep them the same as "vars" in wrangler.jsonc.
+      - name: Typecheck and build
+        run: npm run build
+        env:
+          VITE_SUPABASE_URL: https://fdxiuinkpmgktlmwqotp.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_X_kLzl_UMTt49GAyoWR_fQ_gpr2qTI-
+
+      - name: Deploy to Cloudflare
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: npx wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

@@ -50,7 +50,9 @@ npm test
 npm run typecheck
 ```
 
-To deploy, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` before the build. Without them nobody can sign in.
+Every push to `main` is tested, built and deployed by [GitHub Actions](.github/workflows/deploy.yml). It needs the repository secret `CLOUDFLARE_API_TOKEN`. Pull requests are tested and built, not deployed.
+
+To deploy by hand, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` before the build. Without them nobody can sign in.
 
 ```sh
 npm run build
