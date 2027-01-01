@@ -2,16 +2,25 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { Check, Rabbit, Eye, Play, Pause, Share2 } from "lucide-react";
 import type {
   Card,
+  ChatMessage,
   EmojiReaction,
   PublicSeatState,
   PublicTableState,
 } from "../../shared/types.ts";
 import { evaluateLiveHand, type LiveHandStrength } from "../../shared/evaluator.ts";
-import { companionId, companionMood, type CompanionMood } from "../../shared/companion.ts";
+import {
+  companionBoost,
+  companionId,
+  companionMood,
+  type CompanionBoost,
+  type CompanionMood,
+} from "../../shared/companion.ts";
 import { formatChips, formatStakesLabel } from "../lib/format.ts";
 import { cardKey, getWinningCards } from "../lib/winningCards.ts";
 import {
   CARD_WIDTHS,
+  chatPlace,
+  type ChatPlace,
   companionPlace,
   computeTableLayout,
   type SeatAnchor,
@@ -22,6 +31,7 @@ import { useEquity } from "../lib/useEquity.ts";
 import { useSecondsLeft } from "../lib/useSecondsLeft.ts";
 import { Companion } from "./Companion.tsx";
 import { Portrait } from "./Cover.tsx";
+import { ChatBubble } from "./ChatBubble.tsx";
 import { FitText } from "./FitText.tsx";
 import { Odds } from "./Odds.tsx";
 import { shortName } from "../lib/shortName.ts";
@@ -41,6 +51,8 @@ interface PokerTableProps {
   showBB: boolean;
   fourColorDeck: boolean;
   reactions: EmojiReaction[];
+  /** New messages, shown for a few seconds at the seat of whoever wrote them. */
+  chatBubbles?: ChatMessage[];
   hideCompanions?: boolean;
   /** Set when the viewer may tap another player to throw a reaction at them. */
   onReactTo?: (seatIndex: number, emoji: string) => void;
@@ -75,6 +87,39 @@ function useAvailableSize() {
   }, []);
 
   return { ref, size };
+}
+
+/**
+ * Places for the chat bubbles, by message. A new one keeps clear of those already
+ * there, and none moves when another one goes away.
+ */
+function useChatPlaces(
+  layout: TableLayout,
+  messages: ChatMessage[],
+  seatIndexes: number[],
+  hasCompanion: (message: ChatMessage) => boolean
+) {
+  const places = useRef(new Map<string, { seatIndex: number; place: ChatPlace }>());
+  const shape = useRef("");
+  const newShape = `${layout.mode} ${layout.width} ${layout.height} ${layout.seats.length}`;
+  if (shape.current !== newShape) {
+    shape.current = newShape;
+    places.current.clear();
+  }
+  for (const id of places.current.keys()) {
+    if (!messages.some((m) => m.id === id)) places.current.delete(id);
+  }
+  messages.forEach((m, i) => {
+    const seatIndex = seatIndexes[i];
+    if (seatIndex < 0) {
+      places.current.delete(m.id);
+    } else if (places.current.get(m.id)?.seatIndex !== seatIndex) {
+      places.current.delete(m.id);
+      const place = chatPlace(layout, seatIndex, m.text, [...places.current.values()], hasCompanion(m));
+      places.current.set(m.id, { seatIndex, place });
+    }
+  });
+  return places.current;
 }
 
 /** Seats on the right half keep their cards at the outer edge, like the ones on the left. */
@@ -267,7 +312,10 @@ function SeatCard({
   dealOffset,
   dealSeatOrder,
   reaction,
+  chat,
+  chatAt,
   mood,
+  boost,
   pos,
   equity,
   isFavourite,
@@ -301,8 +349,12 @@ function SeatCard({
   dealOffset: { x: number; y: number };
   dealSeatOrder: number;
   reaction?: EmojiReaction;
+  chat?: ChatMessage;
+  /** Where the message goes; missing for the viewer's own. */
+  chatAt?: ChatPlace;
   /** Null when companions are hidden. */
   mood: CompanionMood | null;
+  boost: CompanionBoost;
   pos: SeatAnchor;
   /** Chance to win, from the moment an all-in is called until the next hand. */
   equity: number | null;
@@ -433,6 +485,7 @@ function SeatCard({
         <Companion
           id={companion}
           mood={mood}
+          boost={boost}
           style={companionStyle}
           className={`absolute ${
             compact
@@ -520,6 +573,8 @@ function SeatCard({
           {handTag ?? action}
         </span>
       )}
+
+      {chat && chatAt && <ChatBubble key={chat.id} text={chat.text} place={chatAt} compact={compact} />}
 
       <div
         style={compact ? { height: panelHeight } : undefined}
@@ -655,7 +710,8 @@ function SeatCard({
           <Companion
             id={companion}
             mood={mood}
-            className={`absolute right-0 bottom-0 w-[21px] h-[25px] ${
+            boost={boost}
+            className={`boost-tight absolute right-0 bottom-0 w-[21px] h-[25px] ${
               mood === "win" || mood === "lose" ? "animate-companion-pop" : ""
             }`}
           />
@@ -695,6 +751,7 @@ export function PokerTable({
   showBB,
   fourColorDeck,
   reactions,
+  chatBubbles = [],
   hideCompanions = false,
   onReactTo,
   onClickEmptySeat,
@@ -754,6 +811,18 @@ export function PokerTable({
     seatOrder.length === allSeats.length
       ? fixedLayout
       : computeTableLayout(size.width, size.height, Math.max(2, seatOrder.length));
+  const chatPlaces = useChatPlaces(
+    layout,
+    chatBubbles,
+    chatBubbles.map((m) =>
+      m.userId === currentUserId
+        ? -1
+        : seatOrder.findIndex((i) => table.seats[i]?.userId === m.userId)
+    ),
+    (m) =>
+      !hideCompanions &&
+      companionId(table.seats.find((s) => s?.userId === m.userId)?.companion) !== null
+  );
   const takenOrder = seatOrder.filter((i) => table.seats[i] !== null);
   const { compact, center, seats: positions } = layout;
   const pickerPos = positions[seatOrder.indexOf(pickerSeat)];
@@ -1130,6 +1199,7 @@ export function PokerTable({
           const pos = positions[displayPosIdx];
           if (!pos) return null;
           const isViewer = seat?.userId === currentUserId;
+          const chat = seat ? chatBubbles.find((m) => m.userId === seat.userId) : undefined;
           const canSit =
             table.tableStatus !== "inactive" && viewerSeatIdx === -1 && seat === null;
 
@@ -1153,7 +1223,7 @@ export function PokerTable({
               <div
                 style={{ left: `${pos.left}%`, top: `${pos.top}%` }}
                 // Glides to its new place when somebody joins or leaves
-                className="absolute -translate-x-1/2 -translate-y-1/2 z-20 transition-[left,top] duration-500 motion-reduce:transition-none"
+                className={`absolute -translate-x-1/2 -translate-y-1/2 ${chat ? "z-[35]" : "z-20"} transition-[left,top] duration-500 motion-reduce:transition-none`}
               >
                 <SeatCard
                   seat={seat}
@@ -1185,7 +1255,10 @@ export function PokerTable({
                   reaction={reactions
                     .filter((r) => r.seatIndex === seatIdx && r.targetSeatIndex === undefined)
                     .slice(-1)[0]}
+                  chat={chat}
+                  chatAt={chat && chatPlaces.get(chat.id)?.place}
                   mood={seat && !hideCompanions ? companionMood(table, seat) : null}
+                  boost={seat ? companionBoost(table, seat) : 1}
                   pos={pos}
                   onClickEmpty={canSit ? () => onClickEmptySeat(seatIdx) : null}
                   heroCards={isViewer ? myHoleCards : null}

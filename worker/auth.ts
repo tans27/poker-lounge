@@ -1,3 +1,4 @@
+import { companionId } from "../shared/companion.ts";
 import { PROVISIONED_REPORT_USERNAMES } from "../shared/types.ts";
 
 const ADMIN_USERNAMES = new Set(["ltanh2"]);
@@ -366,7 +367,8 @@ function decodeDevToken(token: string): AuthUser | null {
   const parts = token.split(":");
   if (parts.length < 3) return null;
   const userId = parts[1]?.trim();
-  const rawName = parts.slice(2).join(":");
+  // The name is URI encoded, so it has no ":" of its own
+  const rawName = parts[2];
   if (!userId) return null;
   let displayName = rawName;
   try {
@@ -380,6 +382,7 @@ function decodeDevToken(token: string): AuthUser | null {
     email: null,
     displayName,
     avatarUrl: null,
+    companion: companionId(parts[3]),
     isDev: true,
   };
 }

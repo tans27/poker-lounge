@@ -1,9 +1,17 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { COMPANIONS } from "../../../shared/companion.ts";
 
-it.each(COMPANIONS.map((c) => c.id))("%s has a transparent sheet of the right shape", (id) => {
-  const png = readFileSync(`src/assets/companions/${id}.png`);
+const files = readdirSync("src/assets/companions").filter((f) => f.endsWith(".png"));
+
+it("has a sheet for every character, and no sheet without one", () => {
+  const ids: string[] = COMPANIONS.map((c) => c.id);
+  expect(files).toEqual(expect.arrayContaining(ids.map((id) => `${id}.png`)));
+  expect(files.filter((f) => !ids.includes(f.replace(/(-x[23])?\.png$/, "")))).toEqual([]);
+});
+
+it.each(files)("%s is a transparent sheet of the right shape", (file) => {
+  const png = readFileSync(`src/assets/companions/${file}`);
   expect(png.toString("latin1", 1, 4)).toBe("PNG");
   const [width, height, colorType] = [png.readUInt32BE(16), png.readUInt32BE(20), png[25]];
   // 3 x 2 cells of 320 x 376, or a multiple of that

@@ -46,6 +46,7 @@ interface TableDrawerProps {
   currentUserId: string;
   showBB: boolean;
   chatMessages: ChatMessage[];
+  unreadChat: number;
   handHistories: HandHistoryRecord[];
   activeTab: DrawerTab;
   onChangeTab: (tab: DrawerTab) => void;
@@ -73,6 +74,7 @@ export function TableDrawer({
   currentUserId,
   showBB,
   chatMessages,
+  unreadChat,
   handHistories,
   activeTab,
   onChangeTab,
@@ -192,7 +194,7 @@ export function TableDrawer({
   );
 
   const tabs: Array<{ id: DrawerTab; label: string; icon: typeof MessageSquare; badge?: number }> = [
-    { id: "chat", label: t("Chat"), icon: MessageSquare },
+    { id: "chat", label: t("Chat"), icon: MessageSquare, badge: unreadChat || undefined },
     { id: "log", label: t("Replay"), icon: History },
     { id: "ledger", label: t("Ledger"), icon: Receipt },
     ...(isHost
