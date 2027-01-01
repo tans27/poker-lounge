@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -29,6 +29,7 @@ import type {
 } from "../../shared/types.ts";
 import { useAuth } from "../contexts/AuthContext.tsx";
 import { apiFetch } from "../lib/api.ts";
+import { chatBubbleMs } from "../lib/chatBubble.ts";
 import { formatStakesLabel } from "../lib/format.ts";
 import { soundManager } from "../lib/sounds.ts";
 import { useShowdownReveal, type ShowdownRevealSession } from "../lib/useShowdownReveal.ts";
@@ -53,6 +54,8 @@ import { SettingsMenu } from "../components/DisplaySettings.tsx";
 import { TableDrawer, type DrawerTab } from "../components/TableDrawer.tsx";
 import { useLang } from "../contexts/LanguageContext.tsx";
 
+/** From here on the panel with the chat is always beside the table (Tailwind's `lg`). */
+const panelAlwaysOpen = () => window.matchMedia("(min-width: 64rem)").matches;
 /** Shortest time between two reactions. */
 const REACTION_GAP_MS = 800;
 const TOOL_BUTTON =
@@ -64,6 +67,7 @@ export function TablePage() {
   const { t, ts } = useLang();
   const [table, setTable] = useState<PublicTableState | null>(null);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [chatBubbles, setChatBubbles] = useState<ChatMessage[]>([]);
   const [handHistories, setHandHistories] = useState<HandHistoryRecord[]>([]);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [reactions, setReactions] = useState<EmojiReaction[]>([]);
@@ -74,6 +78,7 @@ export function TablePage() {
   const [showBB, toggleBB] = usePersistedFlag("show_bb");
   const [fourColorDeck, toggleFourColor] = usePersistedFlag("four_color");
   const [hideCompanions, toggleCompanions] = usePersistedFlag("hide_companions");
+  const [hideChatBubbles, toggleChatBubbles] = usePersistedFlag("hide_chat_bubbles");
   const [muted, setMuted] = useState(() => soundManager.isMuted());
   const [copiedLink, setCopiedLink] = useState(false);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>("chat");
@@ -274,8 +279,18 @@ export function TablePage() {
         } else if (msg.type === "chat") {
           setChatMessages((prev) => [...prev.slice(-99), msg.message]);
           const view = drawerViewRef.current;
-          if (msg.message.userId !== user!.userId && !(view.open && view.tab === "chat")) {
-            setUnreadChat((n) => n + 1);
+          if (msg.message.userId !== user!.userId) {
+            if (!((view.open || panelAlwaysOpen()) && view.tab === "chat")) {
+              setUnreadChat((n) => n + 1);
+            }
+            // One per player: a newer message takes the place of the last one
+            setChatBubbles((prev) => [
+              ...prev.filter((m) => m.userId !== msg.message.userId),
+              msg.message,
+            ]);
+            window.setTimeout(() => {
+              setChatBubbles((prev) => prev.filter((m) => m.id !== msg.message.id));
+            }, chatBubbleMs(msg.message.text));
           }
         } else if (msg.type === "emoji_reaction") {
           soundManager.play("reaction");
@@ -337,7 +352,7 @@ export function TablePage() {
   // Track whether chat is visible so unread badges clear correctly
   useEffect(() => {
     drawerViewRef.current = { open: mobileDrawerOpen, tab: drawerTab };
-    if (mobileDrawerOpen && drawerTab === "chat") setUnreadChat(0);
+    if ((mobileDrawerOpen || panelAlwaysOpen()) && drawerTab === "chat") setUnreadChat(0);
   }, [mobileDrawerOpen, drawerTab]);
 
   // Sound cues driven by what is actually displayed (so reveals feel in sync)
@@ -446,6 +461,11 @@ export function TablePage() {
     );
   }
 
+  // Someone watching has no seat to show a message at
+  const watcherMessage = chatBubbles.filter(
+    (m) => !(displayTable ?? table).seats.some((s) => s?.userId === m.userId)
+  ).at(-1);
+
   // The finished hand is saved before its showdown has been played out on screen
   const visibleHistories = revealing
     ? handHistories.filter((h) => h.handNumber !== table.handNumber)
@@ -508,6 +528,8 @@ export function TablePage() {
               onToggleMute={handleToggleMute}
               hideCompanions={hideCompanions}
               onToggleCompanions={toggleCompanions}
+              hideChatBubbles={hideChatBubbles}
+              onToggleChatBubbles={toggleChatBubbles}
               onCopyInvite={handleCopyInvite}
             />
             {!isInactive && viewerSeat && (
@@ -701,6 +723,8 @@ export function TablePage() {
               onToggleMute={handleToggleMute}
               hideCompanions={hideCompanions}
               onToggleCompanions={toggleCompanions}
+              hideChatBubbles={hideChatBubbles}
+              onToggleChatBubbles={toggleChatBubbles}
             />
           </div>
         </div>
@@ -716,6 +740,22 @@ export function TablePage() {
             </div>
           )}
 
+          {watcherMessage && !hideChatBubbles && !errorToast && (
+            <div
+              key={watcherMessage.id}
+              // Over the top bar, whose buttons still work: lower down it would cover the top seats
+              className="fixed top-[max(0.5rem,env(safe-area-inset-top))] inset-x-0 z-40 flex justify-center px-4 pointer-events-none"
+            >
+              <p
+                style={{ "--chat-ms": `${chatBubbleMs(watcherMessage.text)}ms` } as CSSProperties}
+                className="max-w-xs rounded-xl bg-white text-[#17181c] px-3 py-1.5 text-xs line-clamp-2 [overflow-wrap:anywhere] animate-chat-bubble"
+              >
+                <span className="font-bold">{watcherMessage.displayName}: </span>
+                {watcherMessage.text}
+              </p>
+            </div>
+          )}
+
           <div className="flex-1 min-h-0 min-w-0 flex items-center justify-center">
             <PokerTable
               table={displayTable ?? table}
@@ -723,6 +763,7 @@ export function TablePage() {
               showBB={showBB}
               fourColorDeck={fourColorDeck}
               reactions={reactions}
+              chatBubbles={hideChatBubbles ? [] : chatBubbles}
               hideCompanions={hideCompanions}
               onReactTo={viewerSeat && !isInactive ? (seat, emoji) => sendReaction(emoji, seat) : undefined}
               onClickEmptySeat={(idx) => {
@@ -822,6 +863,7 @@ export function TablePage() {
             currentUserId={user.userId}
             showBB={showBB}
             chatMessages={chatMessages}
+            unreadChat={unreadChat}
             handHistories={visibleHistories}
             onReplayHand={setReplayHand}
             activeTab={drawerTab}
@@ -877,6 +919,7 @@ export function TablePage() {
                   currentUserId={user.userId}
                   showBB={showBB}
                   chatMessages={chatMessages}
+                  unreadChat={unreadChat}
                   handHistories={visibleHistories}
                   onReplayHand={setReplayHand}
                   activeTab={drawerTab}

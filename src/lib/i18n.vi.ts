@@ -99,6 +99,7 @@ export const VI = {
   "No companion": "Không có bạn đồng hành",
   None: "Không",
   Companions: "Bạn đồng hành",
+  "Chat bubbles": "Bong bóng chat",
   "First letter": "Chữ cái đầu",
   "Upload photo": "Tải ảnh lên",
   "This picture cannot be used. Try another one.": "Không dùng được ảnh này. Hãy thử ảnh khác.",

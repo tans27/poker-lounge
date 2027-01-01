@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CARD_WIDTHS, companionPlace, computeTableLayout } from "../tableLayout.ts";
+import { CARD_WIDTHS, chatPlace, companionPlace, computeTableLayout } from "../tableLayout.ts";
 
 // Space left for the table: small phone, phone, phone sideways, tablet with side panel
 const SPACES: Array<[string, number, number]> = [
@@ -75,6 +75,68 @@ describe("computeTableLayout", () => {
       }
     });
   }
+
+  for (const [name, w, h] of SPACES) {
+    it(`keeps chat bubbles off actions, cards, stacks and bets: ${name}`, () => {
+      for (let n = 2; n <= 10; n++) {
+        const layout = computeTableLayout(w, h, n);
+        const seats = layout.seats.map((pos, i) => {
+          const { width, panel, peek } = i === 0 ? layout.heroSeat : layout.seat;
+          const l = (pos.left / 100) * layout.width - width / 2;
+          const t = (pos.top / 100) * layout.height - (panel + peek) / 2;
+          // With the bet below the name box
+          return { l, t, r: l + width, b: t + panel + peek + 19 };
+        });
+        const md = CARD_WIDTHS.compact.md;
+        const board = box(layout.width / 2, (layout.center.top / 100) * layout.height, md * 5 + 16, md * 1.4);
+        for (const text of ["ok", "Hay quá bạn ơi", "Ván này tôi tất tay luôn nhé, ai dám theo thì vào đây"]) {
+          for (let i = 1; i < n; i++) {
+            const p = chatPlace(layout, i, text);
+            const l = (layout.seats[i].left / 100) * layout.width + p.left;
+            const t = seats[i].t + p.top;
+            const bubble = { l, t, r: l + p.width, b: t + p.height };
+            const what = `${n} seats, ${i}, "${text}"`;
+            expect(l >= 0 && t >= 0 && bubble.r <= layout.width && bubble.b <= layout.height, what).toBe(true);
+            seats.forEach((s, j) => expect(overlap(bubble, s), `${what} on seat ${j}`).toBe(false));
+            expect(overlap(bubble, board), `${what} on the board`).toBe(false);
+          }
+        }
+      }
+    });
+  }
+
+  it("keeps chat bubbles on wide tables against the seat, off cards, names and the board", () => {
+    for (const [w, h] of [[800, 500], [896, 590], [1024, 680]]) {
+      for (let n = 2; n <= 10; n++) {
+        const layout = computeTableLayout(w, h, n);
+        expect(layout.compact).toBe(false);
+        const at = (i: number) => ({
+          x: (layout.seats[i].left / 100) * layout.width,
+          y: (layout.seats[i].top / 100) * layout.height,
+        });
+        for (const text of ["ok", "Hay quá bạn ơi", "Ván này tôi tất tay luôn nhé, ai dám theo thì vào đây"]) {
+          for (let i = 1; i < n; i++) {
+            const p = chatPlace(layout, i, text);
+            const top = at(i).y - 56.5;
+            const l = at(i).x + p.left;
+            const bubble = { l, t: top + p.top, r: l + p.width, b: top + p.top + p.height };
+            const what = `${w}x${h}, ${n} seats, ${i}, "${text}"`;
+            for (let j = 1; j < n; j++) {
+              const { x, y } = at(j);
+              expect(overlap(bubble, box(x, y - 30.5, 72, 52)), `${what}: cards of ${j}`).toBe(false);
+              expect(overlap(bubble, box(x, y + 26, 132, 61)), `${what}: name of ${j}`).toBe(false);
+            }
+            expect(overlap(bubble, box(at(0).x, at(0).y, 172, 202)), `${what}: own cards`).toBe(false);
+            const board = box(w / 2, layout.height * 0.43, 392, 101);
+            expect(overlap(bubble, board), `${what}: board`).toBe(false);
+            // Touching distance
+            const seat = box(at(i).x, at(i).y, 132 + 32, 113 + 32);
+            expect(overlap(bubble, seat), `${what}: close`).toBe(true);
+          }
+        }
+      }
+    }
+  });
 
   it("fills the width of an iPhone X with ten players", () => {
     const layout = computeTableLayout(363, 455, 10);

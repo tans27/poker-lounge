@@ -9,6 +9,11 @@ export const COMPANIONS = [
   { id: "sara", name: "Sara" },
   { id: "kim", name: "Kim" },
   { id: "hana", name: "Hana" },
+  { id: "tuan", name: "Tuấn" },
+  { id: "long", name: "Long" },
+  { id: "phong", name: "Anh 7" },
+  { id: "nam", name: "Anh 10" },
+  { id: "ba", name: "Thầy Ba" },
 ] as const;
 
 export type CompanionId = (typeof COMPANIONS)[number]["id"];
@@ -45,4 +50,21 @@ export function companionMood(
     return seat.status !== "waiting_next_hand" && seat.totalCommittedThisHand > 0 ? "lose" : "idle";
   }
   return seat.status === "all_in" ? "nervous" : "idle";
+}
+
+/** 2 or 3: the stack is at least that many times everything the player bought in for. */
+export type CompanionBoost = 1 | 2 | 3;
+
+/**
+ * Rebuys count as buy-in, so losing and buying again never earns a boost. During a hand
+ * the chips already bet still count: the boost only changes with the result.
+ */
+export function companionBoost(
+  table: Pick<PublicTableState, "winners" | "ledger">,
+  seat: Pick<PublicSeatState, "userId" | "stack" | "totalCommittedThisHand">
+): CompanionBoost {
+  const buyIn = table.ledger.find((e) => e.userId === seat.userId)?.totalBuyIn ?? 0;
+  if (buyIn <= 0) return 1;
+  const stack = seat.stack + (table.winners.length > 0 ? 0 : seat.totalCommittedThisHand);
+  return stack >= buyIn * 3 ? 3 : stack >= buyIn * 2 ? 2 : 1;
 }
