@@ -88,13 +88,11 @@ export function TableMenu(props: TableMenuProps) {
           <div className="col-span-2 short:col-span-4 h-px my-0.5 bg-well-2" />
 
           <DisplaySettings {...props} />
-          <div className="short:col-span-3">
-            <MenuItem
-              icon={props.copiedLink ? <Check className={ICON} /> : <Copy className={ICON} />}
-              label={props.copiedLink ? t("Link copied") : t("Copy invite link")}
-              onClick={props.onCopyInvite}
-            />
-          </div>
+          <MenuItem
+            icon={props.copiedLink ? <Check className={ICON} /> : <Copy className={ICON} />}
+            label={props.copiedLink ? t("Link copied") : t("Copy invite link")}
+            onClick={props.onCopyInvite}
+          />
         </div>
       )}
 

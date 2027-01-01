@@ -9,7 +9,7 @@ import {
   startHand,
   type TableEngineState,
 } from "../../../shared/engine.ts";
-import type { ActionType } from "../../../shared/types.ts";
+import type { ActionType, ChatMessage } from "../../../shared/types.ts";
 import { ActionBar } from "../ActionBar.tsx";
 import { PokerTable } from "../PokerTable.tsx";
 
@@ -52,7 +52,7 @@ function bar(state: TableEngineState, userId: string): string {
     />
   );
 }
-function felt(state: TableEngineState, userId: string): string {
+function felt(state: TableEngineState, userId: string, chatBubbles: ChatMessage[] = []): string {
   return renderToStaticMarkup(
     <PokerTable
       table={sanitizeStateForViewer(state, userId)}
@@ -60,6 +60,7 @@ function felt(state: TableEngineState, userId: string): string {
       showBB={false}
       fourColorDeck={false}
       reactions={[]}
+      chatBubbles={chatBubbles}
       onClickEmptySeat={noop}
       onRabbitHunt={noop}
       onStartGame={noop}
@@ -153,5 +154,15 @@ describe("PokerTable", () => {
     expect(html).toContain("Player0 wins 90");
     expect(html).toContain("Next hand in");
     expect(html).toContain("Rabbit Hunt");
+  });
+
+  it("shows a new message at the seat of its sender only", () => {
+    const s = newTable(3);
+    const say = (userId: string): ChatMessage => ({
+      id: userId, userId, displayName: "X", text: `hi from ${userId}`, timestamp: 0,
+    });
+    const html = felt(s, "u0", [say("u0"), say("u1"), say("stranger")]);
+    expect(html.match(/data-chat-bubble/g)).toHaveLength(1);
+    expect(html).toContain("hi from u1");
   });
 });

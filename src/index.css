@@ -188,6 +188,19 @@ html[data-theme="light"] .paper,
   animation: reactionFloat 2.4s ease-out both;
 }
 
+/* A new chat message at a seat: in, readable for --chat-ms, then out */
+@keyframes chatBubbleIn {
+  from { opacity: 0; transform: translateY(6px) scale(0.9); }
+}
+@keyframes chatBubbleOut {
+  to { opacity: 0; }
+}
+.animate-chat-bubble {
+  animation:
+    chatBubbleIn 180ms ease-out,
+    chatBubbleOut 200ms ease-in calc(var(--chat-ms) - 200ms) forwards;
+}
+
 /* Companions: small movements, each played a few times and then still */
 @keyframes companionJump {
   0%, 100% { transform: translateY(0) rotate(0); }
@@ -432,6 +445,7 @@ html[data-theme="light"] .paper,
   .animate-payout-float,
   .animate-reaction-float,
   .animate-reaction-throw,
+  .animate-chat-bubble,
   .animate-companion-pop,
   [class*="companion-"] {
     animation: none !important;

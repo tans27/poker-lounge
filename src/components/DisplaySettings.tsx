@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Coins, HeartHandshake, Languages, Layers, Moon, Settings, Sun, Volume2, VolumeX } from "lucide-react";
+import { Coins, HeartHandshake, Languages, Layers, MessageCircle, Moon, Settings, Sun, Volume2, VolumeX } from "lucide-react";
 import { useTheme } from "../contexts/ThemeContext.tsx";
 import { useConfirmTap } from "../lib/useConfirmTap.ts";
 import { usePopover } from "../lib/usePopover.ts";
@@ -59,10 +59,12 @@ export interface DisplaySettingsProps {
   fourColorDeck: boolean;
   muted: boolean;
   hideCompanions: boolean;
+  hideChatBubbles: boolean;
   onToggleBB: () => void;
   onToggleFourColor: () => void;
   onToggleMute: () => void;
   onToggleCompanions: () => void;
+  onToggleChatBubbles: () => void;
 }
 
 /** Personal display options, shared by the desktop and the phone menu. */
@@ -94,6 +96,12 @@ export function DisplaySettings(props: DisplaySettingsProps) {
         label={t("Companions")}
         pressed={!props.hideCompanions}
         onClick={props.onToggleCompanions}
+      />
+      <MenuItem
+        icon={<MessageCircle className={ICON} />}
+        label={t("Chat bubbles")}
+        pressed={!props.hideChatBubbles}
+        onClick={props.onToggleChatBubbles}
       />
       <MenuItem
         icon={theme === "light" ? <Moon className={ICON} /> : <Sun className={ICON} />}
