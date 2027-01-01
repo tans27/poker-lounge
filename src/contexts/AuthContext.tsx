@@ -79,8 +79,8 @@ function readStoredUsernameSession(): AppUser | null {
   return null;
 }
 
-function buildDevToken(userId: string, displayName: string): string {
-  return `dev:${userId}:${encodeURIComponent(displayName)}`;
+function buildDevToken(userId: string, displayName: string, companion?: string | null): string {
+  return `dev:${userId}:${encodeURIComponent(displayName)}${companion ? `:${companion}` : ""}`;
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -177,13 +177,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const raw = sessionStorage.getItem(DEV_SESSION_KEY);
       if (raw && active) {
         try {
-          const parsed = JSON.parse(raw) as { userId: string; displayName: string };
+          const parsed = JSON.parse(raw) as {
+            userId: string;
+            displayName: string;
+            companion?: string | null;
+          };
           setUser({
             userId: parsed.userId,
             email: null,
             displayName: parsed.displayName,
             avatarUrl: null,
-            token: buildDevToken(parsed.userId, parsed.displayName),
+            companion: parsed.companion ?? null,
+            token: buildDevToken(parsed.userId, parsed.displayName, parsed.companion),
             isDev: true,
           });
         } catch {
@@ -327,16 +332,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!user) return;
     const cleanName = displayName.trim().slice(0, 32) || user.displayName;
     if (user.isDev) {
+      const nextCompanion = companion === undefined ? user.companion : companion;
       sessionStorage.setItem(
         DEV_SESSION_KEY,
-        JSON.stringify({ userId: user.userId, displayName: cleanName })
+        JSON.stringify({ userId: user.userId, displayName: cleanName, companion: nextCompanion })
       );
       setUser({
         ...user,
         displayName: cleanName,
         avatarUrl: avatarUrl ?? user.avatarUrl,
-        companion,
-        token: buildDevToken(user.userId, cleanName),
+        companion: nextCompanion,
+        token: buildDevToken(user.userId, cleanName, nextCompanion),
       });
       return;
     }

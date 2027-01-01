@@ -212,6 +212,29 @@ html[data-theme="light"] .paper,
 .companion-win { transform-origin: bottom; animation: companionJump 620ms ease-in-out 4; }
 .companion-nervous { animation: companionShake 240ms linear 10; }
 .companion-lose, .companion-fold { transform-origin: bottom; animation: companionSink 400ms ease-out both; }
+/* Big stack, behind the companion: a disc from x2, a star with more points at x3 */
+@keyframes companionBoostIn {
+  from { transform: scale(0); opacity: 0; }
+  60% { transform: scale(1.2); opacity: 1; }
+  to { transform: scale(1); }
+}
+.companion-boost {
+  aspect-ratio: 1;
+  left: -14%;
+  right: -14%;
+  top: -8%;
+  background: var(--color-chip);
+  animation: companionBoostIn 520ms ease-out both;
+}
+.companion-boost-x2 { border-radius: 9999px; }
+.companion-boost-x3 {
+  left: -28%;
+  right: -28%;
+  top: -18%;
+  clip-path: polygon(50% 0%, 59% 17%, 75% 7%, 75% 25%, 93% 25%, 83% 41%, 100% 50%, 83% 59%, 93% 75%, 75% 75%, 75% 93%, 59% 83%, 50% 100%, 41% 83%, 25% 93%, 25% 75%, 7% 75%, 17% 59%, 0% 50%, 17% 41%, 7% 25%, 25% 25%, 25% 7%, 41% 17%);
+}
+/* In the name box on phones: no wider than the character, so the stack stays readable */
+.boost-tight .companion-boost { left: 0; right: 0; top: 0; }
 .animate-companion-pop { transform-origin: bottom right; animation: companionPop 2.4s ease-out both; }
 
 /* 3D Card Flip & Deal Flight Animations */

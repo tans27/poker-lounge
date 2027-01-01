@@ -7,7 +7,13 @@ import type {
   PublicTableState,
 } from "../../shared/types.ts";
 import { evaluateLiveHand, type LiveHandStrength } from "../../shared/evaluator.ts";
-import { companionId, companionMood, type CompanionMood } from "../../shared/companion.ts";
+import {
+  companionBoost,
+  companionId,
+  companionMood,
+  type CompanionBoost,
+  type CompanionMood,
+} from "../../shared/companion.ts";
 import { formatChips, formatStakesLabel } from "../lib/format.ts";
 import { cardKey, getWinningCards } from "../lib/winningCards.ts";
 import {
@@ -268,6 +274,7 @@ function SeatCard({
   dealSeatOrder,
   reaction,
   mood,
+  boost,
   pos,
   equity,
   isFavourite,
@@ -303,6 +310,7 @@ function SeatCard({
   reaction?: EmojiReaction;
   /** Null when companions are hidden. */
   mood: CompanionMood | null;
+  boost: CompanionBoost;
   pos: SeatAnchor;
   /** Chance to win, from the moment an all-in is called until the next hand. */
   equity: number | null;
@@ -433,6 +441,7 @@ function SeatCard({
         <Companion
           id={companion}
           mood={mood}
+          boost={boost}
           style={companionStyle}
           className={`absolute ${
             compact
@@ -655,7 +664,8 @@ function SeatCard({
           <Companion
             id={companion}
             mood={mood}
-            className={`absolute right-0 bottom-0 w-[21px] h-[25px] ${
+            boost={boost}
+            className={`boost-tight absolute right-0 bottom-0 w-[21px] h-[25px] ${
               mood === "win" || mood === "lose" ? "animate-companion-pop" : ""
             }`}
           />
@@ -1186,6 +1196,7 @@ export function PokerTable({
                     .filter((r) => r.seatIndex === seatIdx && r.targetSeatIndex === undefined)
                     .slice(-1)[0]}
                   mood={seat && !hideCompanions ? companionMood(table, seat) : null}
+                  boost={seat ? companionBoost(table, seat) : 1}
                   pos={pos}
                   onClickEmpty={canSit ? () => onClickEmptySeat(seatIdx) : null}
                   heroCards={isViewer ? myHoleCards : null}

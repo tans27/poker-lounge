@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanCompanion, companionMood } from "../companion.ts";
+import { cleanCompanion, companionBoost, companionMood } from "../companion.ts";
 import type { HandWinnerInfo, SeatState } from "../types.ts";
 
 const seat = (status: SeatState["status"], extra = {}) => ({
@@ -27,5 +27,33 @@ describe("companions", () => {
     expect(cleanCompanion(null)).toBeNull();
     expect(cleanCompanion(undefined)).toBeUndefined();
     expect(cleanCompanion("https://example.com/x.png")).toBeUndefined();
+  });
+});
+
+describe("companion boost", () => {
+  const boost = (stack: number, buyIn: number, bet = 0, over = false) =>
+    companionBoost(
+      {
+        ledger: [{ userId: "u1", totalBuyIn: buyIn }],
+        winners: over ? [{ seatIndex: 2, userId: "u2", amount: 1 }] : [],
+      } as unknown as Parameters<typeof companionBoost>[0],
+      { userId: "u1", stack, totalCommittedThisHand: bet }
+    );
+
+  it("starts at exactly 2 and 3 times everything bought in", () => {
+    expect([1000, 1999, 2000, 2999, 3000, 9000].map((s) => boost(s, 1000))).toEqual([1, 1, 2, 2, 3, 3]);
+    expect(boost(2000, 2000)).toBe(1); // After a rebuy
+    expect(boost(1000, 0)).toBe(1);
+  });
+
+  it("changes with the result, not with a bet", () => {
+    expect(boost(1500, 1000, 500)).toBe(2);
+    expect(boost(1500, 1000, 500, true)).toBe(1);
+  });
+
+  it("is off where there is no ledger, as in a replay", () => {
+    expect(
+      companionBoost({ ledger: [], winners: [] }, { userId: "u1", stack: 9000, totalCommittedThisHand: 0 })
+    ).toBe(1);
   });
 });

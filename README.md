@@ -32,6 +32,7 @@ No-limit hold'em home games for friends: 2 to 10 seats, made for phones first. E
 - An ended table stays in the history
 
 **Around the table**
+- Companions beside the players; they light up when a stack reaches 2 or 3 times the buy-in
 - Chat, hand log, emoji reactions; tap a player to throw one at them
 - Hand replay that looks like the live table: step by step, previous and next hand, percentages
 - Ledger sorted by profit and loss, night summary, invite link, people can watch
@@ -49,6 +50,11 @@ npm run dev        # local app; copy .dev.vars.example to .dev.vars first
 npm test
 npm run typecheck
 ```
+
+With `.dev.vars` copied as it is, nothing touches the real Supabase and any name signs in. Each browser tab is its own player, so
+open two or three tabs to play against yourself.
+
+To add a companion, see [docs/companions.md](docs/companions.md).
 
 To deploy, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` before the build. Without them nobody can sign in.
 
